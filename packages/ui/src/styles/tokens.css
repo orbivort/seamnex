@@ -98,14 +98,12 @@
   /* Links and active-navigation text; one step deeper than a fill so it reads as text. */
   --color-link: light-dark(#0b3f39, #a8d5c9);
 
-  /* Brand marks sitting on the dark chrome. The chip needs fixed values: `primary` and
-     `primary-border` are `light-dark()` pairs, but the ink strip never inverts, so a chip built
-     from them turned mint on a dark-mode machine while the strip stayed #0b1412 — and the 6px
-     accent, the same pale teal, disappeared into the fill. Fixed, the mark is identical in both
-     themes and its edge clears 3:1 against the strip it sits on. */
+  /* Brand marks sitting on the dark chrome. The plate and its glyph need fixed values:
+     `primary` and `primary-border` are `light-dark()` pairs, but the ink strip never inverts, so a
+     mark built from them turned mint on a dark-mode machine while the strip stayed #0b1412.
+     Fixed, the drawn mark is the same object in both themes and on every surface. */
   --color-primary-on-ink: #7fb3a8;
   --color-mark-ink-fill: #0f5f55;
-  --color-mark-ink-edge: #3f8f80;
 
   /* ------------------------------------------------------------------- status */
 

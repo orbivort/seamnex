@@ -23,8 +23,11 @@ describe('Splash', () => {
     expect(screen.getByRole('status').className).toContain('extra-marker');
   });
 
-  it('renders the mark as decorative text', () => {
+  it('renders the mark as a decorative drawing', () => {
     const { container } = render(<Splash appName="Seamnex" />);
-    expect(container.querySelector('span[aria-hidden]')?.textContent).toBe('SN');
+    const mark = container.querySelector('svg[aria-hidden]');
+    // 40px on the splash, the same viewBox and drawing as the lockup and the tab icon.
+    expect(mark?.getAttribute('viewBox')).toBe('0 0 32 32');
+    expect(mark?.getAttribute('class')).toContain('size-10');
   });
 });

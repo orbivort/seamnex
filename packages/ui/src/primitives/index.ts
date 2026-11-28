@@ -47,6 +47,7 @@ export {
   Spinner,
   StaleNotice,
 } from './Feedback';
+export { BrandMark } from './BrandMark';
 export { Splash } from './Splash';
 export { Countdown, useNow } from './Time';
 export { Tooltip, TooltipProvider } from './Tooltip';

@@ -1,4 +1,5 @@
 import { cn } from '@seamnex/utils';
+import { BrandMark } from './BrandMark';
 
 /**
  * The surface shown while the application decides whether it can start: the mock platform is
@@ -24,12 +25,7 @@ export function Splash({
       className={cn('grid min-h-screen place-items-center bg-paper px-6', className)}
     >
       <div className="flex w-full max-w-xs flex-col items-center gap-3 text-center">
-        <span
-          aria-hidden
-          className="grid size-10 place-items-center rounded-md border border-primary-border bg-ink font-mono text-body font-semibold text-ink-text"
-        >
-          SN
-        </span>
+        <BrandMark className="size-10" />
         <p className="font-display text-heading font-semibold text-text">{appName}</p>
         <p className="font-mono text-micro text-faint">{label}</p>
         {/* A thin indeterminate bar: the wait is a round trip with no progress to report. */}

@@ -33,12 +33,13 @@
       content="Seamnex — self-hosted FOSS domain platform: one login, one place to reach every entitled business application."
     />
     <!-- Inline so the tab has an icon without a file the browser must fetch: a missing
-         `/favicon.ico` was the only failed request on an otherwise clean boot. The colours are the
-         brand chip tokens, shared verbatim with the console; `scripts/check-brand-icon.mjs` keeps
-         the two files from drifting apart again. -->
+         `/favicon.ico` was the only failed request on an otherwise clean boot. The drawing is the
+         product mark, the same path data as `packages/ui/src/primitives/BrandMark.tsx` and the
+         console's icon; `scripts/check-brand-icon.mjs` holds all three to it and to the brand
+         tokens. -->
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='0.75' y='0.75' width='30.5' height='30.5' rx='6.25' fill='%230f5f55' stroke='%233f8f80' stroke-width='1.5'/%3E%3Ctext x='16' y='21' font-family='ui-monospace,Cascadia%20Mono,monospace' font-size='13' font-weight='700' text-anchor='middle' fill='%23e9f1ed'%3ESN%3C/text%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7.5' fill='%230f5f55'/%3E%3Cg fill='none' stroke='%23e9f1ed'%3E%3Cpath transform='translate(16 16) scale(1.03) translate(-16 -16)' d='M21.3 10.6 C21.3 7.7 11.0 7.2 10.9 12.3 C10.8 15.4 14.4 14.6 16.1 16.0 C18.0 17.5 21.2 17.1 21.2 19.9 C21.2 24.3 11.2 24.0 10.8 21.2' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M23.1 8.8 L25.2 6.7' stroke-width='1.9' stroke-linecap='round'/%3E%3C/g%3E%3Crect x='24.6' y='4.3' width='3.2' height='3.2' rx='0.7' fill='%23e9f1ed'/%3E%3C/svg%3E"
     />
     <title>Portal · Seamnex</title>
     <!--
@@ -85,17 +86,9 @@
         text-align: center;
       }
       .boot-mark {
-        display: grid;
+        display: block;
         width: 2.5rem;
         height: 2.5rem;
-        place-items: center;
-        border: 1px solid light-dark(#0f5f55, #3f8f80);
-        border-radius: 0.375rem;
-        background: #0b1412;
-        color: #e9f1ed;
-        font-family: ui-monospace, 'Cascadia Mono', monospace;
-        font-size: 1rem;
-        font-weight: 600;
       }
       .boot-title {
         margin: 0;
@@ -171,7 +164,20 @@
     <div id="root">
       <div class="boot">
         <div class="boot-stack">
-          <span class="boot-mark" aria-hidden="true">SN</span>
+          <svg class="boot-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+            <rect width="32" height="32" rx="7.5" fill="#0f5f55" />
+            <g fill="none" stroke="#e9f1ed">
+              <path
+                transform="translate(16 16) scale(1.03) translate(-16 -16)"
+                d="M21.3 10.6 C21.3 7.7 11.0 7.2 10.9 12.3 C10.8 15.4 14.4 14.6 16.1 16.0 C18.0 17.5 21.2 17.1 21.2 19.9 C21.2 24.3 11.2 24.0 10.8 21.2"
+                stroke-width="4.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <path d="M23.1 8.8 L25.2 6.7" stroke-width="1.9" stroke-linecap="round" />
+            </g>
+            <rect x="24.6" y="4.3" width="3.2" height="3.2" rx="0.7" fill="#e9f1ed" />
+          </svg>
           <p class="boot-title">Customer portal</p>
           <p class="boot-note" role="status">Loading the platform…</p>
           <span class="boot-bar" aria-hidden="true"><span></span></span>

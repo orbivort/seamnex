@@ -10,9 +10,9 @@ describe('portal chrome', () => {
     const { container } = render(<App />);
 
     expect(await screen.findByText('Unified access · self-hosted')).toBeDefined();
-    // The mark travels with the name: an identity that drops its monogram in the portal header
+    // The mark travels with the name: an identity that drops its drawing in the portal header
     // is the drift the shared lockup exists to prevent.
-    expect(container.querySelector('header')?.textContent).toContain('SN');
+    expect(container.querySelector('header svg[aria-hidden]')).not.toBeNull();
   });
 
   it('shows the active platform notice and lets the reader dismiss it', async () => {

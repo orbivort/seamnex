@@ -29,6 +29,14 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
   publishes the mock-driven console and portal to GitHub Pages on every push to `main`, with the
   portal mounted under `/seamnex/portal/` and linked from the console.
 
+### Changed
+
+- **Product mark** — the "SN" monogram chip on the portal header, the console rail, the boot splash
+  and the browser tab is replaced by the seam mark the marketing site draws: a plate carrying the "S"
+  letterform, a thread leaving its top terminal and a node at the end of it. `BrandMark` owns the
+  drawing, and the brand-icon gate now compares the inlined tab icon and boot splash in both apps
+  against its path data, so a surface can no longer ship a near-miss of the mark.
+
 ## [0.2.0] - 2026-11-27
 
 ### Summary
