@@ -9,6 +9,7 @@ import {
 import type { LogoutResponse } from '@seamnex/domain';
 import { Button, Dialog, InlineNote, SkeletonLines } from '@seamnex/ui';
 import { formatDuration, formatRelative } from '@seamnex/utils';
+import { appPath } from './app-path';
 import { QueryError } from './query-error';
 
 /**
@@ -26,7 +27,7 @@ import { QueryError } from './query-error';
 export function SignOutDialog({
   open,
   onOpenChange,
-  signedOutPath = '/sign-in',
+  signedOutPath = appPath('/sign-in'),
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;

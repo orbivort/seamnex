@@ -37,6 +37,14 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
   drawing, and the brand-icon gate now compares the inlined tab icon and boot splash in both apps
   against its path data, so a surface can no longer ship a near-miss of the mark.
 
+### Fixed
+
+- **Navigation under a subpath** — the sign-in redirects the shared shell issues (the sidebar role
+  switch, an expired-session notice and the sign-out exit) now carry `VITE_BASE_PATH` instead of the
+  origin root, so on the GitHub Pages build the role switch returns to `/seamnex/sign-in` and
+  `/seamnex/` rather than leaving the site for a host 404 page. The sign-in screen's own fallback
+  destination follows the same base.
+
 ## [0.2.0] - 2026-11-27
 
 ### Summary
