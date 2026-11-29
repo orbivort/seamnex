@@ -1,4 +1,5 @@
 import type { FieldDescriptor, FieldDiscoveryStatus } from '@seamnex/domain';
+import { at } from './context';
 
 export type FieldFixture = {
   readonly status: FieldDiscoveryStatus;
@@ -10,8 +11,9 @@ export type FieldFixture = {
  * What the mock server answers for `GET /workflows/:id/nodes/:nodeId/fields`.
  *
  * The point of the fixture is the three-way answer the console has to render: a product that
- * publishes a schema (EspoCRM, OpenProject), one that does not (Mautic, OrangeHRM), and a product
- * that is not deployed. A demo that only ever showed `available` would hide the fallback path.
+ * publishes a schema (EspoCRM, OpenProject), one that does not (Mautic, OrangeHRM), and an operation
+ * the fixture has no adapter for. A demo that only ever showed `available` would hide the fallback
+ * path.
  */
 const ESPO_CONTACT: readonly FieldDescriptor[] = [
   { name: 'firstName', label: 'First name', type: 'string', required: false },
@@ -69,13 +71,14 @@ export function fieldFixture(entryKey: string | null, operation: string | null):
 export const LEAD_SAMPLE: Record<string, unknown> = {
   lead: {
     id: 'lead-8841',
-    email: 'ops@northwind.example',
-    company: 'Northwind',
+    email: 'ops@partner.example',
+    company: 'Partner Example',
     consentSource: 'webinar-2026-03',
-    fullName: 'Mei Chen',
+    // A job title, not a person: the redacted payload carries no name that could be a real one.
+    fullName: 'Procurement Lead',
     country: 'DE',
   },
-  event: { type: 'segment.member.added', occurredAt: '2026-11-12T08:41:00Z' },
+  event: { type: 'segment.member.added', occurredAt: at(-2) },
 };
 
 export function sampleItemFor(workflowId: string): Record<string, unknown> | null {

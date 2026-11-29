@@ -1,6 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { getState } from '@seamnex/mocks';
+import { server } from '@seamnex/mocks/server';
 import { App } from '../../src/app';
 import { openAs, present } from '../helpers';
 
@@ -89,5 +91,93 @@ describe('registry route projection', () => {
 
     await openRegistry();
     expect(await screen.findByText('registry-feed')).toBeDefined();
+  });
+});
+
+describe('registry stale queue', () => {
+  it('orders the stale rows by the review that fell due first', async () => {
+    // The fixture carries one stale entry, which alone never exercises the ordering the filter
+    // promises: a triage queue is read from the top, so the overdue review that fell due first is
+    // the one to act on, whatever order the projection arrived in.
+    const [first, second] = [
+      present(getState().registry[0], 'a registry entry'),
+      present(getState().registry[1], 'a second registry entry'),
+    ];
+    const overdue = (entry: typeof first, nextReviewAt: string) => ({
+      ...entry,
+      verifiedAt: '2026-09-01T00:00:00.000Z',
+      nextReviewAt,
+      stale: true,
+    });
+    const rows = [
+      overdue(second, '2026-11-26T00:00:00.000Z'),
+      overdue(first, '2026-11-20T00:00:00.000Z'),
+    ];
+    server.use(http.get('/api/v1/registry/instances', () => HttpResponse.json(rows)));
+
+    openAs('R1', '/registry');
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Integration registry' });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Stale only' }));
+    await waitFor(() => expect(screen.getByText('2 shown')).toBeDefined());
+
+    const table = screen.getByRole('table');
+    const body = within(table).getAllByRole('row').slice(1);
+    expect(body[0]?.textContent).toContain(first.entryKey);
+    expect(body[1]?.textContent).toContain(second.entryKey);
+  });
+
+  it('breaks a tie by entry key when two reviews fall due the same day', async () => {
+    // Falling due on the same day is ordinary; the queue still needs one stable order, and the
+    // entry key is the only field that cannot change under it.
+    const rows = [
+      present(getState().registry[0], 'a registry entry'),
+      present(getState().registry[1], 'a second registry entry'),
+    ].map((entry) => ({
+      ...entry,
+      verifiedAt: '2026-09-01T00:00:00.000Z',
+      nextReviewAt: '2026-11-20T00:00:00.000Z',
+      stale: true,
+    }));
+    server.use(http.get('/api/v1/registry/instances', () => HttpResponse.json(rows)));
+
+    openAs('R1', '/registry');
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Integration registry' });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Stale only' }));
+    await waitFor(() => expect(screen.getByText('2 shown')).toBeDefined());
+
+    const body = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    const keys = rows.map((row) => row.entryKey).sort((left, right) => left.localeCompare(right));
+    expect(body[0]?.textContent).toContain(keys[0]);
+    expect(body[1]?.textContent).toContain(keys[1]);
+  });
+
+  it('draws no spent tick when the review window has not opened', async () => {
+    // A projection can carry a review date that precedes the verification it belongs to. The rail
+    // reads zero progress instead of a negative or a NaN, and the due date is still printed.
+    const entry = present(getState().registry[0], 'a registry entry');
+    server.use(
+      http.get('/api/v1/registry/instances', () =>
+        HttpResponse.json([
+          {
+            ...entry,
+            verifiedAt: '2026-11-20T00:00:00.000Z',
+            nextReviewAt: '2026-11-01T00:00:00.000Z',
+            stale: false,
+          },
+        ]),
+      ),
+    );
+
+    openAs('R1', '/registry');
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Integration registry' });
+
+    expect(await screen.findByText('1 shown')).toBeDefined();
+    expect(screen.getByText(entry.entryKey)).toBeDefined();
+    expect(screen.getByTitle(/Review due/)).toBeDefined();
   });
 });

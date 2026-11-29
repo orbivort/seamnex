@@ -26,9 +26,10 @@ describe('license register', () => {
     ).toBeDefined();
 
     const table = screen.getByRole('table');
-    expect(within(table).getAllByText('no resale').length).toBe(
-      rows.filter((row) => row.resaleRestricted).length,
-    );
+    // Every product in the suite ships an OSI licence (GPL/AGPL), so no row carries the resale
+    // restriction; a restricted one would be counted here rather than the column going unasserted.
+    const restricted = rows.filter((row) => row.resaleRestricted).length;
+    expect(within(table).queryAllByText('no resale')).toHaveLength(restricted);
   });
 
   it('offers the auditor the review action but not the hosted-service toggle', async () => {
@@ -78,8 +79,8 @@ describe('license register', () => {
     expect(await within(tableRow).findByText('https://example.invalid/LICENSE')).toBeDefined();
     expect(within(tableRow).queryByText('review required')).toBeNull();
     // The reviewer is a person on screen; the identity id stays in the payload for the audit trail.
-    expect(await within(tableRow).findByText('Ruth Adler')).toBeDefined();
-    expect(within(tableRow).queryByText('usr-ruth-adler')).toBeNull();
+    expect(await within(tableRow).findByText('Platform Auditor')).toBeDefined();
+    expect(within(tableRow).queryByText('usr-r2-platform-auditor')).toBeNull();
   });
 
   it('refuses to submit a review without the upstream evidence', async () => {
@@ -153,15 +154,33 @@ describe('license register', () => {
   });
 
   it('names the licence that blocks hosted-service provision', async () => {
+    // All six deployed products ship copyleft licences, so no fixture row is restricted; the refusal
+    // is still the screen's promise for a product that is, so the row is served here.
+    server.use(
+      http.get('/api/v1/licenses', () =>
+        HttpResponse.json([
+          {
+            ...present(getState().licenses[0], 'a licence row'),
+            licenseId: 'Sustainable Use (fair-code)',
+            resaleRestricted: true,
+            hostedServiceRestricted: true,
+            hostedService: false,
+            status: 'cleared',
+          },
+        ]),
+      ),
+    );
+
     openAs('R1', '/governance/licenses');
     render(<App />);
     await screen.findByRole('heading', { name: 'License register' });
 
-    const blocked = getState().licenses.find(
-      (row) => row.hostedServiceRestricted && !row.hostedService,
-    );
-    if (!blocked) return;
-    expect(await screen.findByText(`blocked by ${blocked.licenseId}`)).toBeDefined();
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText('no resale')).toBeDefined();
+    expect(within(table).getByText('no hosted service')).toBeDefined();
+    expect(
+      await screen.findByText('blocked by Sustainable Use (fair-code)', { exact: false }),
+    ).toBeDefined();
   });
 
   it('shows the API refusal next to the control instead of silently doing nothing', async () => {

@@ -139,6 +139,16 @@ describe('overview fleet actions', () => {
     // Seven items is the preview plus one: the disclosure is a number an operator can act on, and
     // the singular is what makes it read as a sentence rather than a template.
     const posture = getState().posture;
+    const template = getState().instances[0];
+    if (template === undefined) throw new Error('the instance fixture is empty');
+    const degraded = Array.from({ length: 7 }, (_, index) => ({
+      ...template,
+      id: `inst-attention-${index}`,
+      product: `Attending deployment ${index + 1}`,
+      state: 'degraded' as const,
+      ready: false,
+      stateReason: 'Readiness probe failed after the environment change.',
+    }));
     server.use(
       http.get('/api/v1/posture', () =>
         HttpResponse.json({
@@ -149,18 +159,7 @@ describe('overview fleet actions', () => {
           missingHealthChecks: [],
         }),
       ),
-      http.get('/api/v1/instances', () =>
-        HttpResponse.json(
-          getState()
-            .instances.slice(0, 7)
-            .map((instance) => ({
-              ...instance,
-              state: 'degraded',
-              ready: false,
-              stateReason: 'Readiness probe failed after the environment change.',
-            })),
-        ),
-      ),
+      http.get('/api/v1/instances', () => HttpResponse.json(degraded)),
     );
 
     openAs('R1');

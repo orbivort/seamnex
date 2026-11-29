@@ -21,7 +21,20 @@ async function openTab(name: string) {
 describe('container truth', () => {
   it('shows a degraded primary as unhealthy with its restart count', async () => {
     // Health and restarts are the two facts that separate "running" from "working"; a degraded
-    // deployment is exactly the case where they disagree with the state pill.
+    // deployment is exactly the case where they disagree with the state pill. The container rows are
+    // built from the seed state at load time, so the harness marks the primary unhealthy here.
+    getState().containers['inst-people'] = (getState().containers['inst-people'] ?? []).map(
+      (container) =>
+        container.role === 'primary'
+          ? {
+              ...container,
+              health: 'unhealthy',
+              restartCount: 2,
+              exitReason: 'Last restart: readiness probe failed',
+            }
+          : container,
+    );
+
     openAs('R1', '/instances/inst-people');
     render(<App />);
     await screen.findByRole('heading', { name: 'OrangeHRM' });
@@ -101,18 +114,25 @@ describe('environment drift', () => {
   it('says a declared variable is absent when it was never observed', async () => {
     // A drift record has two sides and either can be empty: declared-but-not-observed is the
     // "missing" direction, and the panel has to name the absence instead of leaving a gap.
-    const [drift] = getState().drift['inst-documents'] ?? [];
-    expect(drift).toBeDefined();
-    if (!drift) throw new Error('the inst-documents drift fixture is empty');
-    drift.observed = null;
+    getState().drift['inst-crm'] = [
+      {
+        id: 'drift-crm-1',
+        varName: 'ADMIN_EMAIL',
+        declared: 'ops@seamnex.local',
+        observed: null,
+        kind: 'missing',
+        detectedAt: new Date().toISOString(),
+        resolvedAt: null,
+      },
+    ];
 
-    openAs('R1', '/instances/inst-documents');
+    openAs('R1', '/instances/inst-crm');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Paperless-ngx' });
+    await screen.findByRole('heading', { name: 'EspoCRM' });
 
     const panel = await openTab('Drift');
-    await within(panel).findByText('PAPERLESS_OCR_LANGUAGE');
-    expect(within(panel).getAllByText('absent').length).toBe(2);
+    await within(panel).findByText('ADMIN_EMAIL');
+    expect(within(panel).getAllByText('absent').length).toBeGreaterThanOrEqual(1);
   });
 });
 

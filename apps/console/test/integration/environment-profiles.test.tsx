@@ -7,6 +7,21 @@ import { App } from '../../src/app';
 import { openAs } from '../helpers';
 
 /**
+ * Opens the change-request dialog for a role that may file one but not write.
+ *
+ * The action is disabled until a profile is selected, and a selection only exists once the list
+ * query resolves — the header and the callout paint before it. A click in that window is dropped
+ * rather than queued, so waiting for the enabled button is part of opening the dialog; the caller
+ * that skipped that wait only passed while the list happened to land first.
+ */
+async function openChangeRequest(): Promise<HTMLElement> {
+  const request = await screen.findByRole('button', { name: 'Request a profile change' });
+  await waitFor(() => expect(request.hasAttribute('disabled')).toBe(false));
+  fireEvent.click(request);
+  return screen.findByRole('dialog');
+}
+
+/**
  * FR-1.26 / AC-51 — the profile surface.
  *
  * The screen exists because a profile value is not always honoured: the variable's declaration caps
@@ -32,21 +47,21 @@ describe('environment profiles', () => {
   it('marks a value the declaration forbids as inert and says why', async () => {
     const production = getState().profiles.find((profile) => profile.key === 'production');
     if (!production) throw new Error('the production profile fixture is missing');
-    // WP_HOME is declared once, at ceiling `none`: a profile may not set it at all.
+    // DB_PASSWORD is declared by every entry at ceiling `none`: a profile may not set it at all.
     production.values = [
       ...production.values,
-      { varName: 'WP_HOME', value: 'https://shop', secretRef: null },
+      { varName: 'DB_PASSWORD', value: 'generated-database-secret', secretRef: null },
     ];
 
     openAs('R1', '/admin/environment-profiles');
     render(<App />);
 
-    expect(await screen.findByText('WP_HOME')).toBeDefined();
+    expect(await screen.findByText('DB_PASSWORD')).toBeDefined();
     expect(
       screen.getByText('Declared as not overridable; the API refuses this value.'),
     ).toBeDefined();
     // The row still offers removal, because a stale value must be deletable.
-    expect(screen.getByRole('button', { name: 'Remove WP_HOME' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Remove DB_PASSWORD' })).toBeDefined();
   });
 
   it('keeps the button busy while a write is in flight, in both dialogs', async () => {
@@ -93,8 +108,7 @@ describe('environment profiles', () => {
     render(<App />);
     await screen.findByRole('heading', { name: 'Environment profiles' });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Request a profile change' }));
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await openChangeRequest();
     fireEvent.change(within(dialog).getByLabelText(/What should change/), {
       target: { value: 'SMTP_HOST needs the staging relay.' },
     });
@@ -196,8 +210,7 @@ describe('environment profiles', () => {
     render(<App />);
     await screen.findByRole('heading', { name: 'Environment profiles' });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Request a profile change' }));
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await openChangeRequest();
     // A request without a reason cannot be decided, so the action stays closed until one is given.
     expect(
       within(dialog).getByRole('button', { name: 'File request' }).hasAttribute('disabled'),
@@ -273,7 +286,7 @@ describe('environment profiles', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Add value' }));
     fireEvent.change(await screen.findByLabelText('Variable'), {
-      target: { value: 'WP_HOME' },
+      target: { value: 'DB_PASSWORD' },
     });
 
     expect(await screen.findByText('This variable cannot be set from a profile')).toBeDefined();
@@ -391,17 +404,15 @@ describe('environment profiles', () => {
     render(<App />);
     await screen.findByRole('heading', { name: 'Environment profiles' });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Request a profile change' }));
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await openChangeRequest();
     fireEvent.change(within(dialog).getByLabelText(/What should change/), {
       target: { value: 'draft text' },
     });
     fireEvent.keyDown(document, { key: 'Escape' });
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    fireEvent.click(screen.getByRole('button', { name: 'Request a profile change' }));
     // A dismissed draft is not a proposal: the reopened dialog starts empty and unsubmittable.
-    const reopened = await screen.findByRole('dialog');
+    const reopened = await openChangeRequest();
     expect(
       (within(reopened).getByLabelText(/What should change/) as HTMLTextAreaElement).value,
     ).toBe('');
@@ -415,8 +426,7 @@ describe('environment profiles', () => {
     });
     fireEvent.click(within(reopened).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    fireEvent.click(screen.getByRole('button', { name: 'Request a profile change' }));
-    const third = await screen.findByRole('dialog');
+    const third = await openChangeRequest();
     expect((within(third).getByLabelText(/What should change/) as HTMLTextAreaElement).value).toBe(
       '',
     );
@@ -457,8 +467,7 @@ describe('environment profiles', () => {
     render(<App />);
     await screen.findByRole('heading', { name: 'Environment profiles' });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Request a profile change' }));
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await openChangeRequest();
     fireEvent.change(within(dialog).getByLabelText(/What should change/), {
       target: { value: 'shorter' },
     });

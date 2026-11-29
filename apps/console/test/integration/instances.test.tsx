@@ -27,10 +27,12 @@ describe('deployment inventory', () => {
     await screen.findByRole('heading', { name: 'Instances' });
     await screen.findByText('EspoCRM');
 
-    fireEvent.change(screen.getByLabelText('Search instances'), { target: { value: 'Zammad' } });
+    fireEvent.change(screen.getByLabelText('Search instances'), {
+      target: { value: 'OpenProject' },
+    });
 
     await waitFor(() => expect(screen.queryByText('EspoCRM')).toBeNull());
-    expect(await screen.findByText('Zammad')).toBeDefined();
+    expect(await screen.findByText('OpenProject')).toBeDefined();
   });
 
   it('keeps the applied search in the address bar so the view can be shared', async () => {
@@ -39,12 +41,14 @@ describe('deployment inventory', () => {
     await screen.findByRole('heading', { name: 'Instances' });
     await screen.findByText('EspoCRM');
 
-    fireEvent.change(screen.getByLabelText('Search instances'), { target: { value: 'Zammad' } });
-    await screen.findByText('Zammad');
+    fireEvent.change(screen.getByLabelText('Search instances'), {
+      target: { value: 'OpenProject' },
+    });
+    await screen.findByText('OpenProject');
 
     await waitFor(() => {
       const params = new URLSearchParams(window.location.search);
-      expect(params.get('q')).toBe('Zammad');
+      expect(params.get('q')).toBe('OpenProject');
       // The session parameters point the request pipeline at the mock platform; dropping them
       // while rewriting the filter would send the next request somewhere else.
       expect(params.get('role')).toBe('R1');
@@ -120,7 +124,7 @@ describe('deployment inventory', () => {
     const table = await screen.findByRole('table');
     await waitFor(() => expect(within(table).getByText('OrangeHRM')).toBeDefined());
     expect(within(table).getAllByText('Degraded').length).toBeGreaterThanOrEqual(1);
-    expect(within(table).getAllByText('not ready').length).toBeGreaterThanOrEqual(2);
+    expect(within(table).getAllByText('not ready').length).toBeGreaterThanOrEqual(1);
   });
 });
 
@@ -134,7 +138,7 @@ describe('one deployment', () => {
     expect(screen.getByText('Resolved deployment source')).toBeDefined();
     expect(screen.getByText('Resource usage')).toBeDefined();
     expect(screen.getByText('Backup posture')).toBeDefined();
-    expect(screen.getAllByText('9.2.4').length).toBeGreaterThan(0);
+    // EspoCRM runs the catalogued release, so the page prints one version and no pin.
     expect(screen.getAllByText('10.0.11').length).toBeGreaterThan(0);
   });
 
@@ -186,9 +190,22 @@ describe('one deployment', () => {
   });
 
   it('explains a stopped instance rather than offering an impossible stop', async () => {
-    openAs('R1', '/instances/inst-shop');
+    // The dataset ships every deployment running; the stopped state is forced here so the lifecycle
+    // controls are exercised against it without inventing a seventh deployment.
+    const instance = getState().instances.find((item) => item.id === 'inst-insights');
+    if (instance === undefined) throw new Error('fixture inst-insights is missing');
+    instance.state = 'stopped';
+    instance.ready = false;
+    const status = getState().statuses['inst-insights'];
+    if (status !== undefined) {
+      status.state = 'stopped';
+      status.ready = false;
+      status.plainStatus = 'unavailable';
+    }
+
+    openAs('R1', '/instances/inst-insights');
     render(<App />);
-    await screen.findByRole('heading', { name: 'WooCommerce' });
+    await screen.findByRole('heading', { name: 'Metabase' });
 
     expect(screen.getByRole('button', { name: 'Start' }).hasAttribute('disabled')).toBe(false);
     expect(screen.getByRole('button', { name: 'Stop' }).hasAttribute('disabled')).toBe(true);
@@ -236,9 +253,10 @@ describe('one deployment', () => {
   });
 
   it('plans an upgrade before running it', async () => {
-    openAs('R1', '/instances/inst-crm');
+    // Mautic is the deployment that runs behind its catalog pin, so it has a target to upgrade to.
+    openAs('R1', '/instances/inst-marketing');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Mautic' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade' }));
 

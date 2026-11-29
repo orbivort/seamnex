@@ -60,7 +60,7 @@ describe('workflow inventory', () => {
     await screen.findByText('Workflow inventory');
 
     expect((await screen.findAllByText('valid')).length).toBeGreaterThan(0);
-    expect(screen.getByText('2 errors')).toBeDefined();
+    expect(screen.getByText('1 error')).toBeDefined();
   });
 
   it('creates a draft from two eligible products and opens it', async () => {
@@ -166,20 +166,20 @@ describe('workflow inventory', () => {
 
 describe('workflow workspace', () => {
   it('blocks activation while validation reports node errors', async () => {
-    openAs('R1', '/workflows/wf-sla-to-erp');
+    openAs('R1', '/workflows/wf-onboarding-to-project');
     render(<App />);
 
     expect(
-      await screen.findByRole('heading', { name: 'SLA breach → ERP service order' }),
+      await screen.findByRole('heading', { name: 'New employee → onboarding work package' }),
     ).toBeDefined();
-    expect(await screen.findByText('Activation blocked: 2 node-level errors')).toBeDefined();
+    expect(await screen.findByText('Activation blocked: 1 node-level error')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Activate' }).hasAttribute('disabled')).toBe(true);
   });
 
   it('reports a validation failure without enabling activation', async () => {
-    openAs('R1', '/workflows/wf-sla-to-erp');
+    openAs('R1', '/workflows/wf-onboarding-to-project');
     render(<App />);
-    await screen.findByText('Activation blocked: 2 node-level errors');
+    await screen.findByText('Activation blocked: 1 node-level error');
 
     fireEvent.click(screen.getByRole('button', { name: 'Validate' }));
 

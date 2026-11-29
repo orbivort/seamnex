@@ -106,6 +106,32 @@ const BASE_VARS: EnvSchemaVar[] = [
   },
 ];
 
+/** D05-01 and D06-01 are two domain entries over one ERPNext deployment, so they share a schema. */
+const ERP_VARS: EnvSchemaVar[] = [
+  {
+    name: 'SITE_NAME',
+    purpose: 'Company name shown in ERPNext documents and e-mails.',
+    type: 'string',
+    required: true,
+    defaultValue: null,
+    constraint: '1–60 characters',
+    conditional: null,
+    secret: false,
+    overrideCeiling: 'profile_and_instance',
+  },
+  {
+    name: 'WORKER_CONCURRENCY',
+    purpose: 'Background worker processes for report and e-mail queues.',
+    type: 'integer',
+    required: false,
+    defaultValue: '2',
+    constraint: '1–4',
+    conditional: null,
+    secret: false,
+    overrideCeiling: 'profile_only',
+  },
+];
+
 const PRODUCT_VARS: Record<string, EnvSchemaVar[]> = {
   'D01-01': [
     {
@@ -140,57 +166,44 @@ const PRODUCT_VARS: Record<string, EnvSchemaVar[]> = {
       overrideCeiling: 'profile_and_instance',
     },
   ],
-  'D03-01': [
+  'D02-01': [
     {
-      name: 'ZAMMAD_SESSION_TTL',
-      purpose: 'Session lifetime in minutes before re-authentication.',
-      type: 'integer',
-      required: false,
-      defaultValue: '480',
-      constraint: '15–1440',
-      conditional: null,
-      secret: false,
-      overrideCeiling: 'profile_only',
-    },
-  ],
-  'D04-01': [
-    {
-      name: 'WP_HOME',
-      purpose: 'Canonical storefront URL. Must match the published route.',
+      name: 'MAUTIC_SITE_URL',
+      purpose: 'Canonical public URL used in tracking links and e-mails.',
       type: 'url',
       required: true,
       defaultValue: null,
-      constraint: 'https URL on the platform domain',
-      conditional: null,
-      secret: false,
-      overrideCeiling: 'none',
-    },
-  ],
-  'D06-01': [
-    {
-      name: 'SITE_NAME',
-      purpose: 'Company name shown in ERPNext documents and e-mails.',
-      type: 'string',
-      required: true,
-      defaultValue: null,
-      constraint: '1–60 characters',
+      constraint: 'https URL on the published route',
       conditional: null,
       secret: false,
       overrideCeiling: 'profile_and_instance',
     },
     {
-      name: 'WORKER_CONCURRENCY',
-      purpose: 'Background worker processes for report and e-mail queues.',
-      type: 'integer',
-      required: false,
-      defaultValue: '2',
-      constraint: '1–4',
+      name: 'MAUTIC_MAILER_DSN',
+      purpose: 'Mailer transport with its credentials; resolved from the secret store.',
+      type: 'secret',
+      required: true,
+      defaultValue: null,
+      constraint: 'Symfony mailer DSN',
       conditional: null,
-      secret: false,
-      overrideCeiling: 'profile_only',
+      secret: true,
+      overrideCeiling: 'none',
     },
   ],
+  'D05-01': ERP_VARS,
+  'D06-01': ERP_VARS,
   'D07-01': [
+    {
+      name: 'SITE_NAME',
+      purpose: 'Public base URL OrangeHRM uses for links and redirects.',
+      type: 'url',
+      required: true,
+      defaultValue: null,
+      constraint: 'https URL on the published route',
+      conditional: null,
+      secret: false,
+      overrideCeiling: 'profile_and_instance',
+    },
     {
       name: 'ORANGEHRM_LDAP_ENABLED',
       purpose: 'Keep directory sync enabled for the forward-auth identity header.',
@@ -203,30 +216,50 @@ const PRODUCT_VARS: Record<string, EnvSchemaVar[]> = {
       overrideCeiling: 'none',
     },
   ],
-  'D08-01': [
+  'D09-01': [
     {
-      name: 'PAPERLESS_OCR_LANGUAGE',
-      purpose: 'OCR language pack used for consumed documents.',
+      name: 'OPENPROJECT_HOST__NAME',
+      purpose: 'Public host Rails accepts requests for; copied into the Apache vhost too.',
       type: 'string',
+      required: true,
+      defaultValue: null,
+      constraint: 'hostname without a scheme',
+      conditional: null,
+      secret: false,
+      overrideCeiling: 'profile_and_instance',
+    },
+    {
+      name: 'OPENPROJECT_HTTPS',
+      purpose: 'Tell Rails and the asset pipeline that the public scheme is HTTPS.',
+      type: 'boolean',
       required: false,
-      defaultValue: 'deu+eng',
-      constraint: 'Tesseract language expression',
+      defaultValue: 'true',
+      constraint: null,
       conditional: null,
       secret: false,
       overrideCeiling: 'profile_only',
     },
-  ],
-  'D10-01': [
     {
-      name: 'NEXTCLOUD_TRUSTED_DOMAINS',
-      purpose: 'Space-separated hostnames accepted by the instance.',
-      type: 'string',
+      name: 'DATABASE_URL',
+      purpose: 'Connection string for the instance database, including its password.',
+      type: 'secret',
       required: true,
       defaultValue: null,
-      constraint: 'must include the published host',
+      constraint: 'postgres:// URL',
+      conditional: null,
+      secret: true,
+      overrideCeiling: 'none',
+    },
+    {
+      name: 'WORKER_CONCURRENCY',
+      purpose: 'Delayed-job workers for exports and notification fan-out.',
+      type: 'integer',
+      required: false,
+      defaultValue: '2',
+      constraint: '1–4',
       conditional: null,
       secret: false,
-      overrideCeiling: 'none',
+      overrideCeiling: 'profile_only',
     },
   ],
   'D11-01': [
@@ -234,18 +267,27 @@ const PRODUCT_VARS: Record<string, EnvSchemaVar[]> = {
       name: 'MB_SITE_URL',
       purpose: 'Public base URL used in dashboard subscriptions.',
       type: 'url',
-      required: false,
+      required: true,
       defaultValue: null,
-      constraint: 'https URL',
+      constraint: 'https URL on the published route',
       conditional: null,
       secret: false,
       overrideCeiling: 'profile_only',
     },
-  ],
-  'D12-01': [
     {
-      name: 'N8N_ENCRYPTION_KEY',
-      purpose: 'Encryption key for stored credentials inside n8n.',
+      name: 'MB_DB_CONNECTION_URI',
+      purpose: 'Application-database connection string, including its password.',
+      type: 'secret',
+      required: true,
+      defaultValue: null,
+      constraint: 'postgres:// URL',
+      conditional: null,
+      secret: true,
+      overrideCeiling: 'none',
+    },
+    {
+      name: 'MB_ENCRYPTION_SECRET_KEY',
+      purpose: 'Key that encrypts stored database credentials for connected data sources.',
       type: 'secret',
       required: true,
       defaultValue: null,
@@ -254,36 +296,20 @@ const PRODUCT_VARS: Record<string, EnvSchemaVar[]> = {
       secret: true,
       overrideCeiling: 'none',
     },
-    {
-      name: 'EXECUTIONS_DATA_PRUNE',
-      purpose: 'Prune execution payloads after the retention window.',
-      type: 'boolean',
-      required: false,
-      defaultValue: 'true',
-      constraint: null,
-      conditional: null,
-      secret: false,
-      overrideCeiling: 'profile_only',
-    },
-  ],
-  'D13-01': [
-    {
-      name: 'GLPI_SKIP_VERSION_CHECK',
-      purpose: 'Disable outbound update checks; the platform owns patch reporting.',
-      type: 'boolean',
-      required: false,
-      defaultValue: 'true',
-      constraint: null,
-      conditional: null,
-      secret: false,
-      overrideCeiling: 'profile_only',
-    },
   ],
 };
 
+/**
+ * OpenProject and Metabase name their own database connection string, so the generic
+ * `DB_PASSWORD` would be a second credential for the same database.
+ */
+const OWNS_DATABASE_URL = new Set(['D09-01', 'D11-01']);
+
 export function envSchemaFor(entry: CatalogEntry): EnvSchemaVar[] {
-  const extras = PRODUCT_VARS[entry.key] ?? [];
-  return [...BASE_VARS, ...extras];
+  const base = OWNS_DATABASE_URL.has(entry.key)
+    ? BASE_VARS.filter((variable) => variable.name !== 'DB_PASSWORD')
+    : BASE_VARS;
+  return [...base, ...(PRODUCT_VARS[entry.key] ?? [])];
 }
 
 export const ENV_PROFILES: EnvProfile[] = [
@@ -291,7 +317,7 @@ export const ENV_PROFILES: EnvProfile[] = [
     key: 'production',
     name: 'Production',
     target: 'production',
-    updatedBy: 'Sofia Almeida',
+    updatedBy: 'Platform Administrator',
     updatedAt: daysAgo(12),
     values: [
       { varName: 'SMTP_HOST', value: 'smtp.seamnex.local', secretRef: null },
@@ -308,7 +334,7 @@ export const ENV_PROFILES: EnvProfile[] = [
     key: 'staging',
     name: 'Staging',
     target: 'staging',
-    updatedBy: 'Tomas Reiter',
+    updatedBy: 'ERP Administrator',
     updatedAt: at(-90),
     values: [
       { varName: 'SMTP_HOST', value: 'smtp.staging.seamnex.local', secretRef: null },

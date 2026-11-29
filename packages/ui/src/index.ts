@@ -45,6 +45,7 @@ export {
   Spinner,
   StaleNotice,
 } from './primitives/Feedback';
+export { BrandMark } from './primitives/BrandMark';
 export { Splash } from './primitives/Splash';
 export { Countdown, useNow } from './primitives/Time';
 export { Tooltip, TooltipProvider } from './primitives/Tooltip';

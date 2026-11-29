@@ -30,15 +30,15 @@ describe('user inventory edges', () => {
   it('prints a dash and "never" for a user with no groups and no login', async () => {
     // `groups.join(', ')` returns an empty string for an empty list, which would leave a blank cell
     // that looks like a rendering bug rather than "this account is in no group".
-    const sofia = user('usr-sofia');
-    sofia.groups = [];
-    sofia.lastLoginAt = null;
+    const member = user('usr-r5-staff-user');
+    member.groups = [];
+    member.lastLoginAt = null;
 
     openAs('R1', '/admin/users');
     render(<App />);
 
     const table = await screen.findByRole('table');
-    await waitFor(() => expect(within(table).getByText('Sofia Almeida')).toBeDefined());
+    await waitFor(() => expect(within(table).getByText('Staff User')).toBeDefined());
     expect(within(table).getByText('—')).toBeDefined();
     expect(within(table).getByText('never')).toBeDefined();
   });
@@ -46,14 +46,14 @@ describe('user inventory edges', () => {
 
 describe('user detail edges', () => {
   it('states an empty group list and a login that never happened', async () => {
-    const sofia = user('usr-sofia');
-    sofia.groups = [];
-    sofia.lastLoginAt = null;
+    const member = user('usr-r5-staff-user');
+    member.groups = [];
+    member.lastLoginAt = null;
 
-    openAs('R1', '/admin/users/usr-sofia');
+    openAs('R1', '/admin/users/usr-r5-staff-user');
     render(<App />);
 
-    await screen.findByRole('heading', { name: 'Sofia Almeida' });
+    await screen.findByRole('heading', { name: 'Staff User' });
     expect(screen.getByText('—')).toBeDefined();
     expect(screen.getByText('Never')).toBeDefined();
   });
@@ -61,9 +61,9 @@ describe('user detail edges', () => {
   it('says disabling revokes nothing when no product entitlement is enumerated', async () => {
     // The offboarding screen is evidence: "0 entitlements" must be said out loud, because the
     // operator is about to disable the account believing it will cut access.
-    user('usr-sofia').entitlementCount = 0;
+    user('usr-r5-staff-user').entitlementCount = 0;
 
-    openAs('R1', '/admin/users/usr-sofia');
+    openAs('R1', '/admin/users/usr-r5-staff-user');
     render(<App />);
 
     expect(await screen.findByText('No product entitlements')).toBeDefined();
@@ -91,7 +91,7 @@ describe('user detail edges', () => {
       }),
     );
 
-    openAs('R1', '/admin/users/usr-sofia');
+    openAs('R1', '/admin/users/usr-r5-staff-user');
     render(<App />);
 
     expect(await screen.findByText('User not found')).toBeDefined();

@@ -49,9 +49,9 @@ describe('workflow workspace actions', () => {
   });
 
   it('deletes a draft after a confirmation and returns to the list', async () => {
-    openAs('R1', '/workflows/wf-sla-to-erp');
+    openAs('R1', '/workflows/wf-onboarding-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'SLA breach → ERP service order' });
+    await screen.findByRole('heading', { name: 'New employee → onboarding work package' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
@@ -63,7 +63,7 @@ describe('workflow workspace actions', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete workflow' }));
 
     expect(await screen.findByRole('heading', { name: 'Workflows' })).toBeDefined();
-    expect(getState().workflows.some((item) => item.id === 'wf-sla-to-erp')).toBe(false);
+    expect(getState().workflows.some((item) => item.id === 'wf-onboarding-to-project')).toBe(false);
   });
 
   it('reports a refused delete inside the dialog', async () => {
@@ -84,9 +84,9 @@ describe('workflow workspace actions', () => {
       ),
     );
 
-    openAs('R1', '/workflows/wf-sla-to-erp');
+    openAs('R1', '/workflows/wf-onboarding-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'SLA breach → ERP service order' });
+    await screen.findByRole('heading', { name: 'New employee → onboarding work package' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
@@ -156,9 +156,20 @@ describe('deployment lifecycle dialogs', () => {
   });
 
   it('confirms a start on a stopped deployment', async () => {
-    openAs('R1', '/instances/inst-shop');
+    const instance = getState().instances.find((item) => item.id === 'inst-insights');
+    if (instance === undefined) throw new Error('the inst-insights fixture is missing');
+    instance.state = 'stopped';
+    instance.ready = false;
+    const status = getState().statuses['inst-insights'];
+    if (status !== undefined) {
+      status.state = 'stopped';
+      status.ready = false;
+      status.plainStatus = 'unavailable';
+    }
+
+    openAs('R1', '/instances/inst-insights');
     render(<App />);
-    await screen.findByRole('heading', { name: 'WooCommerce' });
+    await screen.findByRole('heading', { name: 'Metabase' });
 
     const start = await openDialog('Start');
     expect(within(start).getByText('Start instance?')).toBeDefined();
@@ -166,9 +177,9 @@ describe('deployment lifecycle dialogs', () => {
   });
 
   it('runs the upgrade plan and accepts the job', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-marketing');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Mautic' });
 
     const dialog = await openDialog('Upgrade');
     expect(await within(dialog).findByText('pre-upgrade backup')).toBeDefined();

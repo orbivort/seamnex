@@ -179,25 +179,26 @@ describe('Masthead', () => {
 
 describe('BrandLockup', () => {
   it('always renders the mark, the wordmark and the descriptor', () => {
-    render(<BrandLockup meta="Operations console" />);
+    const { container } = render(<BrandLockup meta="Operations console" />);
 
     expect(screen.getByText('Seamnex')).toBeDefined();
-    expect(screen.getByText('SN')).toBeDefined();
+    expect(container.querySelector('svg[aria-hidden]')).not.toBeNull();
     expect(screen.getByText('Operations console').className).toContain('label-caps');
     expect(screen.getByText('Seamnex').className).toContain('tracking-[0.01em]');
   });
 
-  it('adapts the mark to an ink surface without changing its geometry', () => {
-    render(<BrandLockup tone="ink" meta="Unified access · self-hosted" />);
+  it('draws the mark on the brand plate on an ink surface without changing its geometry', () => {
+    const { container } = render(<BrandLockup tone="ink" meta="Unified access · self-hosted" />);
 
-    const mark = screen.getByText('SN');
-    expect(mark.className).toContain('size-8');
-    expect(mark.className).toContain('bg-mark-ink-fill');
-    expect(mark.className).toContain('border-mark-ink-edge');
-    // `primary` is a light-dark() pair; on the never-inverting strip it turned the chip mint in
-    // dark mode and swallowed the accent, so the ink colourway may not reach for it.
-    expect(mark.className).not.toContain('bg-primary');
-    expect(mark.className).not.toContain('bg-ink');
+    const mark = container.querySelector('svg');
+    expect(mark?.getAttribute('class')).toContain('size-8');
+    expect(mark?.getAttribute('class')).toContain('text-ink-text');
+    expect(mark?.getAttribute('viewBox')).toBe('0 0 32 32');
+    // The plate is a fixed brand value, not a `light-dark()` pair: the never-inverting strip turned
+    // a theme-aware chip mint in dark mode, so the mark may not reach for `primary`.
+    const plate = container.querySelector('rect');
+    expect(plate?.getAttribute('class')).toContain('fill-mark-ink-fill');
+    expect(plate?.getAttribute('class')).not.toContain('fill-primary');
     expect(screen.getByText('Seamnex').className).toContain('text-ink-text');
     expect(screen.getByText('Unified access · self-hosted').className).toContain(
       'text-ink-text-muted',
@@ -205,9 +206,9 @@ describe('BrandLockup', () => {
   });
 
   it('keeps the 32px mark when the wordmark scales up', () => {
-    render(<BrandLockup size="md" />);
+    const { container } = render(<BrandLockup size="md" />);
 
-    expect(screen.getByText('SN').className).toContain('size-8');
+    expect(container.querySelector('svg')?.getAttribute('class')).toContain('size-8');
     expect(screen.getByText('Seamnex').className).toContain('text-heading');
   });
 

@@ -10,10 +10,10 @@ describe('server-driven list behaviour', () => {
 
     expect(await screen.findByText('EspoCRM')).toBeDefined();
 
-    fireEvent.change(screen.getByLabelText('Search catalog'), { target: { value: 'Zammad' } });
+    fireEvent.change(screen.getByLabelText('Search catalog'), { target: { value: 'OpenProject' } });
 
     await waitFor(() => expect(screen.queryByText('EspoCRM')).toBeNull());
-    expect(await screen.findByText('Zammad')).toBeDefined();
+    expect(await screen.findByText('OpenProject')).toBeDefined();
     expect(await screen.findByText(/1 shown/)).toBeDefined();
   });
 
@@ -22,18 +22,20 @@ describe('server-driven list behaviour', () => {
     render(<App />);
 
     expect(await screen.findByRole('heading', { name: 'Audit trail' })).toBeDefined();
-    await screen.findAllByText(/Sofia Almeida|Ruth Adler|Mara Vogel/);
+    await screen.findAllByText(/Platform Administrator|Project Administrator|Scheduler/);
 
     fireEvent.change(screen.getByLabelText('Actor', { exact: false }), {
-      target: { value: 'Anja' },
+      target: { value: 'Project' },
     });
 
     // Scope to the table: the layout topbar legitimately shows the signed-in actor.
     await waitFor(() => {
       const table = screen.getByRole('table');
-      expect(within(table).queryByText('Sofia Almeida')).toBeNull();
+      expect(within(table).queryByText('Platform Administrator')).toBeNull();
     });
-    expect(within(screen.getByRole('table')).getAllByText('Anja Keller').length).toBeGreaterThan(0);
+    expect(
+      within(screen.getByRole('table')).getAllByText('Project Administrator').length,
+    ).toBeGreaterThan(0);
   });
 
   it('reports the loaded page against the server total for jobs', async () => {

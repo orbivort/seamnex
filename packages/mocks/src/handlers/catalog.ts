@@ -546,7 +546,7 @@ export const catalogHandlers = [
     }
     if (body.eventModes !== undefined) entry.integration.eventModes = body.eventModes;
     if (body.sloSupported !== undefined) entry.integration.sloSupported = body.sloSupported;
-    entry.integration.verifiedBy = 'Sofia Almeida';
+    entry.integration.verifiedBy = actorFor(role).name;
     entry.integration.verifiedAt = at(0);
     // The review clock restarts with the verification (13 weeks), exactly as the API does: leaving
     // `nextReviewAt` where it was made a verified entry look overdue the next day.
@@ -636,7 +636,7 @@ export const catalogHandlers = [
       detail: 'Generated artefacts confirmed and committed to the catalog repository.',
       actor: actorFor(role),
     });
-    return HttpResponse.json({ ...draft, approvedBy: 'Sofia Almeida', createdAt: at(0) });
+    return HttpResponse.json({ ...draft, approvedBy: actorFor(role).name, createdAt: at(0) });
   }),
 
   /** FR-1.18 / DD-07: re-read the declarative source and reconcile the projection. */

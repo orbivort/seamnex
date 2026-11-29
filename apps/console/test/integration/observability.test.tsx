@@ -322,6 +322,21 @@ describe('instance observability controls', () => {
 
 describe('capacity consumption', () => {
   it('pairs allocated with measured consumption and names the sample it read', async () => {
+    // Drop the measured sample for one deployment so the table has to say "not measured" rather
+    // than print a zero that reads as idle.
+    const snapshot = getState().capacity;
+    snapshot.instanceUsage = snapshot.instanceUsage.map((row) =>
+      row.instanceId === 'inst-insights'
+        ? {
+            ...row,
+            cpuConsumedMilli: undefined,
+            memoryConsumedMb: undefined,
+            diskConsumedMb: undefined,
+            measuredAt: null,
+          }
+        : row,
+    );
+
     openAs('R1', '/capacity');
     render(<App />);
     await screen.findByRole('heading', { name: 'Capacity' });
@@ -335,13 +350,13 @@ describe('capacity consumption', () => {
     expect(within(present(crmRow, 'the EspoCRM table row')).getByText(/vCPU used/)).toBeDefined();
     expect(within(present(crmRow, 'the EspoCRM table row')).queryByText('no sample')).toBeNull();
 
-    // A stopped instance has no sample at all — "not measured", never a zero that reads as idle.
-    const shopRow = present(
-      screen.getByRole('link', { name: /WooCommerce/ }),
-      'the stopped instance row',
+    // A deployment without a sample says "not measured", never a zero that reads as idle.
+    const quietRow = present(
+      screen.getByRole('link', { name: /Metabase/ }),
+      'the unmeasured instance row',
     ).closest('tr');
     expect(
-      within(present(shopRow, 'the stopped instance row')).getAllByText('not measured').length,
+      within(present(quietRow, 'the unmeasured instance row')).getAllByText('not measured').length,
     ).toBe(3);
   });
 

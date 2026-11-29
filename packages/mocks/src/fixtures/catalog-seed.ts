@@ -34,7 +34,7 @@ export type EntrySeed = {
   /**
    * Fully-qualified image reference. Omit only for a single-segment name: the fallback derivation
    * below cannot know a registry or an organisation, so a product published as `<org>/<name>`
-   * (EspoCRM, Mautic, Zammad, …) must state its reference here.
+   * (EspoCRM, Mautic, OpenProject, …) must state its reference here.
    */
   imageRef?: string;
   /**

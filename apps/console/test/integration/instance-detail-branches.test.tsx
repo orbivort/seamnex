@@ -51,10 +51,10 @@ describe('the whole-screen gate', () => {
     // closed case is every other fixture, so only the open window is driven here.
     resetState('maintenance');
 
-    openAs('R1', '/instances/inst-collab', 'maintenance');
+    openAs('R1', '/instances/inst-insights', 'maintenance');
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: 'Nextcloud Hub' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Metabase' })).toBeDefined();
     expect(screen.getAllByText('maintenance').length).toBeGreaterThan(1);
   });
 
@@ -80,9 +80,9 @@ describe('the upgrade dialog', () => {
     // rather than emptying the dialog the operator just opened.
     server.use(http.get('/api/v1/instances/:id/plan', () => HttpResponse.error()));
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-marketing');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Mautic' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade' }));
     const dialog = await screen.findByRole('dialog');
@@ -102,9 +102,9 @@ describe('the upgrade dialog', () => {
       http.get('/api/v1/instances/:id/plan', () =>
         HttpResponse.json({
           action: 'upgrade',
-          instanceId: 'inst-crm',
-          from: '9.2.4',
-          to: '10.0.11',
+          instanceId: 'inst-marketing',
+          from: '6.0.2',
+          to: '6.0.3',
           changes: [],
           preUpgradeBackup: true,
           capacityVerdict: {
@@ -117,9 +117,9 @@ describe('the upgrade dialog', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-marketing');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Mautic' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade' }));
     const dialog = await screen.findByRole('dialog');
@@ -134,9 +134,9 @@ describe('the upgrade dialog', () => {
   it('runs the upgrade and opens the job it was accepted as', async () => {
     // Confirming the dialog is a 202 hand-off, not a local state change: the operator has to land
     // on the job that carries the step-by-step log of the upgrade.
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-marketing');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Mautic' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade' }));
     const dialog = await screen.findByRole('dialog');
@@ -145,10 +145,12 @@ describe('the upgrade dialog', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Run upgrade' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const accepted = getState().jobs.find((job) => job.kind === 'upgrade');
+    const accepted = getState().jobs.find(
+      (job) => job.kind === 'upgrade' && job.instanceId === 'inst-marketing',
+    );
     expect(accepted).toBeDefined();
     if (!accepted) throw new Error('the upgrade job was not queued');
-    expect(accepted.instanceId).toBe('inst-crm');
+    expect(accepted.instanceId).toBe('inst-marketing');
   });
 
   it('reports a catalogue pin that moved while the dialog was open', async () => {
@@ -163,7 +165,7 @@ describe('the upgrade dialog', () => {
             title: 'The catalogue pin moved',
             status: 409,
             code: 'STATE_CONFLICT',
-            detail: 'You confirmed 10.0.11, but the catalogue now pins 10.0.12.',
+            detail: 'You confirmed 6.0.3, but the catalogue now pins 6.0.4.',
             remediation: 'Re-open the upgrade dialog: the version and the render set have changed.',
             correlationId: 'corr-1',
             timestamp: '2026-02-01T00:00:00.000Z',
@@ -173,9 +175,9 @@ describe('the upgrade dialog', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-marketing');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Mautic' });
     const queued = getState().jobs.length;
 
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade' }));
@@ -184,7 +186,7 @@ describe('the upgrade dialog', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Run upgrade' }));
 
     expect(
-      await screen.findByText(/You confirmed 10\.0\.11, but the catalogue now pins 10\.0\.12\./),
+      await screen.findByText(/You confirmed 6\.0\.3, but the catalogue now pins 6\.0\.4\./),
     ).toBeDefined();
     // Nothing was queued: a refusal is not a job that failed later.
     expect(getState().jobs).toHaveLength(queued);
@@ -194,32 +196,32 @@ describe('the upgrade dialog', () => {
     // The dialog can outlive the catalog revision it was opened against: a poll can take the
     // available version away while the plan stays open. The "to" tag must fall back to the version
     // the instance is actually on instead of rendering `undefined`.
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-marketing');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Mautic' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade' }));
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByText('pre-upgrade backup');
-    expect(within(dialog).getByText('10.0.11')).toBeDefined();
+    expect(within(dialog).getByText('6.0.3')).toBeDefined();
 
-    const crmInstance = getState().instances.find((instance) => instance.id === 'inst-crm');
-    expect(crmInstance).toBeDefined();
-    if (!crmInstance) throw new Error('the inst-crm fixture is missing');
-    crmInstance.availableVersion = null;
+    const marketing = getState().instances.find((instance) => instance.id === 'inst-marketing');
+    expect(marketing).toBeDefined();
+    if (!marketing) throw new Error('the inst-marketing fixture is missing');
+    marketing.availableVersion = null;
     // The header sits behind the modal, so the control is aria-hidden: it is still the operator's
     // "Refresh status" and clicking it is what re-reads the instance.
     fireEvent.click(screen.getByRole('button', { name: /Refresh status/, hidden: true }));
 
-    await waitFor(() => expect(within(dialog).getAllByText('9.2.4').length).toBe(2));
+    await waitFor(() => expect(within(dialog).getAllByText('6.0.2').length).toBe(2));
   });
 });
 
 describe('dialog dismissal', () => {
   it('closes the upgrade dialog from Cancel and from Escape without queueing a job', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-marketing');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Mautic' });
     const jobsBefore = getState().jobs.length;
 
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade' }));
@@ -280,10 +282,10 @@ describe('the deployment inventory', () => {
   it('re-reads the fleet from the Refresh control and marks a deployment with no backup', async () => {
     // The Fleet filter bar owns the only manual refresh the list has, and a deployment that has
     // never been backed up says so in the row rather than leaving the column blank.
-    const helpdesk = getState().instances.find((instance) => instance.id === 'inst-helpdesk');
-    expect(helpdesk).toBeDefined();
-    if (!helpdesk) throw new Error('the inst-helpdesk fixture is missing');
-    helpdesk.backup.lastSuccessAt = null;
+    const instance = getState().instances.find((item) => item.id === 'inst-insights');
+    expect(instance).toBeDefined();
+    if (!instance) throw new Error('the inst-insights fixture is missing');
+    instance.backup.lastSuccessAt = null;
 
     let reads = 0;
     server.use(

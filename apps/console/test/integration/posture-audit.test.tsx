@@ -114,6 +114,15 @@ describe('security posture', () => {
 
 describe('audit trail', () => {
   it('counts the chain and pages it with a cursor', async () => {
+    // Twelve seeded events fit one page of twenty-five, so the chain is extended to reach the
+    // cursor control without changing the dataset the other cases assert on.
+    const seeded = getState().audit;
+    const last = seeded[seeded.length - 1];
+    if (last === undefined) throw new Error('the audit fixture is empty');
+    for (let index = 1; index <= 20; index += 1) {
+      seeded.push({ ...last, seq: last.seq + index });
+    }
+
     openAs('R1', '/governance/audit');
     render(<App />);
 
@@ -170,7 +179,7 @@ describe('audit trail', () => {
     render(<App />);
     await screen.findByRole('heading', { name: 'Audit trail' });
 
-    fireEvent.change(screen.getByLabelText('Outcome'), { target: { value: 'denied' } });
+    fireEvent.change(screen.getByLabelText('Outcome'), { target: { value: 'failure' } });
 
     await waitFor(() => expect(screen.getByText(/2 of 2 shown/)).toBeDefined());
     expect(screen.queryByText(/Load \d+ more/)).toBeNull();
@@ -191,7 +200,7 @@ describe('audit trail', () => {
     render(<App />);
     await screen.findByRole('heading', { name: 'Audit trail' });
 
-    fireEvent.change(screen.getByLabelText('Outcome'), { target: { value: 'denied' } });
+    fireEvent.change(screen.getByLabelText('Outcome'), { target: { value: 'failure' } });
     await waitFor(() => expect(screen.getByText(/2 of 2 shown/)).toBeDefined());
     fireEvent.change(screen.getByLabelText('Actor'), {
       target: { value: 'nobody-matches-this' },

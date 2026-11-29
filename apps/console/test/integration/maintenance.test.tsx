@@ -37,7 +37,7 @@ describe('maintenance windows', () => {
       await screen.findByRole('heading', { name: 'Maintenance and policy exceptions' }),
     ).toBeDefined();
     expect(await screen.findByText(/^\d+ active$/)).toBeDefined();
-    expect(await screen.findByText('Nextcloud Hub 31.0.4 upgrade')).toBeDefined();
+    expect(await screen.findByText('Reporting database vacuum and index rebuild')).toBeDefined();
     expect(screen.getByText('alerts suppressed')).toBeDefined();
     expect(screen.getByText('Scheduled')).toBeDefined();
   });
@@ -55,8 +55,8 @@ describe('maintenance windows', () => {
     openAs('R1', '/governance/maintenance');
     render(<App />);
     const item = present(
-      (await screen.findByText('Nextcloud Hub 31.0.4 upgrade')).closest('li'),
-      'the Nextcloud maintenance item',
+      (await screen.findByText('Reporting database vacuum and index rebuild')).closest('li'),
+      'the Metabase maintenance item',
     );
     fireEvent.click(within(item).getByRole('button', { name: 'Cancel' }));
 
@@ -132,7 +132,7 @@ describe('compose policy exceptions', () => {
 
     expect(await screen.findByText('Compose policy exceptions')).toBeDefined();
     expect(await screen.findByText('awaiting second party')).toBeDefined();
-    expect(screen.getAllByText('requested by Priya Raman').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('requested by Marketing Operator').length).toBeGreaterThan(0);
   });
 
   it('approves a waiting exception and keeps the decision on screen', async () => {
@@ -149,7 +149,7 @@ describe('compose policy exceptions', () => {
     fireEvent.click(within(item).getByRole('button', { name: 'Approve' }));
 
     expect(await screen.findByText('Unpinned image · approved')).toBeDefined();
-    expect(screen.getByText(/Decided by Sofia Almeida/)).toBeDefined();
+    expect(screen.getByText(/Decided by Platform Administrator/)).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     await waitFor(() => expect(screen.queryByText('Unpinned image · approved')).toBeNull());

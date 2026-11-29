@@ -20,7 +20,9 @@ describe('access request decisions', () => {
     render(<App />);
 
     fireEvent.click(
-      await screen.findByRole('button', { name: /Reject request \S+ from Lena Hoff/i }),
+      await screen.findByRole('button', {
+        name: /Reject request \S+ from External Guest Auditor/i,
+      }),
     );
 
     const dialog = await screen.findByRole('dialog');
@@ -33,7 +35,7 @@ describe('access request decisions', () => {
     expect(await screen.findByText(/Nothing is waiting for a decision/i)).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
 
-    const row = (await screen.findByText('Lena Hoff')).closest('tr');
+    const row = (await screen.findByText('External Guest Auditor')).closest('tr');
     expect(row).not.toBeNull();
     expect(within(row as HTMLElement).getByText('Rejected')).toBeDefined();
   });
@@ -60,7 +62,9 @@ describe('access request decisions', () => {
     render(<App />);
 
     fireEvent.click(
-      await screen.findByRole('button', { name: /Approve request \S+ from Lena Hoff/i }),
+      await screen.findByRole('button', {
+        name: /Approve request \S+ from External Guest Auditor/i,
+      }),
     );
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Approve and grant' }));
@@ -72,11 +76,11 @@ describe('access request decisions', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     // The optimistic guess was rolled back: the row is still open and still decidable.
-    const row = screen.getByText('Lena Hoff').closest('tr');
+    const row = screen.getByText('External Guest Auditor').closest('tr');
     expect(row).not.toBeNull();
     expect(within(row as HTMLElement).getByText('Open')).toBeDefined();
     expect(
-      screen.getByRole('button', { name: /Approve request \S+ from Lena Hoff/i }),
+      screen.getByRole('button', { name: /Approve request \S+ from External Guest Auditor/i }),
     ).toBeDefined();
   });
 
@@ -85,7 +89,9 @@ describe('access request decisions', () => {
     render(<App />);
 
     fireEvent.click(
-      await screen.findByRole('button', { name: /Approve request \S+ from Lena Hoff/i }),
+      await screen.findByRole('button', {
+        name: /Approve request \S+ from External Guest Auditor/i,
+      }),
     );
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
@@ -93,21 +99,21 @@ describe('access request decisions', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     // Nothing was sent: the row is still open and still offers its buttons.
     expect(
-      screen.getByRole('button', { name: /Approve request \S+ from Lena Hoff/i }),
+      screen.getByRole('button', { name: /Approve request \S+ from External Guest Auditor/i }),
     ).toBeDefined();
   });
 
   it('lists the decided rows under their own scope', async () => {
     openAs('R1', '/governance/access-requests');
     render(<App />);
-    await screen.findByText('Lena Hoff');
+    await screen.findByText('External Guest Auditor');
 
     fireEvent.click(screen.getByRole('button', { name: 'Decided' }));
 
     // Only decided rows remain, and the open one leaves.
-    expect(await screen.findByText('Iris Nwosu')).toBeDefined();
-    expect(screen.getByText('Diego Salas')).toBeDefined();
-    expect(screen.queryByText('Lena Hoff')).toBeNull();
+    expect(await screen.findByText('Staff User')).toBeDefined();
+    expect(screen.getByText('Marketing Operator')).toBeDefined();
+    expect(screen.queryByText('External Guest Auditor')).toBeNull();
   });
 
   it('names an unknown decider instead of leaving the cell blank', async () => {
@@ -118,11 +124,11 @@ describe('access request decisions', () => {
 
     openAs('R1', '/governance/access-requests');
     render(<App />);
-    await screen.findByText('Lena Hoff');
+    await screen.findByText('External Guest Auditor');
 
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
 
-    const row = (await screen.findByText('Iris Nwosu')).closest('tr');
+    const row = (await screen.findByText('Marketing Operator')).closest('tr');
     expect(row).not.toBeNull();
     expect(within(row as HTMLElement).getByText('Unknown decider')).toBeDefined();
   });
@@ -152,7 +158,7 @@ describe('access request empty states', () => {
 
     openAs('R1', '/governance/access-requests');
     render(<App />);
-    await screen.findByText('Lena Hoff');
+    await screen.findByText('External Guest Auditor');
 
     fireEvent.click(screen.getByRole('button', { name: 'Decided' }));
 
@@ -162,7 +168,7 @@ describe('access request empty states', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Show all requests' }));
 
-    expect(await screen.findByText('Lena Hoff')).toBeDefined();
+    expect(await screen.findByText('External Guest Auditor')).toBeDefined();
   });
 
   it('waits for the server to name the decider when the session is unknown', async () => {
@@ -177,7 +183,9 @@ describe('access request empty states', () => {
     render(<App />);
 
     fireEvent.click(
-      await screen.findByRole('button', { name: /Approve request \S+ from Lena Hoff/i }),
+      await screen.findByRole('button', {
+        name: /Approve request \S+ from External Guest Auditor/i,
+      }),
     );
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Approve and grant' }));

@@ -9,6 +9,16 @@ import { actorFor, problem, readBody, requireCapability, roleOf } from './utils'
 
 const GB = 1024 ** 3;
 
+const SMOKE_TESTS: Record<string, string> = {
+  'D01-01': 'Admin login and contact count within tolerance',
+  'D02-01': 'Admin login and lead count within tolerance',
+  'D05-01': 'Admin login and invoice count within tolerance',
+  'D06-01': 'Admin login and invoice count within tolerance',
+  'D07-01': 'Admin login and employee count within tolerance',
+  'D09-01': 'Work-package count matches the manifest',
+  'D11-01': 'Admin login and card count within tolerance',
+};
+
 export const recoveryHandlers = [
   http.get('*/api/v1/recovery', ({ request }) => {
     const guard = requireCapability(roleOf(request), 'recovery.view');
@@ -67,7 +77,7 @@ export const recoveryHandlers = [
       startedAt: at(0),
       finishedAt: at(0),
       sizeBytes: Math.round(2.4 * GB),
-      objectKey: `s3://seamnex-backups/platform/2026/10/22/platform-state-${state.recovery.backups.length + 1}.tar.zst.age`,
+      objectKey: `s3://seamnex-backups/platform/${at(0).slice(0, 10)}/platform-state-${state.recovery.backups.length + 1}.tar.zst.age`,
       includes: includedLabels(id),
       verifiedAt: null,
       verifyMethod: null,
@@ -79,7 +89,7 @@ export const recoveryHandlers = [
       instanceId: null,
       entryKey: null,
       label: `Platform state backup ${backup.id}`,
-      requestedBy: 'Sofia Almeida',
+      requestedBy: actorFor(role).name,
       summary: 'Capture the platform state, including the identity-provider realm.',
       steps: BACKUP_STEPS,
     });
@@ -146,7 +156,7 @@ export const recoveryHandlers = [
       instanceId: null,
       entryKey: null,
       label: `Platform restore ${run.id}`,
-      requestedBy: 'Sofia Almeida',
+      requestedBy: actorFor(role).name,
       summary:
         'Restore the identity provider first, the control plane second, then products in parallel.',
       steps: [
@@ -190,12 +200,7 @@ export const recoveryHandlers = [
       instanceId: instance.id,
       instanceLabel: `${instance.entryKey} ${instance.product}`,
       performedAt: at(0),
-      smokeTest:
-        instance.entryKey === 'D08-01'
-          ? 'Document count matches the manifest (±0)'
-          : instance.entryKey === 'D03-01'
-            ? 'Ticket count and SLA clock state match'
-            : 'Admin login and record count within tolerance',
+      smokeTest: SMOKE_TESTS[instance.entryKey] ?? 'Admin login and record count within tolerance',
       passed: true,
       evidenceUrl: `https://evidence.seamnex.local/restore-drills/${instance.slug}-${state.recovery.drills.length + 1}`,
     };

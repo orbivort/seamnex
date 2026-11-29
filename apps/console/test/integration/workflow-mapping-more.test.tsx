@@ -166,9 +166,9 @@ describe('mapping workbench aids', () => {
 
   it('says a node has no captured sample instead of showing an empty list', async () => {
     const drawer = await openDrawer(
-      '/workflows/wf-invoice-archive',
-      'Invoice archived → notify finance',
-      /Post to #finance/,
+      '/workflows/wf-won-to-project',
+      'Won opportunity → project kickoff',
+      /Create work package/,
     );
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Last run' }));
@@ -352,14 +352,14 @@ describe('sample provenance', () => {
 
   it('names the upstream product step that shapes the sample', async () => {
     const drawer = await openDrawer(
-      '/workflows/wf-won-to-project',
-      'Won opportunity → project kickoff',
-      /Post to #delivery/,
+      '/workflows/wf-lead-capture',
+      'Lead captured → CRM contact',
+      /Normalise lead fields/,
     );
 
     expect(
       await within(drawer).findByText(
-        /Sample comes from Create work package \(D09-01 · work_packages\.write\)/,
+        /Sample comes from Poll MQL segment \(D02-01 · contacts\.read\)/,
       ),
     ).toBeDefined();
   });

@@ -26,10 +26,10 @@ describe('user inventory', () => {
       screen.getByText(`${users.filter((user) => !user.mfaEnrolled).length} without MFA`),
     ).toBeDefined();
 
-    fireEvent.change(screen.getByLabelText('Search users'), { target: { value: 'vogel' } });
+    fireEvent.change(screen.getByLabelText('Search users'), { target: { value: 'analyst' } });
 
-    await waitFor(() => expect(screen.queryByText('Sofia Almeida')).toBeNull());
-    expect(await screen.findByText('Mara Vogel')).toBeDefined();
+    await waitFor(() => expect(screen.queryByText('Platform Administrator')).toBeNull());
+    expect(await screen.findByText('BI Analyst')).toBeDefined();
   });
 
   it('explains a search that matches nobody', async () => {
@@ -53,12 +53,20 @@ describe('user inventory', () => {
   });
 
   it('marks a disabled account and one without MFA', async () => {
+    // The dataset ships every account enabled, so the disabled marker is exercised by disabling
+    // one before the listing is read rather than by inventing a second disabled persona.
+    const disabled = present(
+      getState().users.find((user) => user.id === 'usr-r5-bi-analyst'),
+      'the BI analyst account',
+    );
+    disabled.enabled = false;
+
     openAs('R1', '/admin/users');
     render(<App />);
     await screen.findByRole('heading', { name: 'Users' });
 
     const table = await screen.findByRole('table');
-    await waitFor(() => expect(within(table).getByText('Mila Novak')).toBeDefined());
+    await waitFor(() => expect(within(table).getByText('BI Analyst')).toBeDefined());
     expect(within(table).getAllByText('Disabled').length).toBeGreaterThan(0);
     expect(within(table).getAllByText('not enrolled').length).toBeGreaterThan(0);
   });
@@ -67,13 +75,13 @@ describe('user inventory', () => {
     openAs('R1', '/admin/users');
     render(<App />);
     await screen.findByRole('heading', { name: 'Users' });
-    await screen.findByText('Sofia Almeida');
+    await screen.findByText('Staff User');
 
     const link = present(
-      screen.getAllByRole('link', { name: /sofia\.almeida@seamnex\.local/ })[0],
-      'the row link for Sofia Almeida',
+      screen.getAllByRole('link', { name: /staff\.user@seamnex\.local/ })[0],
+      'the row link for Staff User',
     );
-    expect(link.getAttribute('href')).toBe('/admin/users/usr-sofia');
+    expect(link.getAttribute('href')).toBe('/admin/users/usr-r5-staff-user');
   });
 
   it('keeps the directory out of a role without identity.view_users', async () => {
@@ -86,12 +94,12 @@ describe('user inventory', () => {
 
 describe('user detail and offboarding', () => {
   it('enumerates the provider record and the product entitlements', async () => {
-    openAs('R1', '/admin/users/usr-sofia');
+    openAs('R1', '/admin/users/usr-r5-staff-user');
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: 'Sofia Almeida' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Staff User' })).toBeDefined();
     expect(screen.getByText('Provider record')).toBeDefined();
-    expect(screen.getByText('sofia.almeida')).toBeDefined();
+    expect(screen.getByText('staff.user')).toBeDefined();
     expect(screen.getByText('Product entitlements')).toBeDefined();
     expect(
       await screen.findByText('Enumerated before disabling, so nothing is revoked silently.'),
@@ -99,44 +107,49 @@ describe('user detail and offboarding', () => {
   });
 
   it('requires the username to be typed before disabling', async () => {
-    openAs('R1', '/admin/users/usr-sofia');
+    openAs('R1', '/admin/users/usr-r5-staff-user');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Sofia Almeida' });
+    await screen.findByRole('heading', { name: 'Staff User' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Disable user' }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Disable Sofia Almeida?')).toBeDefined();
+    expect(within(dialog).getByText('Disable Staff User?')).toBeDefined();
     expect(within(dialog).getByText(/product entitlements will be revoked/)).toBeDefined();
 
     const confirm = within(dialog).getByRole('button', { name: 'Disable user' });
     expect(confirm.hasAttribute('disabled')).toBe(true);
 
-    fireEvent.change(within(dialog).getByLabelText(/Type sofia\.almeida to continue/), {
-      target: { value: 'sofia.almeida' },
+    fireEvent.change(within(dialog).getByLabelText(/Type staff\.user to continue/), {
+      target: { value: 'staff.user' },
     });
     await waitFor(() => expect(confirm.hasAttribute('disabled')).toBe(false));
     fireEvent.click(confirm);
 
     expect(await screen.findByText(/Disabled at /)).toBeDefined();
     expect(screen.getByText(/platform sessions terminated/)).toBeDefined();
-    expect(getState().users.find((user) => user.id === 'usr-sofia')?.enabled).toBe(false);
+    expect(getState().users.find((user) => user.id === 'usr-r5-staff-user')?.enabled).toBe(false);
   });
 
   it('cannot disable an already disabled account', async () => {
-    openAs('R1', '/admin/users/usr-mila-novak');
+    present(
+      getState().users.find((user) => user.id === 'usr-r5-bi-analyst'),
+      'the BI analyst account',
+    ).enabled = false;
+
+    openAs('R1', '/admin/users/usr-r5-bi-analyst');
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: 'Mila Novak' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'BI Analyst' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Disable user' }).hasAttribute('disabled')).toBe(
       true,
     );
   });
 
   it('offers no disable action to an auditor and says why', async () => {
-    openAs('R2', '/admin/users/usr-sofia');
+    openAs('R2', '/admin/users/usr-r5-staff-user');
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: 'Sofia Almeida' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Staff User' })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Disable user' })).toBeNull();
     expect(screen.getByText(/R2 can read this evidence but cannot disable a user/)).toBeDefined();
   });
@@ -167,14 +180,14 @@ describe('user detail and offboarding', () => {
       ),
     );
 
-    openAs('R1', '/admin/users/usr-sofia');
+    openAs('R1', '/admin/users/usr-r5-staff-user');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Sofia Almeida' });
+    await screen.findByRole('heading', { name: 'Staff User' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Disable user' }));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.change(within(dialog).getByLabelText(/Type sofia\.almeida to continue/), {
-      target: { value: 'sofia.almeida' },
+    fireEvent.change(within(dialog).getByLabelText(/Type staff\.user to continue/), {
+      target: { value: 'staff.user' },
     });
     const confirm = within(dialog).getByRole('button', { name: 'Disable user' });
     await waitFor(() => expect(confirm.hasAttribute('disabled')).toBe(false));

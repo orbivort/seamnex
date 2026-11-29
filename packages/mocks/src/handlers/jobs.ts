@@ -184,7 +184,7 @@ export const jobHandlers = [
       instanceId: job.instanceId,
       entryKey: job.entryKey,
       label: `${job.label} (retry)`,
-      requestedBy: 'Sofia Almeida',
+      requestedBy: actorFor(role).name,
       summary: `Retry of ${job.id}.`,
       steps: job.steps.map((step) => step.name),
     });

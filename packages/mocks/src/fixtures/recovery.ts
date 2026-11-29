@@ -172,6 +172,7 @@ function platformArtefacts(capturedAt: string, scale = 1): MockPlatformArtefact[
 export const PLATFORM_ARTEFACTS_BY_BACKUP: Record<string, MockPlatformArtefact[]> = {
   'bkp-platform-1022': platformArtefacts(hoursAgo(6)),
   'bkp-platform-1021': platformArtefacts(at(-29 * 60), 0.94),
+  'bkp-platform-1020': platformArtefacts(daysAgo(34), 0.9),
 };
 
 /** The labels a set advertises in the register: only the artefacts it stored an object for. */
@@ -237,7 +238,7 @@ export const PLATFORM_RESTORE_RUNS: PlatformRestoreRun[] = [
     concurrency: 4,
     failedReason: null,
     justification: 'Quarterly platform-state drill on a clean host, witnessed by the auditor.',
-    requestedBy: 'Sofia Almeida',
+    requestedBy: 'Platform Administrator',
     routesUnpublishedUntilLogin: true,
     phases: phases('complete', daysAgo(9), 4),
   },
@@ -254,7 +255,7 @@ export const PLATFORM_RESTORE_RUNS: PlatformRestoreRun[] = [
     failedReason:
       'Smoke test failed: D07-01 OrangeHRM returned 0 employees after restore; the volume capture was incomplete.',
     justification: 'Post-upgrade platform restore rehearsal.',
-    requestedBy: 'Sofia Almeida',
+    requestedBy: 'Platform Administrator',
     routesUnpublishedUntilLogin: true,
     phases: phases('products', daysAgo(34), 4).map((phase) =>
       phase.phase === 'products'

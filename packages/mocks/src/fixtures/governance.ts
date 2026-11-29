@@ -15,8 +15,7 @@ import { INSTANCES } from './instances';
 
 /**
  * One deployment is deliberately left unreviewed so the demo always shows the state the register
- * exists to surface; the restricted n8n deployment is reviewed, so its refusal is the licensing
- * one rather than the missing-review one.
+ * exists to surface; every other row is cleared, because all six licences permit internal use.
  */
 const REVIEW_PENDING_ENTRY = 'D09-01';
 
@@ -39,8 +38,8 @@ export const LICENSES: LicenseRecord[] = INSTANCES.map((instance) => {
     resaleRestricted: restricted,
     hostedServiceRestricted: restricted,
     // The id traces the sign-off back to the audit trail; the register renders the name.
-    reviewedBy: reviewed ? 'usr-ruth-adler' : null,
-    reviewedByName: reviewed ? 'Ruth Adler' : null,
+    reviewedBy: reviewed ? 'usr-r2-platform-auditor' : null,
+    reviewedByName: reviewed ? 'Platform Auditor' : null,
     reviewedAt: reviewed ? daysAgo(20) : null,
     // ADR-BE-25: a cleared row always carries the artefact the auditor checked it against. The
     // catalogue reference is text, not a URL, so the mock does not invent a link that 404s.
@@ -50,15 +49,6 @@ export const LICENSES: LicenseRecord[] = INSTANCES.map((instance) => {
     hostedService: false,
   };
 });
-
-/**
- * FR-2.12 — the register, with the provenance the observation pass produces.
- *
- * `NEVER_OBSERVED` stands for a deployment whose row still comes from the catalogue document: the
- * screen has to be able to say "never observed" instead of printing two numbers and implying they
- * were checked. It is one deployment rather than none so the state is visible in the demo.
- */
-const NEVER_OBSERVED = 1;
 
 /**
  * FR-2.12 — where an operator reads the release an observed version came from.
@@ -72,66 +62,137 @@ export function releasesPageOf(entryKey: string): string | null {
   return repoUrl === undefined ? null : `${repoUrl.replace(/\/+$/, '')}/releases`;
 }
 
-export const PATCHES: PatchRecord[] = INSTANCES.map((instance, index) => {
-  const current = instance.currentVersion;
-  const latest = instance.availableVersion ?? current;
-  const behind = latest !== current;
-  const observed = index !== NEVER_OBSERVED;
+/**
+ * The register's rows, stated per deployment rather than derived from an index: which deployment is
+ * behind, by how much and under which advisory is the content of the screen, so a formula that
+ * happened to land on `index % 4` was describing the loop, not the fleet.
+ */
+type PatchSeed = {
+  instanceId: string;
+  latestVersion: string;
+  severity: PatchRecord['severity'];
+  oldestUnappliedSecurityDays: number | null;
+  advisory: string | null;
+  source: PatchRecord['source'];
+};
+
+const PATCH_SEEDS: PatchSeed[] = [
+  {
+    instanceId: 'inst-crm',
+    latestVersion: '10.0.11',
+    severity: 'info',
+    oldestUnappliedSecurityDays: null,
+    advisory: null,
+    source: 'observed',
+  },
+  {
+    instanceId: 'inst-marketing',
+    latestVersion: '6.0.3',
+    severity: 'critical',
+    oldestUnappliedSecurityDays: 12,
+    advisory: 'CVE-2026-31884',
+    source: 'observed',
+  },
+  {
+    instanceId: 'inst-erp',
+    latestVersion: '15.42.0',
+    severity: 'warning',
+    oldestUnappliedSecurityDays: 16,
+    advisory: null,
+    source: 'observed',
+  },
+  {
+    instanceId: 'inst-people',
+    latestVersion: '5.8.1',
+    severity: 'info',
+    oldestUnappliedSecurityDays: null,
+    advisory: null,
+    source: 'observed',
+  },
+  {
+    instanceId: 'inst-projects',
+    latestVersion: '17.9.6',
+    severity: 'info',
+    oldestUnappliedSecurityDays: null,
+    advisory: null,
+    source: 'observed',
+  },
+  {
+    // The one deployment whose row still comes from the catalogue document: the screen has to be
+    // able to say "never observed" instead of printing two numbers and implying they were checked.
+    instanceId: 'inst-insights',
+    latestVersion: '0.57.3',
+    severity: 'info',
+    oldestUnappliedSecurityDays: null,
+    advisory: null,
+    source: 'catalog',
+  },
+];
+
+export const PATCHES: PatchRecord[] = PATCH_SEEDS.map((seed, index) => {
+  const instance = INSTANCES.find((item) => item.id === seed.instanceId);
+  const observed = seed.source === 'observed';
+  const behind = seed.latestVersion !== (instance?.currentVersion ?? seed.latestVersion);
   return {
-    instanceId: instance.id,
-    entryKey: instance.entryKey,
-    product: instance.product,
-    currentVersion: current,
-    latestVersion: latest,
+    instanceId: seed.instanceId,
+    entryKey: instance?.entryKey ?? 'D01-01',
+    product: instance?.product ?? 'Unknown product',
+    currentVersion: instance?.currentVersion ?? seed.latestVersion,
+    latestVersion: seed.latestVersion,
     lastUpgradeAt: daysAgo(20 + index * 4),
-    /*
-     * `null` is "nothing pending", and it is only correct for a row that was actually observed. The
-     * unobserved deployment keeps `null` too — but its `source` says `catalog`, which is the honest
-     * difference between "measured clean" and "never measured".
-     */
-    oldestUnappliedSecurityDays: behind ? 12 + index * 2 : null,
-    severity: behind && index % 4 === 0 ? 'critical' : behind ? 'warning' : 'info',
+    oldestUnappliedSecurityDays: seed.oldestUnappliedSecurityDays,
+    severity: seed.severity,
     checkedAt: hoursAgo(3),
-    advisory: observed && behind && index % 4 === 0 ? `CVE-2026-3${1000 + index * 7}` : null,
+    advisory: seed.advisory,
     /*
      * The product's own releases page (`<repoUrl>/releases`), not a synthetic
      * `github.com/releases/tag/…`: that path has no owner or repository, so it resolves to nothing.
      * The tag page is deliberately not guessed either — several of these products tag without a `v`
-     * prefix, and a link that works for Nextcloud and 404s for EspoCRM is worse than the list page.
+     * prefix, and a link that works for OpenProject and 404s for EspoCRM is worse than the list page.
      */
-    releaseUrl: observed && behind ? releasesPageOf(instance.entryKey) : null,
-    source: observed ? 'observed' : 'catalog',
+    releaseUrl: observed && behind ? releasesPageOf(instance?.entryKey ?? '') : null,
+    source: seed.source,
     lastObservedAt: observed ? hoursAgo(3) : null,
   };
 });
 
+function domainOwnerFor(instanceId: string): { name: string; email: string } {
+  const instance = INSTANCES.find((item) => item.id === instanceId);
+  return {
+    name: instance?.domainOwner.name ?? 'Platform Administrator',
+    email: instance?.domainOwner.email ?? 'platform.admin@seamnex.local',
+  };
+}
+
 export const BREAK_GLASS: BreakGlassSession[] = [
   {
     id: 'bg-2291',
-    requester: { id: 'usr-sofia', name: 'Sofia Almeida' },
+    requester: { id: 'usr-r1-platform-admin', name: 'Platform Administrator' },
     instanceId: 'inst-erp',
     product: 'D06-01 ERPNext',
-    domainOwner: 'Helena Brandt',
-    domainOwnerEmail: 'helena.brandt@seamnex.local',
+    domainOwner: domainOwnerFor('inst-erp').name,
+    domainOwnerEmail: domainOwnerFor('inst-erp').email,
     accessMode: 'read_only',
-    justification: 'Investigate why the 15.42.0 upgrade failed readiness before the vendor call.',
-    approver: 'Helena Brandt',
+    justification: 'Investigate the failed 15.42.0 readiness check before the vendor call.',
+    approver: domainOwnerFor('inst-erp').name,
     selfApproved: false,
     state: 'active',
-    requestedAt: at(-35),
-    grantedAt: at(-32),
-    expiresAt: at(28),
+    // Approved 45 minutes before the seed instant and expiring 15 minutes after it: the 60-minute
+    // ceiling is respected without a sweep having to fix the fixture.
+    requestedAt: at(-48),
+    grantedAt: at(-45),
+    expiresAt: at(15),
     revokedAt: null,
     createdAccounts: 0,
     retentionReason: null,
   },
   {
     id: 'bg-2292',
-    requester: { id: 'usr-sofia', name: 'Sofia Almeida' },
+    requester: { id: 'usr-r1-platform-admin', name: 'Platform Administrator' },
     instanceId: 'inst-people',
     product: 'D07-01 OrangeHRM',
-    domainOwner: 'Anja Keller',
-    domainOwnerEmail: 'anja.keller@seamnex.local',
+    domainOwner: domainOwnerFor('inst-people').name,
+    domainOwnerEmail: domainOwnerFor('inst-people').email,
     accessMode: 'read_write',
     justification: 'Repair the leave-entitlement import that failed after the upgrade.',
     approver: null,
@@ -146,39 +207,20 @@ export const BREAK_GLASS: BreakGlassSession[] = [
   },
   {
     id: 'bg-2288',
-    requester: { id: 'usr-diego-salas', name: 'Diego Salas' },
+    requester: { id: 'usr-r4-project-admin', name: 'Project Administrator' },
     instanceId: 'inst-projects',
     product: 'D09-01 OpenProject',
-    domainOwner: 'Diego Salas',
-    domainOwnerEmail: 'diego.salas@seamnex.local',
+    domainOwner: domainOwnerFor('inst-projects').name,
+    domainOwnerEmail: domainOwnerFor('inst-projects').email,
     accessMode: 'read_only',
     justification: 'Confirm baseline data before the quarterly steering meeting.',
-    approver: 'Ruth Adler',
+    approver: 'Platform Auditor',
     selfApproved: false,
     state: 'expired',
     requestedAt: at(-1_500),
     grantedAt: at(-1_480),
     expiresAt: at(-1_420),
     revokedAt: null,
-    createdAccounts: 0,
-    retentionReason: null,
-  },
-  {
-    id: 'bg-2285',
-    requester: { id: 'usr-sofia', name: 'Sofia Almeida' },
-    instanceId: 'inst-insights',
-    product: 'D11-01 Metabase',
-    domainOwner: 'Noah Fischer',
-    domainOwnerEmail: 'noah.fischer@seamnex.local',
-    accessMode: 'read_only',
-    justification: 'Verify the revenue dashboard definition after the schema change.',
-    approver: 'Ruth Adler',
-    selfApproved: false,
-    state: 'revoked',
-    requestedAt: at(-4_300),
-    grantedAt: at(-4_290),
-    expiresAt: at(-4_230),
-    revokedAt: at(-4_280),
     createdAccounts: 0,
     retentionReason: null,
   },
@@ -190,30 +232,30 @@ export const POLICY_EXCEPTIONS: PolicyException[] = [
     rule: 'host_path_mount',
     // The scope is the catalog entry key (NFR-4.15): the waiver is resolved by comparing it with the
     // product being deployed, so a human label here would waive nothing.
-    scope: 'D04-01',
+    scope: 'D07-01',
     justification:
-      'The wp-content directory must stay on the host for the agency staging sync until the migration closes.',
-    requester: 'Priya Raman',
-    approver: 'Sofia Almeida',
+      'The leave-import drop directory must stay on the host until the payroll export is retired.',
+    requester: 'HR Administrator',
+    approver: 'Platform Administrator',
     state: 'approved',
     requestedAt: daysAgo(40),
     expiresAt: at(39 * 24 * 60),
     patchDiff:
-      '= host_path_mount kept as declared (wordpress): service wordpress binds a host path (/srv/agency/woocommerce/wp-content).\n~ services.wordpress.ports: ["8080:80"] → ["80"]',
+      '= host_path_mount kept as declared (orangehrm): service web binds /srv/hr/leave-import for the nightly CSV drop.\n~ services.web.ports: ["8080:80"] → ["80"]',
   },
   {
     id: 'pe-105',
     rule: 'unpinned_image',
-    scope: 'D04-01',
+    scope: 'D02-01',
     justification:
-      'The payment plugin ships only a floating tag while its vendor finishes the digest-pinned release.',
-    requester: 'Priya Raman',
+      'The marketing plugin image ships only a floating tag while its vendor finishes the digest-pinned release.',
+    requester: 'Marketing Operator',
     approver: null,
     state: 'requested',
     requestedAt: at(-260),
     expiresAt: at(14 * 24 * 60),
     patchDiff:
-      '= unpinned_image kept as declared (wordpress): stage wordpress builds from woo:latest.',
+      '= unpinned_image kept as declared (mautic): the plugin image builds from mautic/plugin:latest.',
   },
 ];
 
@@ -221,22 +263,24 @@ export const MAINTENANCE_WINDOWS: MaintenanceWindow[] = [
   {
     id: 'mw-441',
     scope: 'instance',
-    scopeLabel: 'D10-01 Nextcloud Hub — inst-collab',
-    title: 'Nextcloud Hub 31.0.4 upgrade',
+    instanceId: 'inst-insights',
+    scopeLabel: 'D11-01 Metabase — inst-insights',
+    title: 'Reporting database vacuum and index rebuild',
     startsAt: at(-30),
     endsAt: at(90),
-    createdBy: 'Sofia Almeida',
+    createdBy: 'Platform Administrator',
     state: 'active',
     suppressAlerts: true,
   },
   {
     id: 'mw-442',
     scope: 'instance',
+    instanceId: 'inst-erp',
     scopeLabel: 'D06-01 ERPNext — inst-erp',
     title: 'Quarterly database maintenance',
     startsAt: at(3 * 24 * 60),
     endsAt: at(3 * 24 * 60 + 120),
-    createdBy: 'Sofia Almeida',
+    createdBy: 'Platform Administrator',
     state: 'scheduled',
     suppressAlerts: true,
   },
@@ -245,17 +289,17 @@ export const MAINTENANCE_WINDOWS: MaintenanceWindow[] = [
 export const DSAR_REQUESTS: DsarRequest[] = [
   {
     id: 'dsar-19',
-    subjectRef: 'sub_44c1',
+    subjectRef: 'sub_demo_01',
     kind: 'export',
     state: 'running',
-    openedBy: 'Ruth Adler',
+    openedBy: 'Platform Auditor',
     openedAt: at(-220),
     closedAt: null,
     evidence: [
-      'idp_user export complete',
-      'audit_event rows: 34',
-      'job_log rows: 12',
-      'product scopes queued (D03-01, D10-01)',
+      'IDP export complete',
+      'audit rows: 34',
+      'job-log rows: 12',
+      'product scopes queued for D01-01, D06-01, D07-01',
     ],
   },
 ];
@@ -263,38 +307,39 @@ export const DSAR_REQUESTS: DsarRequest[] = [
 export const ACCESS_REQUESTS: AccessRequest[] = [
   {
     id: 'ar-3204',
-    requester: { id: 'usr-lena-hoff', name: 'Lena Hoff' },
+    requester: { id: 'usr-r5-staff-user', name: 'Staff User' },
     kind: 'entitlement',
-    target: 'D08-01 Paperless-ngx — documents',
-    justification: 'Need read access to the supplier contract archive for the Q4 renewal review.',
-    state: 'open',
+    target: 'D11-01 Metabase — read',
+    justification: 'Read access to the revenue dashboard for the quarterly business review.',
+    state: 'approved',
     createdAt: at(-90),
-    decidedBy: null,
-    decidedAt: null,
-    domain: 'Document & Content Management',
+    decidedBy: 'Core Operations Owner',
+    decidedAt: at(-45),
+    domain: 'Data, Reporting & BI',
   },
   {
     id: 'ar-3203',
-    requester: { id: 'usr-iris-nwosu', name: 'Iris Nwosu' },
+    requester: { id: 'usr-r4-marketing-operator', name: 'Marketing Operator' },
     kind: 'membership',
-    target: 'Group crm-power-users',
+    target: 'Group products/crm-admins',
+    // Segregation of duties: the marketing operator must not hold CRM administrator rights.
     justification: 'Campaign attribution needs write access to campaign member records.',
-    state: 'approved',
+    state: 'rejected',
     createdAt: daysAgo(2),
-    decidedBy: 'Mara Vogel',
+    decidedBy: 'Revenue Operations Owner',
     decidedAt: daysAgo(1),
     domain: 'CRM & Sales Pipeline',
   },
   {
     id: 'ar-3198',
-    requester: { id: 'usr-diego-salas', name: 'Diego Salas' },
+    requester: { id: 'usr-r6-guest-auditor', name: 'External Guest Auditor' },
     kind: 'instance_param',
     target: 'D09-01 OpenProject — CLIENT_MAX_BODY_SIZE',
     justification: 'Design attachments above 64 MB are rejected; request 256 MB.',
-    state: 'rejected',
+    state: 'open',
     createdAt: daysAgo(6),
-    decidedBy: 'Sofia Almeida',
-    decidedAt: daysAgo(5),
+    decidedBy: null,
+    decidedAt: null,
     domain: 'Project & Work Management',
   },
 ];
@@ -322,12 +367,27 @@ const forwardAuthDeployments = deployed.filter(
 ).length;
 // Unclassified cannot be claimed as SSO; it joins the proxy-gate bucket so the counts partition.
 const signInRequiredDeployments = deployed.length - nativeDeployments - forwardAuthDeployments;
+/**
+ * S-2 — the recorded owner decision that lowers the floor for this six-product catalogue. The
+ * default floor is stated for twelve deployments; pretending six meet it would be a false claim, so
+ * the demo records the decision instead of re-baselining silently.
+ */
+const OWNER_FLOOR_DECISION = {
+  floor: 2,
+  reason:
+    'Six-product demo catalogue: only EspoCRM and ERPNext expose native OIDC or SAML; the other four run behind the platform gate by design.',
+  recordedBy: 'usr-r1-platform-admin',
+  recordedAt: daysAgo(7),
+};
 /** S-2: the same pure function the API serves, so the fixture cannot disagree with the platform. */
-const floorStatus = nativeFloorStatus({
-  native: nativeDeployments,
-  forwardAuth: forwardAuthDeployments,
-  signInRequired: signInRequiredDeployments,
-});
+const floorStatus = nativeFloorStatus(
+  {
+    native: nativeDeployments,
+    forwardAuth: forwardAuthDeployments,
+    signInRequired: signInRequiredDeployments,
+  },
+  OWNER_FLOOR_DECISION.floor,
+);
 const missingHealthChecks: PostureSummary['missingHealthChecks'] = [];
 
 export const POSTURE: PostureSummary = {
@@ -339,18 +399,15 @@ export const POSTURE: PostureSummary = {
     totalEntries: Object.keys(CATALOG_BY_KEY).length,
     // ADR-BE-22: no deployment holds a platform-managed product credential in the fixture.
     platformManagedCredentials: 0,
-    /*
-     * S-2 — the target travels with the counts. The screen used to hold `6` itself, so a floor that
-     * had been lowered by a recorded decision would still render as a shortfall.
-     */
+    // S-2 — the target travels with the counts, so a lowered floor renders as met rather than as a
+    // shortfall the screen has to explain away.
     nativeFloor: {
       floor: floorStatus.floor,
       baseline: floorStatus.baseline,
       met: floorStatus.met,
       shortfall: floorStatus.shortfall,
     },
-    // The default floor applies here: no owner decision has been recorded in the fixture.
-    ownerDecision: null,
+    ownerDecision: OWNER_FLOOR_DECISION,
   },
   missingHealthChecks,
   unverifiedRestores: unverified.map((instance) => ({

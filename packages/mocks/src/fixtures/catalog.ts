@@ -20,7 +20,7 @@ export const SCAFFOLD_DRAFTS: Record<string, ScaffoldDraft> = {
     entryKey: 'D02-01',
     draftId: 'draft-d2-20260918',
     createdAt: at(-34 * 24 * 60),
-    approvedBy: 'Sofia Almeida',
+    approvedBy: 'Platform Administrator',
     files: [
       {
         path: 'catalog/D02-01/compose.yaml',
@@ -107,7 +107,7 @@ export const SCAFFOLD_DRAFTS: Record<string, ScaffoldDraft> = {
     entryKey: 'D07-01',
     draftId: 'draft-d7-20260930',
     createdAt: at(-22 * 24 * 60),
-    approvedBy: 'Sofia Almeida',
+    approvedBy: 'Platform Administrator',
     files: [
       {
         path: 'catalog/D07-01/compose.yaml',

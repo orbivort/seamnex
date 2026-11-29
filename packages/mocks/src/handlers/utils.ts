@@ -3,14 +3,14 @@ import { accessFor } from '@seamnex/domain';
 import { HttpResponse } from 'msw';
 import { appendAudit, type AuditActor } from '../store';
 
-/** Actor identity behind each demo role, so audit records name a person, not a header. */
+/** Actor identity behind each demo role, so audit records name a role, not a header value. */
 export const ACTOR_BY_ROLE: Record<PlatformRole, AuditActor> = {
-  R1: { id: 'usr-sofia', name: 'Sofia Almeida', type: 'user' },
-  R2: { id: 'usr-ruth-adler', name: 'Ruth Adler', type: 'user' },
-  R3: { id: 'usr-mara-vogel', name: 'Mara Vogel', type: 'user' },
-  R4: { id: 'usr-tomas-reiter', name: 'Tomas Reiter', type: 'user' },
-  R5: { id: 'usr-lena-hoff', name: 'Lena Hoff', type: 'user' },
-  R6: { id: 'usr-jonas-weber', name: 'Jonas Weber', type: 'user' },
+  R1: { id: 'usr-r1-platform-admin', name: 'Platform Administrator', type: 'user' },
+  R2: { id: 'usr-r2-platform-auditor', name: 'Platform Auditor', type: 'user' },
+  R3: { id: 'usr-r3-revenue-owner', name: 'Revenue Operations Owner', type: 'user' },
+  R4: { id: 'usr-r4-crm-admin', name: 'CRM Administrator', type: 'user' },
+  R5: { id: 'usr-r5-staff-user', name: 'Staff User', type: 'user' },
+  R6: { id: 'usr-r6-guest-auditor', name: 'External Guest Auditor', type: 'user' },
 };
 
 export function actorFor(role: PlatformRole): AuditActor {

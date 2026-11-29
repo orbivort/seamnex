@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { Menu, X } from 'lucide-react';
 import { cn } from '@seamnex/utils';
+import { BrandMark } from '../primitives/BrandMark';
 
 /**
  * The seam where the sheet gives way to the persistent rail, written as the media query Tailwind
@@ -148,18 +149,17 @@ export function AppShell({
  * The product identity lockup: mark, wordmark and an optional descriptor line.
  *
  * Every surface that names the product renders this component — the console sidebar, the portal
- * header and the sign-in strip — so the mark geometry (32px, 2px radius, 6px accent), the
- * mark-to-wordmark gap and the wordmark cut are invariants rather than three near-misses.
+ * header and the sign-in strip — so the mark-to-wordmark gap and the wordmark cut are invariants
+ * rather than three near-misses. The mark itself is `BrandMark`, the one drawing shared with the
+ * tab icon; it keeps its 32px box here so the identity reads as the same object at every size.
  *
  * Two things vary by context, and only these:
  *
- * - `tone` adapts the colours to the surface it sits on. On paper the mark is an ink chip with
- *   light type; on the always-dark strip it is the brand chip. Both are built from fixed values —
- *   `text-text` and `primary` are `light-dark()` pairs, and the strip behind the mark never
- *   inverts, so a theme-aware chip changed colour on a surface that did not (and its 6px accent,
- *   the same pale teal, vanished into the fill in dark mode).
+ * - `tone` adapts the type to the surface it sits on: paper text on a paper strip, ink text on the
+ *   always-dark chrome. The mark does not follow it — its plate and glyph are fixed brand values,
+ *   which is why a theme-aware chip cannot turn mint on a strip that never inverts.
  * - `size` scales the wordmark for the room available: `sm` in signed-in chrome, `md` on the
- *   sign-in strip. The mark does not scale with it, so the lockup still reads as the same object.
+ *   sign-in strip.
  */
 export function BrandLockup({
   size = 'sm',
@@ -176,18 +176,7 @@ export function BrandLockup({
 }) {
   return (
     <div className="flex min-w-0 items-center gap-2.5">
-      <span
-        aria-hidden
-        className={cn(
-          'relative grid size-8 shrink-0 place-items-center rounded-xs border font-mono text-micro font-semibold',
-          tone === 'paper'
-            ? 'border-primary-border bg-ink text-ink-text'
-            : 'border-mark-ink-edge bg-mark-ink-fill text-ink-text shadow-inset-top',
-        )}
-      >
-        SN
-        <span className="absolute -right-px -bottom-px size-1.5 bg-primary-on-ink" />
-      </span>
+      <BrandMark />
       <span className="min-w-0 leading-tight">
         <span
           className={cn(

@@ -7,8 +7,8 @@ import { App } from '../../src/app';
 import { openAs } from '../helpers';
 import { tile } from '../tile-fixture';
 
-function openProduct(slug: string, scenario: Scenario = 'degraded'): void {
-  openAs('R5', scenario, `/product/${slug}`);
+function openProduct(slug: string, role = 'R5', scenario: Scenario = 'degraded'): void {
+  openAs(role, scenario, `/product/${slug}`);
   render(<App />);
 }
 
@@ -24,16 +24,16 @@ describe('product page', () => {
   });
 
   it('shows the catalog pin only when the deployment is behind it', async () => {
-    openProduct('crm');
+    openProduct('marketing', 'R4');
 
     expect(await screen.findByText('Catalog pin')).toBeDefined();
-    // EspoCRM runs 9.2.4 while the catalog pins 10.0.11.
-    expect(screen.getAllByText('v9.2.4').length).toBeGreaterThan(0);
-    expect(screen.getByText('v10.0.11 available')).toBeDefined();
+    // Mautic runs 6.0.2 while the catalog pins 6.0.3.
+    expect(screen.getAllByText('v6.0.2').length).toBeGreaterThan(0);
+    expect(screen.getByText('v6.0.3 available')).toBeDefined();
   });
 
   it('explains a degraded deployment in plain language', async () => {
-    openProduct('documents');
+    openProduct('people', 'R1');
 
     expect(await screen.findByText('The application is currently degraded')).toBeDefined();
     expect(screen.getByText(/Some features are temporarily unavailable/)).toBeDefined();

@@ -485,13 +485,13 @@ describe('identity and source steps', () => {
     // step has to say who has not yet signed it off.
     render(
       <SourceStep
-        entry={entryFor('D04-01')}
+        entry={entryFor('D07-01')}
         exception={{
-          id: 'pe-105',
-          rule: 'Published port',
-          scope: 'D04-01 WooCommerce — inst-shop',
-          justification: 'The payment sandbox calls back on a fixed host port.',
-          requester: 'Priya Raman',
+          id: 'pe-104',
+          rule: 'Host-path bind mount',
+          scope: 'D07-01 OrangeHRM — inst-people',
+          justification: 'The leave-import drop directory stays on the host.',
+          requester: 'HR Administrator',
           approver: null,
           state: 'requested',
           requestedAt: '2026-10-20T09:00:00.000Z',
@@ -502,7 +502,9 @@ describe('identity and source steps', () => {
     );
 
     expect(screen.getByText(/compliant/)).toBeDefined();
-    expect(screen.getByText(/pe-105 · Published port · awaiting a second party/)).toBeDefined();
+    expect(
+      screen.getByText(/pe-104 · Host-path bind mount · awaiting a second party/),
+    ).toBeDefined();
   });
 });
 

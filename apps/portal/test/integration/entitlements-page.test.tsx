@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../src/app';
 import { openAs } from '../helpers';
@@ -15,11 +15,12 @@ describe('entitlement page', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'My access' })).toBeDefined();
     const table = await screen.findByRole('table');
     expect(within(table).getByText('EspoCRM')).toBeDefined();
-    expect(within(table).getByText('Zammad')).toBeDefined();
-    expect(within(table).getByText('Paperless-ngx')).toBeDefined();
+    expect(within(table).getByText('OpenProject')).toBeDefined();
+    expect(within(table).getByText('Metabase')).toBeDefined();
     // The proxy gate is the one row the platform cannot sync; it says so instead of guessing.
     expect(within(table).getAllByText('Unsupported').length).toBeGreaterThan(0);
-    expect(within(table).getByText('Pending')).toBeDefined();
+    // The native deployment's group mapping is the row the platform applies itself.
+    expect(within(table).getByText('Applied')).toBeDefined();
     expect(within(table).getAllByText('User').length).toBeGreaterThan(0);
     // The application cell is the row's link to the product page.
     expect(
@@ -32,16 +33,26 @@ describe('entitlement page', () => {
   it('summarises the identity, the coverage counts and the sync rule', async () => {
     openEntitlements();
 
-    expect((await screen.findAllByText('Lena Hoff')).length).toBeGreaterThan(0);
-    expect(screen.getByText(/lena\.hoff@seamnex\.local · lena\.hoff/)).toBeDefined();
+    expect((await screen.findAllByText('Staff User')).length).toBeGreaterThan(0);
+    expect(screen.getByText(/staff\.user@seamnex\.local · staff\.user/)).toBeDefined();
     expect(screen.getByText(/MFA satisfied · TOTP authenticator/)).toBeDefined();
     expect(screen.getByText('Platform roles')).toBeDefined();
     expect(screen.getAllByText('R5 · End user').length).toBeGreaterThan(0);
     expect(screen.getByText('Directory groups')).toBeDefined();
-    expect(screen.getByText('all-staff, helpdesk-agents, finance-readers')).toBeDefined();
+    expect(screen.getByText('all-staff')).toBeDefined();
     expect(screen.getByText('Entitlement summary')).toBeDefined();
-    expect(screen.getByText('6 grants')).toBeDefined();
+    expect(screen.getByText('3 grants')).toBeDefined();
     expect(screen.getByText(/Roles come from identity-provider groups/)).toBeDefined();
+  });
+
+  it('flags a grant the identity provider has not propagated yet', async () => {
+    // Only the platform-wide roles hold the ERPNext grant, and it is the one whose group mapping is
+    // still pending — so the page has to count it rather than report zero.
+    openEntitlements('R1');
+
+    const pending = await screen.findByText('Pending sync');
+    await waitFor(() => expect(pending.parentElement?.textContent).toContain('1'));
+    expect(pending.parentElement?.textContent).not.toContain('—');
   });
 
   it('refreshes the grants from the header action', async () => {

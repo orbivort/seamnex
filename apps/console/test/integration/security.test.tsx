@@ -44,7 +44,7 @@ describe('trusted-registry panel (NFR-4.16)', () => {
     const panel = await panelByTitle('Trusted registry allow-list');
     // The header states the revision in force, broken across text nodes, so the assertion is on the
     // concatenated content of one element.
-    expect(await within(panel).findByText(/Revision 4, 9 entries/)).toBeDefined();
+    expect(await within(panel).findByText(/Revision 4, 8 entries/)).toBeDefined();
     // The entry table, not a comma-separated blob: an operator reads it row by row.
     expect(await within(panel).findByText('docker.io/mautic')).toBeDefined();
     expect(await within(panel).findByText(/History: 4 recorded revisions/)).toBeDefined();
@@ -80,7 +80,7 @@ describe('trusted-registry panel (NFR-4.16)', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Record revision' }));
 
-    expect(await screen.findByText(/rev 5 · 11 entries/)).toBeDefined();
+    expect(await screen.findByText(/rev 5 · 10 entries/)).toBeDefined();
     expect(getState().trustedRegistries.current.entries).toContain('ghcr.io/acme');
     // The revision carries the reason, which is what makes it evidence rather than a diff.
     expect(getState().trustedRegistries.history[0]?.note).toContain('Acme namespaces');
@@ -157,13 +157,13 @@ describe('trusted-registry panel: who may change it, and what a change costs', (
     render(<App />);
 
     const panel = await panelByTitle('Trusted registry allow-list');
-    expect(await within(panel).findByText(/Revision 4, 9 entries/)).toBeDefined();
+    expect(await within(panel).findByText(/Revision 4, 8 entries/)).toBeDefined();
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Refresh the allow-list' }));
 
     // The revision in force, and the entries it carries: a refresh that re-read only one of them
     // would leave the table and its header disagreeing.
-    expect(await within(panel).findByText(/Revision 5, 10 entries/)).toBeDefined();
+    expect(await within(panel).findByText(/Revision 5, 9 entries/)).toBeDefined();
     expect(await within(panel).findByText('ghcr.io/acme')).toBeDefined();
   });
 
@@ -225,7 +225,7 @@ describe('trusted-registry panel: who may change it, and what a change costs', (
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Record revision' }));
 
-    expect(await screen.findByText(/rev 5 · 8 entries/)).toBeDefined();
+    expect(await screen.findByText(/rev 5 · 7 entries/)).toBeDefined();
     expect(getState().trustedRegistries.current.entries).not.toContain('docker.io/mautic');
     // The removal is a revision like any other, and it carries the reason it was made.
     expect(getState().trustedRegistries.history[0]?.note).toContain('private registry');
@@ -271,7 +271,8 @@ describe('trusted-registry panel: who may change it, and what a change costs', (
 
 describe('image security tab (NFR-4.6, S-10)', () => {
   it('reports a blocked image with its severity counts', async () => {
-    openAs('R1', '/instances/inst-collab');
+    // Mautic is the deployment whose scan is blocked, so it is the one that carries findings.
+    openAs('R1', '/instances/inst-marketing');
     render(<App />);
 
     // The tab strip activates on mousedown (the house `Tabs` primitive), not on click.
@@ -281,12 +282,12 @@ describe('image security tab (NFR-4.6, S-10)', () => {
     expect(await within(panel).findByText('blocked')).toBeDefined();
     // A blocking severity is counted, not summarised: two critical findings read differently from two
     // hundred mediums.
-    expect(await within(panel).findByTitle('2 critical')).toBeDefined();
-    expect(within(panel).getByTitle('7 high')).toBeDefined();
+    expect(await within(panel).findByTitle('1 critical')).toBeDefined();
+    expect(within(panel).getByTitle('4 high')).toBeDefined();
   });
 
   it('shows the findings of the image whose drawer is open, and only then', async () => {
-    openAs('R1', '/instances/inst-collab');
+    openAs('R1', '/instances/inst-marketing');
     render(<App />);
 
     fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Image security' }));
@@ -298,7 +299,7 @@ describe('image security tab (NFR-4.6, S-10)', () => {
   });
 
   it('gives a scoped reader the tab, because a scoped grant is still a grant', async () => {
-    openAs('R3', '/instances/inst-collab');
+    openAs('R3', '/instances/inst-crm');
     render(<App />);
 
     // R3 holds `instance.view_logs` scoped, and the report binds to that same capability. A tab

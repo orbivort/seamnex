@@ -17,7 +17,7 @@ const digest = (seed: string): string => `sha256:${seed.repeat(64).slice(0, 64)}
 
 const IMAGE = {
   digest: digest('a'),
-  version: '31.0.2',
+  version: '10.0.11',
   state: 'current',
   builtAt: '2026-10-20T09:00:00.000Z',
   artefact: 'not-applicable',
@@ -35,7 +35,7 @@ describe('image security tab branches', () => {
   it('says nothing has been recorded when the instance has no image', async () => {
     server.use(http.get('/api/v1/instances/:id/images', () => HttpResponse.json([])));
 
-    openAs('R1', '/instances/inst-collab');
+    openAs('R1', '/instances/inst-crm');
     render(<App />);
 
     const panel = await tabPanel();
@@ -49,7 +49,7 @@ describe('image security tab branches', () => {
       http.get('/api/v1/instances/:id/images', () => HttpResponse.json([{ ...IMAGE, scan: null }])),
     );
 
-    openAs('R1', '/instances/inst-collab');
+    openAs('R1', '/instances/inst-crm');
     render(<App />);
 
     const panel = await tabPanel();
@@ -82,7 +82,7 @@ describe('image security tab branches', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-collab');
+    openAs('R1', '/instances/inst-crm');
     render(<App />);
 
     const panel = await tabPanel();
@@ -109,8 +109,8 @@ describe('image security tab branches', () => {
       ),
       http.get('/api/v1/instances/:id/image-scan', () =>
         HttpResponse.json({
-          instanceId: 'inst-collab',
-          imageRef: 'nextcloud:31.0.2-apache',
+          instanceId: 'inst-crm',
+          imageRef: 'espocrm/espocrm:10.0.11',
           imageDigest: IMAGE.digest,
           verdict: 'passed',
           scanner: 'aquasec/trivy',
@@ -124,7 +124,7 @@ describe('image security tab branches', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-collab');
+    openAs('R1', '/instances/inst-crm');
     render(<App />);
 
     const panel = await tabPanel();
@@ -135,5 +135,63 @@ describe('image security tab branches', () => {
     ).toBeDefined();
     // A passed image carries no blocking callout.
     expect(screen.queryByText(/This image blocked a deployment/)).toBeNull();
+  });
+
+  it('lists a non-blocking finding with no published fix and no advisory link', async () => {
+    // Upstream does not always publish a fix, and not every advisory has a page the platform can
+    // link to; both are still findings, and "none published" is not the same answer as a blank cell.
+    server.use(
+      http.get('/api/v1/instances/:id/images', () =>
+        HttpResponse.json([
+          {
+            ...IMAGE,
+            scan: {
+              verdict: 'passed',
+              scanner: 'aquasec/trivy',
+              scannerVersion: '0.58.0',
+              scannedAt: '2026-11-01T10:00:00.000Z',
+              severityCounts: { critical: 0, high: 1, medium: 0, low: 0, unknown: 0 },
+              blockingSeverities: ['critical'],
+            },
+          },
+        ]),
+      ),
+      http.get('/api/v1/instances/:id/image-scan', () =>
+        HttpResponse.json({
+          instanceId: 'inst-crm',
+          imageRef: 'espocrm/espocrm:10.0.11',
+          imageDigest: IMAGE.digest,
+          verdict: 'passed',
+          scanner: 'aquasec/trivy',
+          scannerVersion: '0.58.0',
+          scannedAt: '2026-11-01T10:00:00.000Z',
+          severityCounts: { critical: 0, high: 1, medium: 0, low: 0, unknown: 0 },
+          blockingSeverities: ['critical'],
+          findings: [
+            {
+              id: 'GHSA-2m7v-9f5p-4c9r',
+              package: 'doctrine/dbal',
+              installedVersion: '3.6.1',
+              fixedVersion: null,
+              severity: 'high',
+              title: 'Improper neutralisation of SQL identifiers',
+              url: null,
+            },
+          ],
+          reportKey: null,
+        }),
+      ),
+    );
+
+    openAs('R1', '/instances/inst-crm');
+    render(<App />);
+
+    const panel = await tabPanel();
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Findings' }));
+
+    expect(await screen.findByText('none published')).toBeDefined();
+    expect(screen.getByText('high')).toBeDefined();
+    // The identifier is text, not a link: the advisory has no page to open.
+    expect(screen.getByText('GHSA-2m7v-9f5p-4c9r').closest('a')).toBeNull();
   });
 });

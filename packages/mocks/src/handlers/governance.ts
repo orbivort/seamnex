@@ -502,7 +502,7 @@ export const governanceHandlers = [
     }
     const session: BreakGlassSession = {
       id: `bg-${2300 + getState().breakGlass.length}`,
-      requester: { id: 'usr-sofia', name: 'Sofia Almeida' },
+      requester: { id: actorFor(role).id, name: actorFor(role).name },
       instanceId: instance.id,
       product: `${instance.entryKey} ${instance.product}`,
       domainOwner: instance.domainOwner.name,
@@ -574,7 +574,7 @@ export const governanceHandlers = [
         );
       }
       session.state = 'active';
-      session.approver = role === 'R2' ? 'Ruth Adler' : session.domainOwner;
+      session.approver = role === 'R2' ? 'Platform Auditor' : session.domainOwner;
       session.grantedAt = at(0);
       session.expiresAt = at(getState().settings.breakGlassMaxMinutes);
       appendAudit({
@@ -602,7 +602,7 @@ export const governanceHandlers = [
         );
       }
       session.state = 'rejected';
-      session.approver = role === 'R2' ? 'Ruth Adler' : session.domainOwner;
+      session.approver = role === 'R2' ? 'Platform Auditor' : session.domainOwner;
       session.revokedAt = at(0);
       appendAudit({
         action: 'breakglass.rejected',
