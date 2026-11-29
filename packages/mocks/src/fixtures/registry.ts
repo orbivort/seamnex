@@ -7,11 +7,10 @@ import { INSTANCES } from './instances';
  * Entries whose integration facts are still catalogue assumptions.
  *
  * FR-2.14 requires verification at onboarding, and AC-41 requires the registry to say which facts
- * were actually checked. Two products in the demo never went through it, so they carry no verified
- * facts and the console labels their values "catalog assumption" instead of stamping a verification
- * date over them — the surface AC-41 is about.
+ * were actually checked. Every deployment in the six-product set has been through onboarding, so no
+ * row is an assumption; the screen keeps the branch for a record written before verification ran.
  */
-const CATALOG_ASSUMED_ENTRIES = new Set(['D12-01', 'D13-01']);
+const CATALOG_ASSUMED_ENTRIES = new Set<string>();
 
 /**
  * The registry is a projection of each instance's verified facts, so the eligibility flags are

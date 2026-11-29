@@ -9,8 +9,8 @@ import { problemResponse } from '../problem-response';
 
 const SEARCH = /Search entitled applications/i;
 
-function renderLauncher(): void {
-  openAs('R5');
+function renderLauncher(role = 'R5'): void {
+  openAs(role);
   render(<App />);
 }
 
@@ -21,23 +21,23 @@ describe('launcher search, filters and empty states', () => {
 
     const search = screen.getByRole('textbox', { name: SEARCH });
 
-    fireEvent.change(search, { target: { value: 'zammad' } });
-    expect(screen.getByText('Zammad')).toBeDefined();
+    fireEvent.change(search, { target: { value: 'openproject' } });
+    expect(screen.getByText('OpenProject')).toBeDefined();
     expect(screen.queryByText('EspoCRM')).toBeNull();
 
     // The deployment address is the only thing distinguishing sibling instances.
-    fireEvent.change(search, { target: { value: 'documents' } });
-    expect(screen.getByText('Paperless-ngx')).toBeDefined();
-    expect(screen.queryByText('Zammad')).toBeNull();
+    fireEvent.change(search, { target: { value: 'insights' } });
+    expect(screen.getByText('Metabase')).toBeDefined();
+    expect(screen.queryByText('OpenProject')).toBeNull();
 
     // The catalog key is an exact-match search term.
     fireEvent.change(search, { target: { value: 'D01-01' } });
     expect(screen.getByText('EspoCRM')).toBeDefined();
-    expect(screen.queryByText('Paperless-ngx')).toBeNull();
+    expect(screen.queryByText('Metabase')).toBeNull();
   });
 
   it('filters by availability and shows the count on each control', async () => {
-    renderLauncher();
+    renderLauncher('R1');
     await screen.findByText('EspoCRM');
 
     fireEvent.click(screen.getByRole('button', { name: /^Degraded/ }));
@@ -45,7 +45,7 @@ describe('launcher search, filters and empty states', () => {
     expect(screen.getByRole('button', { name: /^Degraded/ }).getAttribute('aria-pressed')).toBe(
       'true',
     );
-    expect(screen.getByText('Paperless-ngx')).toBeDefined();
+    expect(screen.getByText('OrangeHRM')).toBeDefined();
     expect(screen.queryByText('EspoCRM')).toBeNull();
     expect(screen.getByText('1 shown')).toBeDefined();
   });

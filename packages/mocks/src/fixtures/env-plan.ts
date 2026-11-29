@@ -5,7 +5,13 @@ import { at } from './context';
 import { ENV_PROFILES, envSchemaFor } from './env-schema';
 
 /** Variables whose change needs the instance recreated rather than restarted (FR-1.28). */
-const RECREATE_VARS = new Set(['SMTP_HOST', 'DB_PASSWORD', 'NEXTCLOUD_TRUSTED_DOMAINS', 'WP_HOME']);
+const RECREATE_VARS = new Set([
+  'SMTP_HOST',
+  'DB_PASSWORD',
+  'MAUTIC_MAILER_DSN',
+  'DATABASE_URL',
+  'MB_DB_CONNECTION_URI',
+]);
 
 const CONDITIONAL_RULE = /required when ([A-Z0-9_]+) is set/i;
 

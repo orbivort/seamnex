@@ -3,15 +3,16 @@ import { at, daysAgo } from './context';
 
 /**
  * NFR-4.13. Requests are addressed by the pseudonymous `subject_ref`; platform-tier scopes are
- * mandatory because a subject's data is not only inside products.
+ * mandatory because a subject's data is not only inside products. The six-product demo reaches
+ * EspoCRM, ERPNext and OrangeHRM for product scopes and never names a real person.
  */
 export const PRIVACY_REQUESTS: PrivacyRequest[] = [
   {
     id: 'pr-4102',
-    subjectRef: 'sub_44c1',
+    subjectRef: 'sub_demo_02',
     kind: 'export',
     state: 'running',
-    openedBy: 'Ruth Adler',
+    openedBy: 'Platform Auditor',
     openedAt: at(-220),
     dueAt: at(10 * 24 * 60),
     closedAt: null,
@@ -21,14 +22,14 @@ export const PRIVACY_REQUESTS: PrivacyRequest[] = [
         scopeId: 'entitlements',
         label: 'Entitlements and role bindings',
         state: 'complete',
-        detail: '6 grants exported with scope labels.',
+        detail: '4 grants exported with scope labels.',
       },
       {
         scopeType: 'platform',
         scopeId: 'audit_event',
         label: 'Audit events (subject_ref)',
         state: 'complete',
-        detail: '34 events matched the pseudonymous reference.',
+        detail: '12 events matched the pseudonymous reference.',
       },
       {
         scopeType: 'platform',
@@ -46,32 +47,39 @@ export const PRIVACY_REQUESTS: PrivacyRequest[] = [
       },
       {
         scopeType: 'product',
-        scopeId: 'inst-helpdesk',
-        label: 'D03-01 Zammad — tickets and articles',
+        scopeId: 'inst-crm',
+        label: 'D01-01 EspoCRM — contacts and opportunities',
         state: 'running',
         detail: 'Product export running through the brokered credential.',
       },
       {
         scopeType: 'product',
-        scopeId: 'inst-collab',
-        label: 'D10-01 Nextcloud — files and shares',
+        scopeId: 'inst-erp',
+        label: 'D06-01 ERPNext — customers and invoices',
         state: 'pending',
-        detail: 'Queued behind the helpdesk export.',
+        detail: 'Queued behind the CRM export.',
+      },
+      {
+        scopeType: 'product',
+        scopeId: 'inst-people',
+        label: 'D07-01 OrangeHRM — employee and leave records',
+        state: 'pending',
+        detail: 'Queued behind the ERP export.',
       },
     ],
     evidence: [
       'idp_user export complete',
-      'audit_event rows: 34',
+      'audit_event rows: 12',
       'job_log rows: 12',
-      'product scopes queued (D03-01, D10-01)',
+      'product scopes queued (D01-01, D06-01, D07-01)',
     ],
   },
   {
     id: 'pr-4103',
-    subjectRef: 'sub_6e77',
+    subjectRef: 'sub_demo_03',
     kind: 'delete',
     state: 'open',
-    openedBy: 'Ruth Adler',
+    openedBy: 'Platform Auditor',
     openedAt: daysAgo(1),
     dueAt: at(29 * 24 * 60),
     closedAt: null,
@@ -93,8 +101,8 @@ export const PRIVACY_REQUESTS: PrivacyRequest[] = [
       },
       {
         scopeType: 'product',
-        scopeId: 'inst-helpdesk',
-        label: 'D03-01 Zammad — guest tickets',
+        scopeId: 'inst-projects',
+        label: 'D09-01 OpenProject — work packages and memberships',
         state: 'pending',
         detail: 'Guest surface scoped to the invitation.',
       },

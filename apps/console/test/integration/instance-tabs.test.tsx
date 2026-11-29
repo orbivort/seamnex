@@ -97,13 +97,37 @@ describe('deployment tabs', () => {
   });
 
   it('reports environment drift against the declared definition', async () => {
-    openAs('R1', '/instances/inst-documents');
+    // The dataset ships no drift; the two shapes the table distinguishes are seeded here so the
+    // rendering is still exercised against a declared mismatch and an undeclared key.
+    const detectedAt = new Date().toISOString();
+    getState().drift['inst-crm'] = [
+      {
+        id: 'drift-crm-1',
+        varName: 'ADMIN_EMAIL',
+        declared: 'ops@seamnex.local',
+        observed: 'admin@crm.example',
+        kind: 'mismatch',
+        detectedAt,
+        resolvedAt: null,
+      },
+      {
+        id: 'drift-crm-2',
+        varName: 'LEGACY_SMTP_HOST',
+        declared: null,
+        observed: 'smtp.legacy.example',
+        kind: 'undeclared',
+        detectedAt,
+        resolvedAt: null,
+      },
+    ];
+
+    openAs('R1', '/instances/inst-crm');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Paperless-ngx' });
+    await screen.findByRole('heading', { name: 'EspoCRM' });
 
     const panel = await openTab('Drift');
     expect(await within(panel).findByText('Environment drift')).toBeDefined();
-    expect(await within(panel).findByText('PAPERLESS_OCR_LANGUAGE')).toBeDefined();
+    expect(await within(panel).findByText('ADMIN_EMAIL')).toBeDefined();
     expect(within(panel).getByText('mismatch')).toBeDefined();
     expect(within(panel).getByText('undeclared')).toBeDefined();
   });
@@ -170,9 +194,9 @@ describe('deployment tabs', () => {
   });
 
   it('shows a failed verification as not verified rather than green', async () => {
-    openAs('R1', '/instances/inst-itsm');
+    openAs('R1', '/instances/inst-projects');
     render(<App />);
-    await screen.findByRole('heading', { name: 'GLPI' });
+    await screen.findByRole('heading', { name: 'OpenProject' });
 
     const panel = await openTab('Backups');
     expect((await within(panel).findAllByText('not verified')).length).toBeGreaterThan(0);
@@ -237,9 +261,9 @@ describe('deployment tabs', () => {
   });
 
   it('warns that a deployment has no verified restore', async () => {
-    openAs('R1', '/instances/inst-itsm');
+    openAs('R1', '/instances/inst-projects');
     render(<App />);
-    await screen.findByRole('heading', { name: 'GLPI' });
+    await screen.findByRole('heading', { name: 'OpenProject' });
 
     expect(await screen.findByText('No verified restore')).toBeDefined();
   });

@@ -59,9 +59,9 @@ describe('portfolio overview', () => {
     openAs('R1');
     render(<App />);
 
-    // 14.5 vCPU allocated plus the 4 vCPU reserve, against 16 vCPU × 1.25 oversubscription.
-    expect(await screen.findByText('18.5 / 20.0 vCPU')).toBeDefined();
+    // 11 vCPU allocated plus the 4 vCPU reserve, against 16 vCPU × 1.25 oversubscription.
+    expect(await screen.findByText('15.0 / 20.0 vCPU')).toBeDefined();
     // The allocation-only reading used to print more used than the host can allocate.
-    expect(screen.queryByText('14.5 / 12.0 vCPU')).toBeNull();
+    expect(screen.queryByText('11.0 / 12.0 vCPU')).toBeNull();
   });
 });

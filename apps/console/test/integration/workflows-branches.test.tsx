@@ -255,7 +255,7 @@ describe('workflow inventory', () => {
 
   it('counts a single validation error without a plural', async () => {
     // "1 errors" is the kind of copy defect that makes an operator distrust the count.
-    const workflow = workflowById('wf-sla-to-erp');
+    const workflow = workflowById('wf-onboarding-to-project');
     workflow.validation.issues = workflow.validation.issues.slice(0, 1);
 
     openAs('R1', '/workflows');
@@ -268,7 +268,7 @@ describe('workflow inventory', () => {
   it('tones a last run that is neither a success nor a failure as neutral', async () => {
     // A run that is still going is not a failure, and colouring it red would send the operator
     // looking for a problem that has not happened.
-    const workflow = workflowById('wf-invoice-archive');
+    const workflow = workflowById('wf-contact-to-nurture');
     workflow.lastRunAt = new Date().toISOString();
     workflow.lastRunState = 'running';
 
@@ -330,11 +330,11 @@ describe('workflow workspace branches', () => {
 
   it('says "1 blocking issue" when only one field is unbound', async () => {
     // The count is what tells the operator how much work is left; a wrong plural undermines it.
-    const workflow = workflowById('wf-sla-to-erp');
+    const workflow = workflowById('wf-onboarding-to-project');
     workflow.validation.issues = [
       {
         id: 'vi-1',
-        nodeId: 'sla-order',
+        nodeId: 'project-create',
         severity: 'error',
         code: 'MAPPING_REQUIRED',
         message: 'Required field `customer` is unbound.',
@@ -342,13 +342,37 @@ describe('workflow workspace branches', () => {
       },
     ];
 
-    openAs('R1', '/workflows/wf-sla-to-erp');
+    openAs('R1', '/workflows/wf-onboarding-to-project');
     render(<App />);
     await screen.findByText('Activation blocked: 1 node-level error');
 
     fireEvent.click(screen.getByRole('button', { name: 'Validate' }));
 
     expect(await screen.findByText(/Validation found 1 blocking issue\./)).toBeDefined();
+  });
+
+  it('reports a pass with warnings as a caution rather than as a clean pass', async () => {
+    // A warning does not block activation, but it is not a clean pass either: the product may still
+    // refuse the write, so the count travels with the verdict instead of the notice going green.
+    const workflow = workflowById('wf-onboarding-to-project');
+    workflow.validation.issues = [
+      {
+        id: 'vi-2',
+        nodeId: 'project-create',
+        severity: 'warning',
+        code: 'MAPPING_UNUSED',
+        message: '`employee.contractType` is mapped but no field reads it.',
+        remediation: 'Remove the mapping or bind it to a field the operation accepts.',
+      },
+    ];
+
+    openAs('R1', '/workflows/wf-onboarding-to-project');
+    render(<App />);
+    await screen.findByRole('heading', { name: 'New employee → onboarding work package' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Validate' }));
+
+    expect(await screen.findByText(/Validation passed at .* with 1 warning\./)).toBeDefined();
   });
 
   it('reports an export that failed without pretending a file was written', async () => {
@@ -381,9 +405,9 @@ describe('workflow workspace branches', () => {
       }),
     );
 
-    openAs('R1', '/workflows/wf-sla-to-erp');
+    openAs('R1', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'SLA breach → ERP service order' });
+    await screen.findByRole('heading', { name: 'Lead captured → CRM contact' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
@@ -395,16 +419,16 @@ describe('workflow workspace branches', () => {
 
   it('cancels the delete confirmation without deleting', async () => {
     // Delete is offered on the workspace header; a mis-click must be survivable.
-    openAs('R1', '/workflows/wf-sla-to-erp');
+    openAs('R1', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'SLA breach → ERP service order' });
+    await screen.findByRole('heading', { name: 'Lead captured → CRM contact' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(getState().workflows.some((item) => item.id === 'wf-sla-to-erp')).toBe(true);
+    expect(getState().workflows.some((item) => item.id === 'wf-lead-capture')).toBe(true);
   });
 
   it('clears the description when the rename field is emptied', async () => {

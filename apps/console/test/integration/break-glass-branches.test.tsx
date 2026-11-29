@@ -560,11 +560,12 @@ describe('break-glass credential and revoke dialogs', () => {
     const expired = getState().breakGlass.find((item) => item.id === 'bg-2288');
     expect(expired).toBeDefined();
     (expired as BreakGlassSession).selfApproved = true;
+    (expired as BreakGlassSession).approver = 'Project Administrator';
 
     openAs('R1', '/governance/break-glass');
     render(<App />);
     await screen.findByRole('heading', { name: 'Break-glass sessions' });
 
-    expect(await screen.findByText('Ruth Adler (self)')).toBeDefined();
+    expect(await screen.findByText('Project Administrator (self)')).toBeDefined();
   });
 });

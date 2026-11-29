@@ -81,14 +81,21 @@ describe('EnvironmentTab', () => {
   });
 
   it('flags a row whose observed value drifted from the declaration', async () => {
-    renderTab('inst-documents');
-    await screen.findByText('PAPERLESS_OCR_LANGUAGE');
+    // The dataset ships no drift, so the flag is set on the value the API would return.
+    const drifted = present(
+      getState().envValues['inst-crm']?.find((value) => value.name === 'ADMIN_EMAIL'),
+      'the ADMIN_EMAIL environment value',
+    );
+    drifted.drift = true;
 
-    expect(within(rowOf('PAPERLESS_OCR_LANGUAGE')).getByText('drift')).toBeDefined();
+    renderTab('inst-crm');
+    await screen.findByText('ADMIN_EMAIL');
+
+    expect(within(rowOf('ADMIN_EMAIL')).getByText('drift')).toBeDefined();
   });
 
   it('offers no override control to an operator who may not edit', async () => {
-    renderTab('inst-collab', false);
+    renderTab('inst-crm', false);
     await screen.findByText('ADMIN_EMAIL');
 
     expect(screen.queryAllByRole('button', { name: 'Change' })).toHaveLength(0);
@@ -110,7 +117,7 @@ describe('EnvironmentTab', () => {
   it('reports an unreadable environment without inventing rows', async () => {
     server.use(http.get('/api/v1/instances/:id/env', () => HttpResponse.error()));
 
-    renderTab('inst-documents');
+    renderTab('inst-crm');
 
     expect(await screen.findByText('The platform API could not be reached')).toBeDefined();
   });
@@ -242,7 +249,7 @@ describe('EnvironmentTab', () => {
   });
 
   it('asks before discarding an unapplied value and keeps it on "Keep editing"', async () => {
-    const drawer = await openChangeDrawer('inst-helpdesk', 'TZ');
+    const drawer = await openChangeDrawer('inst-crm', 'TZ');
     fireEvent.change(within(drawer).getByLabelText('New value'), { target: { value: 'UTC' } });
     fireEvent.click(within(drawer).getByRole('button', { name: 'Cancel' }));
 
@@ -259,7 +266,7 @@ describe('EnvironmentTab', () => {
   });
 
   it('closes without a confirmation when nothing was typed', async () => {
-    const drawer = await openChangeDrawer('inst-collab', 'ADMIN_EMAIL');
+    const drawer = await openChangeDrawer('inst-crm', 'ADMIN_EMAIL');
     fireEvent.click(within(drawer).getByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -269,8 +276,8 @@ describe('EnvironmentTab', () => {
   it('keeps a half-typed override when a tab switch unmounts the panel', async () => {
     // PERF-08: a Radix tab panel unmounts when another tab is selected. The draft lives outside the
     // tree, keyed per instance, precisely so an accidental tab switch cannot discard it.
-    openAs('R1', '/instances/inst-collab');
-    const instance = detailOf('inst-collab');
+    openAs('R1', '/instances/inst-crm');
+    const instance = detailOf('inst-crm');
     const view = render(
       <ApiProvider>
         <EnvironmentTab instance={instance} canEdit />

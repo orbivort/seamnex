@@ -224,13 +224,13 @@ describe('patch register with missing and stale evidence', () => {
     const table = await screen.findByRole('table');
     const row = within(table)
       .getAllByRole('row')
-      .find((candidate) => candidate.textContent?.includes('Nextcloud Hub'));
-    if (row === undefined) throw new Error('the fixture has no Nextcloud Hub row');
+      .find((candidate) => candidate.textContent?.includes('ERPNext'));
+    if (row === undefined) throw new Error('the fixture has no ERPNext row');
 
-    // The link is derived from the entry's repository. `https://github.com/releases/tag/v31.0.4`
+    // The link is derived from the entry's repository. `https://github.com/releases/tag/v15.42.0`
     // has no owner and no repository and resolves to nothing, which is worse than no link at all.
-    const link = within(row).getByText('31.0.4').closest('a');
-    expect(link?.getAttribute('href')).toBe('https://github.com/nextcloud/server/releases');
+    const link = within(row).getByText('15.42.0').closest('a');
+    expect(link?.getAttribute('href')).toBe('https://github.com/frappe/erpnext/releases');
   });
 
   it('reports a fleet that is fully current without an alarm', async () => {
@@ -399,11 +399,11 @@ describe('privacy queue selection and in-flight writes', () => {
     // A row click is the pointer affordance. It must select — the request has no page of its own,
     // so activating the row may not navigate away from the queue.
     fireEvent.click(within(secondRow).getByText('pr-4103'));
-    expect(await screen.findByText('Scopes for sub_6e77')).toBeDefined();
+    expect(await screen.findByText('Scopes for sub_demo_03')).toBeDefined();
 
     // The Inspect button is the keyboard path to the same selection.
     fireEvent.click(within(firstRow).getByRole('button', { name: 'Inspect' }));
-    expect(await screen.findByText('Scopes for sub_44c1')).toBeDefined();
+    expect(await screen.findByText('Scopes for sub_demo_02')).toBeDefined();
   });
 
   it('shortens a long subject reference without hiding the full value', async () => {
@@ -470,7 +470,7 @@ describe('privacy queue selection and in-flight writes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open request' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText(/Subject reference/), {
-      target: { value: 'sub_44c1' },
+      target: { value: 'sub_demo_02' },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Open request' }));
 

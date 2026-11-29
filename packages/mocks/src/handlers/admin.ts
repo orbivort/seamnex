@@ -255,7 +255,7 @@ export const adminHandlers = [
       }
     }
     settings.updatedAt = at(0);
-    settings.updatedBy = 'Sofia Almeida';
+    settings.updatedBy = actorFor(role).name;
     refreshCapacity(getState());
     appendAudit({
       action: 'settings.updated',

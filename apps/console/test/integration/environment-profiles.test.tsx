@@ -32,21 +32,21 @@ describe('environment profiles', () => {
   it('marks a value the declaration forbids as inert and says why', async () => {
     const production = getState().profiles.find((profile) => profile.key === 'production');
     if (!production) throw new Error('the production profile fixture is missing');
-    // WP_HOME is declared once, at ceiling `none`: a profile may not set it at all.
+    // DB_PASSWORD is declared by every entry at ceiling `none`: a profile may not set it at all.
     production.values = [
       ...production.values,
-      { varName: 'WP_HOME', value: 'https://shop', secretRef: null },
+      { varName: 'DB_PASSWORD', value: 'generated-database-secret', secretRef: null },
     ];
 
     openAs('R1', '/admin/environment-profiles');
     render(<App />);
 
-    expect(await screen.findByText('WP_HOME')).toBeDefined();
+    expect(await screen.findByText('DB_PASSWORD')).toBeDefined();
     expect(
       screen.getByText('Declared as not overridable; the API refuses this value.'),
     ).toBeDefined();
     // The row still offers removal, because a stale value must be deletable.
-    expect(screen.getByRole('button', { name: 'Remove WP_HOME' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Remove DB_PASSWORD' })).toBeDefined();
   });
 
   it('keeps the button busy while a write is in flight, in both dialogs', async () => {
@@ -273,7 +273,7 @@ describe('environment profiles', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Add value' }));
     fireEvent.change(await screen.findByLabelText('Variable'), {
-      target: { value: 'WP_HOME' },
+      target: { value: 'DB_PASSWORD' },
     });
 
     expect(await screen.findByText('This variable cannot be set from a profile')).toBeDefined();

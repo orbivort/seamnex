@@ -53,6 +53,17 @@ describe('break-glass sessions', () => {
 
   it('reports the state of every recorded elevation', async () => {
     primeActiveSession();
+    // The dataset records active, requested and expired elevations; the revoked state is reached by
+    // revoking a copy of the expired row so all four remain on screen together.
+    const expired = getState().breakGlass.find((item) => item.id === 'bg-2288');
+    if (expired === undefined) throw new Error('the bg-2288 fixture is missing');
+    getState().breakGlass.push({
+      ...expired,
+      id: 'bg-2287',
+      state: 'revoked',
+      revokedAt: expired.expiresAt,
+      retentionReason: 'Revoked early after the baseline check finished.',
+    });
 
     openAs('R1', '/governance/break-glass');
     render(<App />);

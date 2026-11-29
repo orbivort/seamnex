@@ -278,9 +278,9 @@ describe('deploy wizard', () => {
   });
 
   it('names the approved exception that allows an otherwise refused source path', async () => {
-    openAs('R1', '/deploy/D04-01');
+    openAs('R1', '/deploy/D07-01');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Deploy WooCommerce' });
+    await screen.findByRole('heading', { name: 'Deploy OrangeHRM' });
 
     await continueStep();
     expect(await screen.findByText('Deployment source resolution')).toBeDefined();

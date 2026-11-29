@@ -5,10 +5,10 @@ import { openAs } from '../helpers';
 
 describe('capability gates', () => {
   it('lets the auditor read the user directory but not disable anyone', async () => {
-    openAs('R2', '/admin/users/usr-lena-hoff');
+    openAs('R2', '/admin/users/usr-r5-staff-user');
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: /Lena Hoff/ })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: /Staff User/ })).toBeDefined();
     expect(await screen.findByText('Product entitlements')).toBeDefined();
     expect(screen.queryByRole('button', { name: /Disable user/i })).toBeNull();
   });
@@ -44,7 +44,7 @@ describe('capability gates', () => {
   });
 
   it('shows the platform administrator the disable affordance', async () => {
-    openAs('R1', '/admin/users/usr-lena-hoff');
+    openAs('R1', '/admin/users/usr-r5-staff-user');
     render(<App />);
 
     expect(await screen.findByRole('button', { name: /Disable user/i })).toBeDefined();

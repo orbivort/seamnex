@@ -84,7 +84,7 @@ describe('allow-list panel without attribution', () => {
 
 describe('findings drawer', () => {
   it('closes on Escape and leaves the image list where it was', async () => {
-    openAs('R1', '/instances/inst-collab');
+    openAs('R1', '/instances/inst-marketing');
     render(<App />);
 
     fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Image security' }));
@@ -94,6 +94,6 @@ describe('findings drawer', () => {
     fireEvent.keyDown(document.body, { key: 'Escape' });
 
     // The drawer unmounts with its query; the panel behind it is untouched.
-    expect(getState().instanceDetails['inst-collab']).toBeDefined();
+    expect(getState().instanceDetails['inst-marketing']).toBeDefined();
   });
 });

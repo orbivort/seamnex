@@ -55,7 +55,7 @@ export function GuestPage() {
       <div className="mb-4 border-b border-line pb-4">
         <p className="label-caps">Guest access · scoped invitation</p>
         <h1 className="mt-1 font-display text-display font-semibold text-text">
-          Hello{me.data ? `, ${me.data.displayName.split(' ')[0]}` : ''}.
+          Hello{me.data ? `, ${me.data.displayName}` : ''}.
         </h1>
         <p className="mt-1.5 text-body leading-relaxed text-muted">
           Your invitation grants access to a single product surface. There is no catalog browsing,

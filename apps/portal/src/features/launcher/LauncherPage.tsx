@@ -79,7 +79,9 @@ export function LauncherPage() {
   }, [tiles, filter, query]);
 
   const counts = launcher.data?.counts;
-  const firstName = me.data?.displayName.split(' ')[0] ?? 'there';
+  // Display names are job roles in the demo dataset, so a "first name" split would greet the
+  // reader as "Staff" or "External"; the whole role reads correctly in the sentence.
+  const greetingName = me.data?.displayName ?? 'there';
   const readOnly = !can(session.role, 'portal.launch');
   // Derived from the payload's clock, not the browser's, so the label is stable and honest.
   const generatedLabel = launcher.data
@@ -121,7 +123,7 @@ export function LauncherPage() {
             </span>
           </p>
           <h1 className="mt-1.5 font-display text-display font-semibold tracking-tight text-text">
-            Welcome back, {firstName}.
+            Welcome back, {greetingName}.
           </h1>
           <p className="mt-1.5 max-w-2xl text-body leading-relaxed text-muted">
             {counts

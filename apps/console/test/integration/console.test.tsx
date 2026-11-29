@@ -16,14 +16,14 @@ describe('operator console', () => {
     expect(await screen.findByText(/vCPU and .* GB memory headroom/i)).toBeDefined();
   });
 
-  it('lists all thirteen catalog entries with their guarantee class', async () => {
+  it('lists all seven catalog entries with their guarantee class', async () => {
     openAs('R1', '/catalog');
     render(<App />);
 
     expect(await screen.findByText('Domain catalog')).toBeDefined();
     expect(await screen.findByText('EspoCRM')).toBeDefined();
-    expect(await screen.findByText('WooCommerce')).toBeDefined();
-    expect((await screen.findAllByText(/13 entries/i)).length).toBeGreaterThan(0);
+    expect(await screen.findByText('OpenProject')).toBeDefined();
+    expect((await screen.findAllByText(/7 entries/i)).length).toBeGreaterThan(0);
   });
 
   it('shows container truth and the failure reason on an instance', async () => {
@@ -33,7 +33,7 @@ describe('operator console', () => {
     // The product name is on the page twice by design: the heading, and the topbar breadcrumb that
     // replaced the instance's UUID. The heading is the assertion.
     expect(await screen.findByRole('heading', { name: 'OrangeHRM' })).toBeDefined();
-    expect(await screen.findByText(/Readiness probe returned HTTP 503/i)).toBeDefined();
+    expect(await screen.findByText(/Login route returns 503/i)).toBeDefined();
     expect(await screen.findByText(/not ready/i)).toBeDefined();
   });
 

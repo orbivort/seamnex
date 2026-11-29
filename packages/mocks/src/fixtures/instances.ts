@@ -12,9 +12,14 @@ import type {
 import { plainStatusFor } from '@seamnex/domain';
 import { CATALOG_BY_KEY, ENV_SCHEMAS } from './catalog';
 import { at, daysAgo } from './context';
+import { RECREATE_VARS } from './env-plan';
 import { INSTANCE_OBSERVED_AT, INSTANCE_SEEDS, type InstanceSeed } from './instances-base';
 
-const SOFIA = { id: 'usr-sofia', name: 'Sofia Almeida', email: 'sofia.almeida@seamnex.local' };
+const PLATFORM_ADMIN = {
+  id: 'usr-r1-platform-admin',
+  name: 'Platform Administrator',
+  email: 'platform.admin@seamnex.local',
+};
 
 function contractSlug(name: string): string {
   return name
@@ -31,7 +36,7 @@ export function timezoneOf(schedule: string): string {
 
 function domainOwnerFor(seed: InstanceSeed) {
   const entry = CATALOG_BY_KEY[seed.entryKey];
-  const name = entry?.owner.name ?? 'Sofia Almeida';
+  const name = entry?.owner.name ?? 'Platform Administrator';
   return { id: `usr-${contractSlug(name)}`, name, email: `${contractSlug(name)}@seamnex.local` };
 }
 
@@ -124,7 +129,7 @@ function buildInstance(seed: InstanceSeed): Instance {
     statusSource: 'poll',
     observedAt: INSTANCE_OBSERVED_AT,
     stateReason: seed.stateReason,
-    owner: SOFIA,
+    owner: PLATFORM_ADMIN,
     domainOwner: domainOwnerFor(seed),
     createdAt: daysAgo(seed.createdDaysAgo),
     updatedAt: at(-180),
@@ -201,17 +206,35 @@ function buildContainers(seed: InstanceSeed, services: InstanceService[]): Conta
   });
 }
 
+/**
+ * Values the platform derives from the published route, as `apps/api`'s `derived-env.ts` does: a
+ * site URL is not a catalog default, but it is not an operator override either.
+ */
+function derivedEnvValue(seed: InstanceSeed, name: string): string | null {
+  const host = `${seed.slug}.seamnex.local`;
+  switch (name) {
+    case 'ADMIN_EMAIL':
+      return 'portal-admin@seamnex.local';
+    case 'SITE_NAME':
+      // ERPNext takes a bare host; OrangeHRM takes a full base URL.
+      return seed.slug === 'erp' ? host : `https://${host}`;
+    case 'MAUTIC_SITE_URL':
+    case 'MB_SITE_URL':
+      return `https://${host}`;
+    case 'OPENPROJECT_HOST__NAME':
+      return host;
+    default:
+      return null;
+  }
+}
+
 function buildEnv(seed: InstanceSeed): EnvValue[] {
   const vars = ENV_SCHEMAS[seed.entryKey] ?? [];
   return vars.map((variable) => {
     const isSecret = variable.secret;
-    const override = seed.id === 'inst-documents' && variable.name === 'PAPERLESS_OCR_LANGUAGE';
     const value = isSecret
       ? '••••••••'
-      : override
-        ? 'deu'
-        : (variable.defaultValue ??
-          (variable.name === 'ADMIN_EMAIL' ? 'portal-admin@seamnex.local' : null));
+      : (variable.defaultValue ?? derivedEnvValue(seed, variable.name));
     return {
       name: variable.name,
       purpose: variable.purpose,
@@ -219,49 +242,24 @@ function buildEnv(seed: InstanceSeed): EnvValue[] {
       secret: isSecret,
       value,
       masked: isSecret,
-      source: isSecret
-        ? 'secret'
-        : override
-          ? 'instance'
-          : variable.defaultValue
-            ? 'default'
-            : 'profile',
+      source: isSecret ? 'secret' : variable.defaultValue ? 'default' : 'profile',
       overrideCeiling: variable.overrideCeiling,
       appliedAt: at(-(seed.createdDaysAgo * 24 * 60)),
-      requiresRecreate: [
-        'SMTP_HOST',
-        'DB_PASSWORD',
-        'NEXTCLOUD_TRUSTED_DOMAINS',
-        'WP_HOME',
-      ].includes(variable.name),
-      drift: override,
+      requiresRecreate: RECREATE_VARS.has(variable.name),
+      drift: false,
     };
   });
 }
 
-function buildDrift(seed: InstanceSeed): DriftRecord[] {
-  if (seed.id !== 'inst-documents') return [];
-  return [
-    {
-      id: 'drift-d8-1',
-      varName: 'PAPERLESS_OCR_LANGUAGE',
-      declared: 'deu+eng',
-      observed: 'deu',
-      kind: 'mismatch',
-      detectedAt: at(-310),
-      resolvedAt: null,
-    },
-    {
-      id: 'drift-d8-2',
-      varName: 'PAPERLESS_ADMIN_USER',
-      declared: null,
-      observed: 'paperless-admin',
-      kind: 'undeclared',
-      detectedAt: at(-310),
-      resolvedAt: null,
-    },
-  ];
-}
+/**
+ * No deployment drifts in the six-product set: every observed environment matches what the catalog
+ * declares and what the audit trail recorded. The drift screen still has both branches to render —
+ * `inst-documents` used to carry the OCR-language mismatch — but inventing a mismatch for a healthy
+ * deployment would make the demo claim a defect no change or audit row backs.
+ */
+export const DRIFT: Record<string, DriftRecord[]> = Object.fromEntries(
+  INSTANCE_SEEDS.map((seed) => [seed.id, [] as DriftRecord[]]),
+);
 
 function buildChecks(seed: InstanceSeed): IntegrationCheck[] {
   const checkedAt = INSTANCE_OBSERVED_AT;
@@ -339,10 +337,6 @@ export const CONTAINERS: Record<string, ContainerStatus[]> = Object.fromEntries(
 
 export const ENV_VALUES: Record<string, EnvValue[]> = Object.fromEntries(
   INSTANCE_SEEDS.map((seed) => [seed.id, buildEnv(seed)]),
-);
-
-export const DRIFT: Record<string, DriftRecord[]> = Object.fromEntries(
-  INSTANCE_SEEDS.map((seed) => [seed.id, buildDrift(seed)]),
 );
 
 export const INTEGRATION_CHECKS: Record<string, IntegrationCheck[]> = Object.fromEntries(

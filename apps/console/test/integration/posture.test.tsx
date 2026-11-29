@@ -116,9 +116,9 @@ describe('security posture (FR-4.8)', () => {
     resetState('degraded');
     const { posture: mockPosture } = getState();
 
-    // 13 catalog entries, 12 deployments: D5 and D6 share the ERPNext deployment.
-    expect(mockPosture.totalInstances).toBe(12);
-    expect(mockPosture.sso.totalEntries).toBe(13);
+    // 7 catalog entries, 6 deployments: D5 and D6 share the ERPNext deployment.
+    expect(mockPosture.totalInstances).toBe(6);
+    expect(mockPosture.sso.totalEntries).toBe(7);
     expect(
       mockPosture.sso.native + mockPosture.sso.forwardAuth + mockPosture.sso.signInRequired,
     ).toBe(mockPosture.totalInstances);

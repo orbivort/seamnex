@@ -424,7 +424,7 @@ export const instanceHandlers = [
       instanceId: instance.id,
       entryKey: instance.entryKey,
       label: `Backup ${instance.entryKey} ${instance.product}`,
-      requestedBy: 'Sofia Almeida',
+      requestedBy: actorFor(role).name,
       summary: 'On-demand backup requested by an operator.',
       steps: BACKUP_STEPS,
     });
@@ -531,7 +531,7 @@ export const instanceHandlers = [
       instanceId: backup.instanceId,
       entryKey: instance?.entryKey ?? null,
       label: `Verify ${backup.id}`,
-      requestedBy: 'Sofia Almeida',
+      requestedBy: actorFor(role).name,
       summary: 'Scratch-stack verification of a backup artefact.',
       steps: BACKUP_STEPS,
     });
@@ -566,7 +566,7 @@ export const instanceHandlers = [
       instanceId: backup.instanceId,
       entryKey: null,
       label: `Restore ${backup.id}`,
-      requestedBy: 'Sofia Almeida',
+      requestedBy: actorFor(role).name,
       summary: 'Restore a backup on a scratch stack and smoke-test it before republishing routes.',
       steps: ['Restore database', 'Restore volumes', 'Verify administrative login', 'Smoke test'],
     });
@@ -680,7 +680,7 @@ export const instanceHandlers = [
         'Unknown catalog entry',
         `No entry key ${body.entryKey ?? '(missing)'}.`,
         'Select an entry from the catalog.',
-        [{ field: 'entryKey', code: 'required', message: 'Choose one of D01-01…D13-01.' }],
+        [{ field: 'entryKey', code: 'required', message: 'Choose a key from the catalogue.' }],
       );
     }
     const slug = body.slug ?? '';
@@ -785,8 +785,8 @@ export const instanceHandlers = [
       slug,
       profileKey,
       resources,
-      ownerName: 'Sofia Almeida',
-      ownerId: 'usr-sofia',
+      ownerName: actorFor(role).name,
+      ownerId: actorFor(role).id,
       envOverrides,
     });
     state.instances = [provisioned.instance, ...state.instances];
@@ -801,7 +801,7 @@ export const instanceHandlers = [
       instanceId: provisioned.instance.id,
       entryKey: entry.key,
       label: `Deploy ${entry.key} ${entry.product}`,
-      requestedBy: 'Sofia Almeida',
+      requestedBy: actorFor(role).name,
       summary: `Deployment of ${entry.product} as ${slug}.seamnex.local from the ${entry.packaging === 'none' ? 'platform scaffold' : entry.packaging} path.`,
       steps: DEPLOY_STEPS,
     });
@@ -936,7 +936,7 @@ export const instanceHandlers = [
       instanceId: instance.id,
       entryKey: instance.entryKey,
       label: `${action[0]?.toUpperCase() ?? ''}${action.slice(1)} ${instance.entryKey} ${instance.product}`,
-      requestedBy: 'Sofia Almeida',
+      requestedBy: actorFor(role).name,
       summary:
         action === 'delete'
           ? `delete requested for ${instance.slug}.seamnex.local; data retention: ${retention}.`

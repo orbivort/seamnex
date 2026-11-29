@@ -15,8 +15,8 @@ describe('guest surface', () => {
   it('shows the one scoped product, its status and the session lifetime', async () => {
     renderGuest();
 
-    expect(await screen.findByText(/Hello, Jonas/)).toBeDefined();
-    expect(screen.getByText('Zammad')).toBeDefined();
+    expect(await screen.findByText(/Hello, External Guest Auditor/)).toBeDefined();
+    expect(screen.getByText('OpenProject')).toBeDefined();
     expect(screen.getAllByText('Guest access · scoped invitation').length).toBeGreaterThan(0);
     expect(screen.getByText('Session')).toBeDefined();
     expect(screen.getByText('Boundaries')).toBeDefined();
@@ -31,11 +31,11 @@ describe('guest surface', () => {
 
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText('Launch target')).toBeDefined();
-    expect(await within(dialog).findByText('https://helpdesk.seamnex.local/')).toBeDefined();
+    expect(await within(dialog).findByText('https://projects.seamnex.local/')).toBeDefined();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByText(/Hello, Jonas/)).toBeDefined();
+    expect(screen.getByText(/Hello, External Guest Auditor/)).toBeDefined();
   });
 
   it('labels the guest session as a scoped invitation, not a single factor', async () => {
@@ -53,7 +53,7 @@ describe('guest surface', () => {
     );
     renderGuest();
 
-    expect(await screen.findByText('Zammad')).toBeDefined();
+    expect(await screen.findByText('OpenProject')).toBeDefined();
     expect(screen.getByText('Loading session…')).toBeDefined();
     expect(screen.getByText('Loading')).toBeDefined();
   });
@@ -68,7 +68,7 @@ describe('guest surface', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Stay signed in' }));
 
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByText(/Hello, Jonas/)).toBeDefined();
+    expect(screen.getByText(/Hello, External Guest Auditor/)).toBeDefined();
   });
 
   it('explains an invitation with no product attached', async () => {

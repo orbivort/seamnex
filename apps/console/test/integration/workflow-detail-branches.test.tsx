@@ -139,11 +139,11 @@ describe('workflow canvas', () => {
   it('opens the workbench with the existing mappings already in the ledger', async () => {
     // A mapping with `transform: null` is a plain copy and has no editor: the ledger shows the two
     // names it maps, and no third column invites the author to invent a transform.
-    openAs('R1', '/workflows/wf-sla-to-erp');
+    openAs('R1', '/workflows/wf-won-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'SLA breach → ERP service order' });
+    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
 
-    fireEvent.click(await screen.findByRole('button', { name: /Create service order/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Create work package/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Map fields' }));
 
     const drawer = await screen.findByRole('dialog');
@@ -153,8 +153,8 @@ describe('workflow canvas', () => {
     const targets = within(drawer)
       .getAllByLabelText(/^Target field \d+$/)
       .map((element) => (element as HTMLInputElement).value);
-    expect(sources).toEqual(['ticket.customer', 'ticket.id']);
-    expect(targets).toEqual(['customer', 'po_no']);
+    expect(sources).toEqual(['opportunity.name', 'opportunity.amount', 'opportunity.closeDate']);
+    expect(targets).toEqual(['subject', 'budget', 'dueDate']);
     expect(within(drawer).queryAllByLabelText(/transform/i).length).toBe(0);
   });
 
@@ -171,8 +171,8 @@ describe('workflow canvas', () => {
     const { container } = render(<App />);
     await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
 
-    expect(await screen.findByText('5 nodes · 5 connections')).toBeDefined();
-    expect(container.querySelectorAll('path[marker-end]').length).toBe(4);
+    expect(await screen.findByText('4 nodes · 4 connections')).toBeDefined();
+    expect(container.querySelectorAll('path[marker-end]').length).toBe(3);
   });
 });
 
@@ -491,11 +491,11 @@ describe('workspace validation summary', () => {
   });
 
   it('keeps the blocking heading when an error is present', async () => {
-    openAs('R1', '/workflows/wf-sla-to-erp');
+    openAs('R1', '/workflows/wf-onboarding-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'SLA breach → ERP service order' });
+    await screen.findByRole('heading', { name: 'New employee → onboarding work package' });
 
-    expect(await screen.findByText('Activation blocked: 2 node-level errors')).toBeDefined();
+    expect(await screen.findByText('Activation blocked: 1 node-level error')).toBeDefined();
     expect(screen.queryByText(/Activation is available, with/)).toBeNull();
   });
 });

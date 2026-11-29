@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { getState } from '@seamnex/mocks';
 import { server } from '@seamnex/mocks/server';
 import { App } from '../../src/app';
-import { openAs } from '../helpers';
+import { RUNNING_JOB_ID, openAs, seedRunningJob } from '../helpers';
 
 /**
  * The branches of the job screens that the happy-path suite never reaches: the states a job can be
@@ -36,7 +36,7 @@ describe('failed-upgrade rollback offer', () => {
   it('rolls the instance back and opens the job it queued', async () => {
     // FR-1.7: the upgrade dialog promises a one-step rollback, so the page a failed upgrade lands on
     // has to be able to perform it — and follow the new job rather than staying on the failed one.
-    openAs('R1', '/jobs/job-1042');
+    openAs('R1', '/jobs/job-1045');
     render(<App />);
 
     // The offer renders with the job; its verdict needs the instance and its plan, so it arrives
@@ -63,7 +63,7 @@ describe('failed-upgrade rollback offer', () => {
 
   it('queues nothing when the confirmation is cancelled', async () => {
     // A dismissed dialog must not roll anything back: the confirm is the only path to the mutation.
-    openAs('R1', '/jobs/job-1042');
+    openAs('R1', '/jobs/job-1045');
     render(<App />);
 
     const before = getState().jobs.length;
@@ -81,9 +81,9 @@ describe('failed-upgrade rollback offer', () => {
   it('waits for the instance state when the job names no instance', async () => {
     // `instanceId` is nullable: a platform-level job can fail and still be a failed upgrade, and the
     // page must say what it is waiting for instead of offering a rollback of nothing.
-    jobById('job-1042').instanceId = null;
+    jobById('job-1045').instanceId = null;
 
-    openAs('R1', '/jobs/job-1042');
+    openAs('R1', '/jobs/job-1045');
     render(<App />);
 
     expect(await screen.findByText('Waiting for the instance state.')).toBeDefined();
@@ -98,7 +98,7 @@ describe('failed-upgrade rollback offer', () => {
     erp.state = 'stopped';
     erp.ready = false;
 
-    openAs('R1', '/jobs/job-1042');
+    openAs('R1', '/jobs/job-1045');
     render(<App />);
 
     // The page interpolates the state's label object, so the sentence is asserted by its prefix.
@@ -130,7 +130,7 @@ describe('failed-upgrade rollback offer', () => {
       ),
     );
 
-    openAs('R1', '/jobs/job-1042');
+    openAs('R1', '/jobs/job-1045');
     render(<App />);
 
     expect(
@@ -142,7 +142,7 @@ describe('failed-upgrade rollback offer', () => {
   it('keeps the offer but names the role that may use it', async () => {
     // R2 may read the job and the instance but holds no `instance.lifecycle` grant. The offer stays
     // visible so the failure is understandable, and the reason is the role, not the state.
-    openAs('R2', '/jobs/job-1042');
+    openAs('R2', '/jobs/job-1045');
     render(<App />);
 
     expect(
@@ -172,7 +172,7 @@ describe('failed-upgrade rollback offer', () => {
       ),
     );
 
-    openAs('R1', '/jobs/job-1042');
+    openAs('R1', '/jobs/job-1045');
     render(<App />);
 
     const offer = await screen.findByRole('button', { name: 'Roll back' });
@@ -190,12 +190,12 @@ describe('job progress panel', () => {
   it('shows a skipped step as skipped rather than pending', async () => {
     // A cancelled or failed job leaves the steps it never ran in `skipped`; rendering them as
     // pending would claim work is still to come.
-    const job = jobById('job-1058');
+    openAs('R1', `/jobs/${RUNNING_JOB_ID}`);
+    seedRunningJob();
+    const job = jobById(RUNNING_JOB_ID);
     job.steps = job.steps.map((step, index) =>
       index === 3 ? { ...step, state: 'skipped' as const, message: null } : step,
     );
-
-    openAs('R1', '/jobs/job-1058');
     render(<App />);
 
     const steps = await screen.findByRole('list', { name: 'Job steps' });
@@ -206,10 +206,10 @@ describe('job progress panel', () => {
   it('says when the retained log no longer starts at the first line', async () => {
     // The stream keeps a bounded buffer, so a first sequence number above 1 means the beginning was
     // dropped. Without the notice the log reads as the whole story.
-    const logs = getState().jobLogs['job-1058'] ?? [];
-    getState().jobLogs['job-1058'] = logs.slice(3);
-
-    openAs('R1', '/jobs/job-1058');
+    openAs('R1', `/jobs/${RUNNING_JOB_ID}`);
+    seedRunningJob();
+    const logs = getState().jobLogs[RUNNING_JOB_ID] ?? [];
+    getState().jobLogs[RUNNING_JOB_ID] = logs.slice(3);
     render(<App />);
 
     const log = await screen.findByRole('log', { name: 'Job log output' });
@@ -222,7 +222,12 @@ describe('job progress panel', () => {
 
   it('offers no instance link on a platform-level job', async () => {
     // A platform backup has no instance; the link would point at `/instances/null`.
-    openAs('R1', '/jobs/job-1055');
+    const platformBackup = jobById('job-1047');
+    platformBackup.instanceId = null;
+    platformBackup.entryKey = null;
+    platformBackup.label = 'Platform-state backup';
+
+    openAs('R1', '/jobs/job-1047');
     render(<App />);
 
     expect((await screen.findAllByText('Platform-state backup')).length).toBeGreaterThan(0);
@@ -235,13 +240,13 @@ describe('job progress panel', () => {
     openAs('R2', '/jobs/job-1041');
     render(<App />);
 
-    expect((await screen.findAllByText('Deploy D03-01 Zammad')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Deploy D01-01 EspoCRM')).length).toBeGreaterThan(0);
     expect(screen.queryByText('lifecycle: platform administrator')).toBeNull();
   });
 
   it('keeps the lifecycle note on a failed job a read-only role cannot act on', async () => {
     // A failed job is the case where the missing retry matters, so the note stays.
-    openAs('R2', '/jobs/job-1051');
+    openAs('R2', '/jobs/job-1045');
     render(<App />);
 
     expect(await screen.findByText('lifecycle: platform administrator')).toBeDefined();
@@ -251,17 +256,18 @@ describe('job progress panel', () => {
   it('surfaces a job read that fails while the panel is already open', async () => {
     // The panel used to keep polling a job the platform no longer had, and showed a frozen progress
     // bar. The problem belongs on the panel, with the last known job still readable underneath.
-    openAs('R1', '/jobs/job-1058');
+    openAs('R1', `/jobs/${RUNNING_JOB_ID}`);
+    seedRunningJob();
     render(<App />);
 
     expect(await screen.findByRole('button', { name: 'Cancel' })).toBeDefined();
 
     // The job is pruned with the retention window: the stream closes and the poll starts answering
     // 404, which is the one path that reaches the panel's own error branch.
-    getState().jobs = getState().jobs.filter((job) => job.id !== 'job-1058');
+    getState().jobs = getState().jobs.filter((job) => job.id !== RUNNING_JOB_ID);
 
     expect(await screen.findByText('Job not found')).toBeDefined();
-    expect(screen.getByText('Apply environment values to D08-01 Paperless-ngx')).toBeDefined();
+    expect(screen.getByText('Apply environment values to D06-01 ERPNext')).toBeDefined();
 
     // The panel's own retry is the last one on the page (the page-level banner has one too), and
     // pressing it re-reads the job rather than leaving a dead panel behind.

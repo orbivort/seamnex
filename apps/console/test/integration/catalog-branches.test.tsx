@@ -54,9 +54,9 @@ describe('catalog list filters', () => {
     render(<App />);
     await screen.findByText('Domain catalog');
 
-    // Packaging alone: nine entries ship a compose file.
+    // Packaging alone: four entries ship a compose file.
     fireEvent.click(await screen.findByRole('button', { name: 'Compose' }));
-    expect(await screen.findByText('9 shown')).toBeDefined();
+    expect(await screen.findByText('4 shown')).toBeDefined();
 
     // The chip states that it is the active filter, not only the rows that changed.
     expect(screen.getByRole('button', { name: 'Compose' }).getAttribute('aria-pressed')).toBe(
@@ -65,12 +65,12 @@ describe('catalog list filters', () => {
 
     // A cluster narrows it further; both filters are carried on the same request.
     fireEvent.change(screen.getByLabelText('Filter by domain cluster'), {
-      target: { value: 'Enabling Platform' },
+      target: { value: 'Core Operations' },
     });
     expect(await screen.findByText('3 shown')).toBeDefined();
 
     // Search is debounced, so it is its own request once it settles — and here nothing matches.
-    fireEvent.change(screen.getByLabelText('Search catalog'), { target: { value: 'Metabase' } });
+    fireEvent.change(screen.getByLabelText('Search catalog'), { target: { value: 'EspoCRM' } });
     expect(
       await screen.findByText(
         'No entry matches this filter. Clear the filters to see the full catalog.',
@@ -85,7 +85,7 @@ describe('catalog list filters', () => {
       target: { value: 'all' },
     });
 
-    expect(await screen.findByText('13 shown')).toBeDefined();
+    expect(await screen.findByText('7 shown')).toBeDefined();
     expect(screen.getByRole('button', { name: 'All packaging' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
@@ -144,7 +144,7 @@ describe('catalog list filters', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
 
-    expect(await screen.findByText('13 shown')).toBeDefined();
+    expect(await screen.findByText('7 shown')).toBeDefined();
     expect((screen.getByLabelText('Search catalog') as HTMLInputElement).value).toBe('');
   });
 
@@ -196,11 +196,11 @@ describe('catalog list filters', () => {
     render(<App />);
     await screen.findByText('EspoCRM');
 
-    // An entry with no instance still owns a deployment slot of its own; dropping it would make
-    // the header undercount what the table is showing.
+    // An entry with no instance still owns a deployment slot of its own; without that fallback the
+    // header would report the five instance ids behind the remaining six entries.
     const header = screen.getByText(/\d+ domain entries, \d+ deployments/);
-    expect(header.textContent).toContain('13 domain entries');
-    expect(header.textContent).toContain('12 deployments');
+    expect(header.textContent).toContain('7 domain entries');
+    expect(header.textContent).toContain('6 deployments');
   });
 });
 
@@ -515,7 +515,7 @@ describe('catalog entry actions', () => {
         // An older API stored the actor's subject id; the screen must not print a UUID as a person.
         return HttpResponse.json({
           ...entry,
-          integration: { ...entry.integration, verifiedBy: 'usr-sofia' },
+          integration: { ...entry.integration, verifiedBy: 'usr-r1-platform-admin' },
         });
       }),
     );
@@ -527,8 +527,8 @@ describe('catalog entry actions', () => {
     fireEvent.change(screen.getByLabelText(/Session maximum/), { target: { value: '481' } });
     fireEvent.click(await screen.findByRole('button', { name: /Record verified review/ }));
 
-    expect(await screen.findByText(/Review recorded by Sofia Almeida/)).toBeDefined();
-    expect(screen.queryByText(/Review recorded by usr-sofia/)).toBeNull();
+    expect(await screen.findByText(/Review recorded by Platform Administrator/)).toBeDefined();
+    expect(screen.queryByText(/Review recorded by usr-r1-platform-admin/)).toBeNull();
   });
 
   it('reports a review that the API refused', async () => {
@@ -686,7 +686,7 @@ describe('catalog entry actions', () => {
 
     // D5 and D6 run on one deployment, so an operator reading D5 must see what else is on it.
     expect(await screen.findByText('D06-01')).toBeDefined();
-    expect(screen.getByText('15.41.3 (update available)')).toBeDefined();
+    expect(screen.getByText('15.42.0 (update available)')).toBeDefined();
     expect(screen.getByText(/GHSA-/)).toBeDefined();
     expect(screen.getByText(/Tracked in the patch register/)).toBeDefined();
   });
@@ -909,13 +909,16 @@ describe('scaffold draft tab', () => {
       http.get('/api/v1/catalog/D02-01/scaffold', () =>
         HttpResponse.json({
           ...scaffoldFor('D02-01'),
-          approvedBy: confirmed ? 'Sofia Almeida' : null,
+          approvedBy: confirmed ? 'Platform Administrator' : null,
         }),
       ),
       http.post('/api/v1/catalog/D02-01/scaffold/:draftId/confirm', async () => {
         await gate;
         confirmed = true;
-        return HttpResponse.json({ ...scaffoldFor('D02-01'), approvedBy: 'Sofia Almeida' });
+        return HttpResponse.json({
+          ...scaffoldFor('D02-01'),
+          approvedBy: 'Platform Administrator',
+        });
       }),
     );
 
@@ -933,7 +936,7 @@ describe('scaffold draft tab', () => {
     release();
     // The confirmed draft replaces the cached one, so the action and the "pending review" copy
     // both go: the button existing still would mean the confirmation did not land.
-    expect(await within(panel).findByText(/Approved by Sofia Almeida/)).toBeDefined();
+    expect(await within(panel).findByText(/Approved by Platform Administrator/)).toBeDefined();
     expect(within(panel).queryByRole('button', { name: /Confirm/ })).toBeNull();
   });
 

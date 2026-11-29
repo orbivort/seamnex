@@ -740,10 +740,10 @@ describe('source path exceptions', () => {
     if (first === undefined) throw new Error('the policy-exception fixture is missing');
     getState().policyExceptions = [{ ...first, state: 'requested', approver: null }];
     server.use(
-      http.get('/api/v1/catalog/D04-01/env-plan', () => HttpResponse.json(cleanPlan('D04-01'))),
+      http.get('/api/v1/catalog/D07-01/env-plan', () => HttpResponse.json(cleanPlan('D07-01'))),
     );
 
-    openAs('R1', '/deploy/D04-01');
+    openAs('R1', '/deploy/D07-01');
     render(<App />);
     await toSource();
 
@@ -754,13 +754,13 @@ describe('source path exceptions', () => {
     continueStep();
     await screen.findByLabelText(/ADMIN_EMAIL/);
     fireEvent.change(screen.getByLabelText(/ADMIN_EMAIL/), {
-      target: { value: 'shop-owner@seamnex.local' },
+      target: { value: 'hr-owner@seamnex.local' },
     });
     fireEvent.change(screen.getByLabelText(/DB_PASSWORD/), {
       target: { value: 'generated-database-secret' },
     });
-    fireEvent.change(screen.getByLabelText(/WP_HOME/), {
-      target: { value: 'https://shop.platform.local' },
+    fireEvent.change(screen.getByLabelText(/SITE_NAME/), {
+      target: { value: 'https://people.seamnex.local' },
     });
     await settlePlan();
     continueStep();

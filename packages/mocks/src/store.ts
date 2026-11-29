@@ -155,7 +155,7 @@ function clone<T>(value: T): T {
 export const DEFAULT_SCENARIO: Scenario = 'degraded';
 
 function buildBase(): MockState {
-  return {
+  const state: MockState = {
     scenario: DEFAULT_SCENARIO,
     catalog: clone(CATALOG_ENTRIES),
     catalogRepository: clone(CATALOG_REPOSITORY),
@@ -200,6 +200,17 @@ function buildBase(): MockState {
     },
     privacy: clone(PRIVACY_REQUESTS),
   };
+  /*
+   * The document declares one window in progress, so the base state projects it. Leaving that to a
+   * scenario switch would make the status describe the switch instead of the data, and the launcher
+   * would show Metabase as available while its own register says maintenance is running.
+   */
+  for (const window of state.maintenance) {
+    if (window.state === 'active' && window.instanceId) {
+      setMaintenance(state, window.instanceId, window.id);
+    }
+  }
+  return state;
 }
 
 function setMaintenance(state: MockState, instanceId: string, windowId: string): void {
@@ -233,51 +244,56 @@ export function applyScenario(state: MockState, scenario: Scenario): MockState {
 
   if (scenario === 'healthy') {
     state.instances.forEach((instance) => {
-      if (instance.id === 'inst-people') {
+      instance.ready = true;
+      if (instance.state === 'degraded' || instance.state === 'failed') {
         instance.state = 'ready';
-        instance.ready = true;
         instance.stateReason = null;
-        instance.updatedAt = at(-30);
+        instance.maintenance = null;
+      }
+      instance.updatedAt = at(-30);
+    });
+    Object.values(state.statuses).forEach((status) => {
+      if (status.state === 'degraded' || status.state === 'failed') {
+        status.state = 'ready';
+        status.ready = true;
+        status.plainStatus = 'available';
+        status.reason = null;
       }
     });
-    const peopleStatus = state.statuses['inst-people'];
-    if (peopleStatus) {
-      peopleStatus.state = 'ready';
-      peopleStatus.ready = true;
-      peopleStatus.plainStatus = 'available';
-      peopleStatus.reason = null;
-    }
     state.banners = state.banners.map((banner) => ({ ...banner, active: false }));
-    state.maintenance = state.maintenance.map((window) =>
-      window.id === 'mw-441' ? { ...window, state: 'completed' } : window,
-    );
+    state.maintenance = state.maintenance.map((window) => ({
+      ...window,
+      state: window.state === 'active' ? 'completed' : window.state,
+    }));
   }
 
   if (scenario === 'degraded') {
-    const documents = state.instances.find((instance) => instance.id === 'inst-documents');
-    if (documents) {
-      documents.ready = false;
-      documents.state = 'degraded';
-      documents.stateReason = 'OCR worker readiness failed after the environment change.';
+    // OrangeHRM is the deployment the audit trail records as repaired by hand (bg-2292), so it is
+    // the one this scenario takes down rather than inventing a failure in a healthy product.
+    const people = state.instances.find((instance) => instance.id === 'inst-people');
+    if (people) {
+      people.ready = false;
+      people.state = 'degraded';
+      people.stateReason = 'Login route returns 503 after the leave-entitlement import failed.';
     }
-    const documentsStatus = state.statuses['inst-documents'];
-    if (documentsStatus) {
-      documentsStatus.ready = false;
-      documentsStatus.state = 'degraded';
-      documentsStatus.plainStatus = 'degraded';
-      documentsStatus.reason = 'OCR worker readiness failed after the environment change.';
+    const peopleStatus = state.statuses['inst-people'];
+    if (peopleStatus) {
+      peopleStatus.ready = false;
+      peopleStatus.state = 'degraded';
+      peopleStatus.plainStatus = 'degraded';
+      peopleStatus.reason = 'Login route returns 503 after the leave-entitlement import failed.';
     }
   }
 
   if (scenario === 'maintenance') {
-    setMaintenance(state, 'inst-collab', 'mw-441');
+    setMaintenance(state, 'inst-insights', 'mw-441');
     state.banners = [
       {
         id: 'banner-maintenance',
         severity: 'info',
-        title: 'Nextcloud Hub is in a maintenance window',
+        title: 'Metabase is in a maintenance window',
         message:
-          'Files and Talk are read-only until 09:45 UTC. Alerts are suppressed for this instance.',
+          'Dashboards are read-only while the reporting database is vacuumed. Alerts are suppressed for this instance.',
         active: true,
         updatedAt: at(-30),
         windowId: 'mw-441',
@@ -287,17 +303,20 @@ export function applyScenario(state: MockState, scenario: Scenario): MockState {
   }
 
   if (scenario === 'policy-exception') {
-    const shop = state.instances.find((instance) => instance.id === 'inst-shop');
-    if (shop) {
-      shop.state = 'failed';
-      shop.stateReason =
+    // PE-105 is scoped to D02-01, so the blocked deployment is the Mautic one.
+    const marketing = state.instances.find((instance) => instance.id === 'inst-marketing');
+    if (marketing) {
+      marketing.state = 'failed';
+      marketing.ready = false;
+      marketing.stateReason =
         'Policy exception PE-105 is pending second-party approval; the plan is blocked.';
     }
-    const shopStatus = state.statuses['inst-shop'];
-    if (shopStatus) {
-      shopStatus.state = 'failed';
-      shopStatus.plainStatus = 'unavailable';
-      shopStatus.reason = 'Deployment blocked by a compose policy exception awaiting approval.';
+    const marketingStatus = state.statuses['inst-marketing'];
+    if (marketingStatus) {
+      marketingStatus.state = 'failed';
+      marketingStatus.plainStatus = 'unavailable';
+      marketingStatus.reason =
+        'Deployment blocked by a compose policy exception awaiting approval.';
     }
   }
 
@@ -465,16 +484,18 @@ export function auditProofFor(seq: number) {
 
 /** Pseudonymous subject reference per actor, matching the fixture vocabulary. */
 const SUBJECT_REFS: Record<string, string> = {
-  'usr-sofia': 'sub_7a1c',
-  'usr-ruth-adler': 'sub_a1f0',
-  'usr-mara-vogel': 'sub_4d18',
-  'usr-tomas-reiter': 'sub_9e42',
-  'usr-priya-raman': 'sub_5c02',
-  'usr-helena-brandt': 'sub_31ff',
-  'usr-anja-keller': 'sub_2b90',
-  'usr-diego-salas': 'sub_9120',
-  'usr-lena-hoff': 'sub_88a1',
-  'usr-jonas-weber': 'sub_6e77',
+  'usr-r1-platform-admin': 'sub_7a1c',
+  'usr-r2-platform-auditor': 'sub_31ff',
+  'usr-r3-revenue-owner': 'sub_4d18',
+  'usr-r3-core-owner': 'sub_2b90',
+  'usr-r4-crm-admin': 'sub_5c02',
+  'usr-r4-marketing-operator': 'sub_8e14',
+  'usr-r4-erp-admin': 'sub_9e42',
+  'usr-r4-hr-admin': 'sub_44c1',
+  'usr-r4-project-admin': 'sub_9120',
+  'usr-r5-bi-analyst': 'sub_88a1',
+  'usr-r5-staff-user': 'sub_6e77',
+  'usr-r6-guest-auditor': 'sub_a1f0',
 };
 
 export type AuditActor = { id: string; name: string; type: AuditEvent['actorType'] };
@@ -489,7 +510,11 @@ export type AuditInput = {
   actor?: AuditActor;
 };
 
-const DEFAULT_ACTOR: AuditActor = { id: 'usr-sofia', name: 'Sofia Almeida', type: 'user' };
+const DEFAULT_ACTOR: AuditActor = {
+  id: 'usr-r1-platform-admin',
+  name: 'Platform Administrator',
+  type: 'user',
+};
 
 /**
  * FR-4.3 / AC-15: one choke point for the hash chain. Sequence increases with time, so the

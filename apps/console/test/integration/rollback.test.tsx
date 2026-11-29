@@ -13,7 +13,7 @@ import { openAs } from '../helpers';
  */
 describe('surfaced rollback after a failed upgrade', () => {
   it('offers the rollback on the failed job itself', async () => {
-    openAs('R1', '/jobs/job-1054');
+    openAs('R1', '/jobs/job-1045');
     render(<App />);
 
     expect(await screen.findByText(/previous version can be restored/i)).toBeDefined();
@@ -26,7 +26,7 @@ describe('surfaced rollback after a failed upgrade', () => {
       http.get('/api/v1/instances/:id/plan', () =>
         HttpResponse.json({
           action: 'rollback',
-          instanceId: 'inst-people',
+          instanceId: 'inst-erp',
           from: 'aaaaaaaaaaaa',
           to: 'bbbbbbbbbbbb',
           changes: [],
@@ -41,7 +41,7 @@ describe('surfaced rollback after a failed upgrade', () => {
       ),
     );
 
-    openAs('R1', '/jobs/job-1054');
+    openAs('R1', '/jobs/job-1045');
     render(<App />);
 
     expect(await screen.findByText(/No previous render set is retained/i)).toBeDefined();
@@ -50,11 +50,11 @@ describe('surfaced rollback after a failed upgrade', () => {
   });
 
   it('keeps the control off a job that did not fail', async () => {
-    openAs('R1', '/jobs/job-1048');
+    openAs('R1', '/jobs/job-1051');
     render(<App />);
 
     expect(
-      (await screen.findAllByText(/Upgrade completed after a verified pre-upgrade backup/i)).length,
+      (await screen.findAllByText(/Verified pre-upgrade backup, then upgrade/i)).length,
     ).toBeGreaterThan(0);
     expect(screen.queryByText(/previous version can be restored/i)).toBeNull();
   });

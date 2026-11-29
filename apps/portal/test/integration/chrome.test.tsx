@@ -19,12 +19,12 @@ describe('portal chrome', () => {
     openAs('R5');
     render(<App />);
 
-    expect(await screen.findByText('People Operations is degraded')).toBeDefined();
-    expect(screen.getByText(/Leave requests and the employee directory may be slow/)).toBeDefined();
+    expect(await screen.findByText('Planned maintenance: Metabase')).toBeDefined();
+    expect(screen.getByText(/Metabase is unavailable for about two hours/)).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss platform notice' }));
 
-    expect(screen.queryByText('People Operations is degraded')).toBeNull();
+    expect(screen.queryByText('Planned maintenance: Metabase')).toBeNull();
   });
 
   it('renders a healthy platform without a notice banner', async () => {
@@ -33,7 +33,7 @@ describe('portal chrome', () => {
     render(<App />);
 
     await screen.findByText('EspoCRM');
-    expect(screen.queryByText('People Operations is degraded')).toBeNull();
+    expect(screen.queryByText('Restore verification is overdue')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Dismiss platform notice' })).toBeNull();
   });
 

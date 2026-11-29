@@ -39,7 +39,7 @@ function windowRow(overrides: Partial<MaintenanceWindow> = {}): MaintenanceWindo
     title: 'ERP upgrade',
     startsAt: iso(-HOUR),
     endsAt: iso(HOUR),
-    createdBy: 'Sofia Almeida',
+    createdBy: 'Platform Administrator',
     state: 'scheduled',
     suppressAlerts: true,
     ...overrides,
@@ -52,7 +52,7 @@ function exceptionRow(overrides: Partial<PolicyException> = {}): PolicyException
     rule: 'Published port',
     scope: 'D04-01 WooCommerce — inst-shop',
     justification: 'The payment provider sandbox calls back on a fixed host port.',
-    requester: 'Priya Raman',
+    requester: 'Marketing Operator',
     approver: null,
     state: 'requested',
     requestedAt: iso(-260 * MINUTE),
@@ -306,7 +306,7 @@ describe('policy exceptions: rejection and non-conflict failures', () => {
     // A rejection is a decision, so it is shown in the same place an approval is — and the row, not
     // just the banner, names the second party who made it.
     expect(await screen.findByText('Published port · rejected')).toBeDefined();
-    expect(await screen.findByText(/rejected by Sofia Almeida/)).toBeDefined();
+    expect(await screen.findByText(/rejected by Platform Administrator/)).toBeDefined();
   });
 
   it('reports a decision failure that is not a state conflict as an error', async () => {
