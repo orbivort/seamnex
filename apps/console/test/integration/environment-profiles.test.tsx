@@ -7,6 +7,21 @@ import { App } from '../../src/app';
 import { openAs } from '../helpers';
 
 /**
+ * Opens the change-request dialog for a role that may file one but not write.
+ *
+ * The action is disabled until a profile is selected, and a selection only exists once the list
+ * query resolves — the header and the callout paint before it. A click in that window is dropped
+ * rather than queued, so waiting for the enabled button is part of opening the dialog; the caller
+ * that skipped that wait only passed while the list happened to land first.
+ */
+async function openChangeRequest(): Promise<HTMLElement> {
+  const request = await screen.findByRole('button', { name: 'Request a profile change' });
+  await waitFor(() => expect(request.hasAttribute('disabled')).toBe(false));
+  fireEvent.click(request);
+  return screen.findByRole('dialog');
+}
+
+/**
  * FR-1.26 / AC-51 — the profile surface.
  *
  * The screen exists because a profile value is not always honoured: the variable's declaration caps
@@ -93,8 +108,7 @@ describe('environment profiles', () => {
     render(<App />);
     await screen.findByRole('heading', { name: 'Environment profiles' });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Request a profile change' }));
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await openChangeRequest();
     fireEvent.change(within(dialog).getByLabelText(/What should change/), {
       target: { value: 'SMTP_HOST needs the staging relay.' },
     });
@@ -196,8 +210,7 @@ describe('environment profiles', () => {
     render(<App />);
     await screen.findByRole('heading', { name: 'Environment profiles' });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Request a profile change' }));
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await openChangeRequest();
     // A request without a reason cannot be decided, so the action stays closed until one is given.
     expect(
       within(dialog).getByRole('button', { name: 'File request' }).hasAttribute('disabled'),
@@ -391,17 +404,15 @@ describe('environment profiles', () => {
     render(<App />);
     await screen.findByRole('heading', { name: 'Environment profiles' });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Request a profile change' }));
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await openChangeRequest();
     fireEvent.change(within(dialog).getByLabelText(/What should change/), {
       target: { value: 'draft text' },
     });
     fireEvent.keyDown(document, { key: 'Escape' });
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    fireEvent.click(screen.getByRole('button', { name: 'Request a profile change' }));
     // A dismissed draft is not a proposal: the reopened dialog starts empty and unsubmittable.
-    const reopened = await screen.findByRole('dialog');
+    const reopened = await openChangeRequest();
     expect(
       (within(reopened).getByLabelText(/What should change/) as HTMLTextAreaElement).value,
     ).toBe('');
@@ -415,8 +426,7 @@ describe('environment profiles', () => {
     });
     fireEvent.click(within(reopened).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    fireEvent.click(screen.getByRole('button', { name: 'Request a profile change' }));
-    const third = await screen.findByRole('dialog');
+    const third = await openChangeRequest();
     expect((within(third).getByLabelText(/What should change/) as HTMLTextAreaElement).value).toBe(
       '',
     );
@@ -457,8 +467,7 @@ describe('environment profiles', () => {
     render(<App />);
     await screen.findByRole('heading', { name: 'Environment profiles' });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Request a profile change' }));
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await openChangeRequest();
     fireEvent.change(within(dialog).getByLabelText(/What should change/), {
       target: { value: 'shorter' },
     });
