@@ -44,8 +44,11 @@ export function ImageSecurityTab({ instance }: { instance: InstanceDetail }) {
 
   return (
     <Panel>
+      {/*
+        NFR-4.6: the requirement id is traceability for the source, not a label the operator reads.
+        It used to be the header eyebrow and printed `NFR-4.6` above the title as UI text.
+      */}
       <PanelHeader
-        eyebrow="NFR-4.6"
         title="Image security"
         description="Every image is scanned after it is pulled or built and before its containers start. A blocking severity stops the deploy and is audited."
       />
@@ -63,7 +66,7 @@ export function ImageSecurityTab({ instance }: { instance: InstanceDetail }) {
             <EmptyState
               icon={<ShieldAlert />}
               title="No image has been recorded for this instance"
-              description="The scan runs during apply, so an instance that has never been deployed has nothing to scan yet."
+              description="The list is what an apply recorded: the services it started and the scan of each digest. This instance has no recorded apply yet."
             />
           ) : (
             <div className="divide-y divide-line">

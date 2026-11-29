@@ -512,16 +512,62 @@ export class PostgresExecutorService implements ExecutorService {
     }));
   }
 
+  /**
+   * NFR-4.6 / FR-1.21 — every digest this instance runs, retains or has scanned.
+   *
+   * The list was `image_artefact` alone, and that table is the *built-image archive*: design §10.6
+   * excludes upstream images from it because a pin is re-pullable, and no code path wrote a row for
+   * a built one either (4A.5 is not implemented). So a pulled product image listed nothing, and the
+   * Image security tab showed its "never deployed" empty state over an instance that was `ready`
+   * and had a retained scan — "we never looked" printed on top of 1 796 findings for the digest that
+   * was serving traffic.
+   *
+   * The design asks for "running and retained digests" (§11 read model), so the answer is the union
+   * of the three places a digest is recorded: `instance_service` (what the last apply started),
+   * `image_artefact` (what was archived for rollback) and `image_scan_result` (what was scanned —
+   * including a digest whose scan blocked the deployment before the `record` stage ran). One
+   * statement, because the three are the same question asked of one instance.
+   */
   async images(instanceId: string): Promise<Image[]> {
     if (!isUuid(instanceId)) throw notFound(instanceId);
     const result = await this.pool.query<{
-      image_digest: string;
+      digest: string;
       source_revision: string | null;
-      object_key: string;
-      created_at: Date;
+      object_key: string | null;
+      image_ref: string | null;
+      recorded_at: Date;
     }>(
-      `SELECT image_digest, source_revision, object_key, created_at
-         FROM image_artefact WHERE instance_id = $1 ORDER BY created_at DESC`,
+      `WITH artefact AS (
+         SELECT DISTINCT ON (image_digest) image_digest, source_revision, object_key, created_at
+           FROM image_artefact
+          WHERE instance_id = $1
+          ORDER BY image_digest, created_at DESC
+       ), scanned AS (
+         SELECT DISTINCT ON (image_digest) image_digest, image_ref, scanned_at
+           FROM image_scan_result
+          WHERE instance_id = $1
+          ORDER BY image_digest, scanned_at DESC
+       ), running AS (
+         SELECT image_digest, min(image_ref) AS image_ref
+           FROM instance_service
+          WHERE instance_id = $1 AND image_digest IS NOT NULL
+          GROUP BY image_digest
+       ), digests AS (
+         SELECT image_digest FROM artefact
+         UNION SELECT image_digest FROM scanned
+         UNION SELECT image_digest FROM running
+       )
+       SELECT d.image_digest AS digest,
+              a.source_revision,
+              a.object_key,
+              COALESCE(r.image_ref, s.image_ref) AS image_ref,
+              COALESCE(a.created_at, s.scanned_at, i.updated_at) AS recorded_at
+         FROM digests d
+         CROSS JOIN (SELECT updated_at FROM instance WHERE id = $1) i
+         LEFT JOIN artefact a ON a.image_digest = d.image_digest
+         LEFT JOIN scanned s ON s.image_digest = d.image_digest
+         LEFT JOIN running r ON r.image_digest = d.image_digest
+        ORDER BY recorded_at DESC, d.image_digest`,
       [instanceId],
     );
     /*
@@ -530,12 +576,15 @@ export class PostgresExecutorService implements ExecutorService {
      */
     const scans = await this.scans.summaries(instanceId);
     return result.rows.map((row, index) => ({
-      digest: row.image_digest,
-      version: row.source_revision ?? 'unversioned',
+      digest: row.digest,
+      // The tag is what an operator recognises; a retained build records the revision it came from.
+      version: row.source_revision ?? imageTagOf(row.image_ref) ?? 'unversioned',
       state: index === 0 ? 'current' : 'previous',
-      builtAt: row.created_at.toISOString(),
-      artefact: row.object_key,
-      scan: scans.get(row.image_digest) ?? null,
+      builtAt: row.recorded_at.toISOString(),
+      // The archived object key when there is one, the pullable reference otherwise: a pulled
+      // image's artefact *is* its registry reference, which is what a rollback re-pulls.
+      artefact: row.object_key ?? row.image_ref ?? row.digest,
+      scan: scans.get(row.digest) ?? null,
     }));
   }
 

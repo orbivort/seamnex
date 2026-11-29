@@ -39,6 +39,9 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 
 ### Fixed
 
+- **Requirement ids stay out of the interface** — the image security panel printed `NFR-4.6` as its
+  header eyebrow, so a traceability id read as a label above "Image security". The header now shows
+  the title alone and the id stays in the source comment that cites it.
 - **Navigation under a subpath** — the sign-in redirects the shared shell issues (the sidebar role
   switch, an expired-session notice and the sign-out exit) now carry `VITE_BASE_PATH` instead of the
   origin root, so on the GitHub Pages build the role switch returns to `/seamnex/sign-in` and

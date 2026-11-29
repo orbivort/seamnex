@@ -109,8 +109,9 @@ export function VerificationForm({
 
   return (
     <Panel>
+      {/* FR-2.14 — requirement id, developer-only; the panel header used to carry it as its
+          eyebrow. */}
       <PanelHeader
-        eyebrow="FR-2.14 verification"
         title="Record what was verified"
         description="Each fact supersedes the catalogue assumption. Only the facts you change are written, and the review clock restarts only when at least one is."
       />
