@@ -156,9 +156,16 @@ export function MappingWorkbench({
     onOpenChange(false);
   };
 
-  const nodeOperations = (operations.data?.operations ?? []).filter(
-    (entry) => entry.mode === node.mode,
-  );
+  const nodeOperations = (operations.data?.operations ?? [])
+    .filter((entry) => entry.mode === node.mode)
+    .map((entry) => ({
+      id: entry.id,
+      label: entry.label,
+      mode: entry.mode,
+      description: entry.description,
+      /* `path` and `method` are what the compiler turns into a request; one without them is dead. */
+      callable: entry.path !== undefined && entry.method !== undefined,
+    }));
   /*
    * The step whose output this mapping reads. n8n stores each node's **output** and a mapping's
    * `from` is evaluated against the previous node's item, so the sample and its paths belong to the
@@ -233,6 +240,7 @@ export function MappingWorkbench({
               operation={node.operation}
               operations={nodeOperations}
               operationBusy={patchNode.isPending}
+              operationsPending={operations.isPending}
               sourceStep={
                 sourceNode === null
                   ? null

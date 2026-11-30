@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { getState } from '@seamnex/mocks';
 import { server } from '@seamnex/mocks/server';
 import { App } from '../../src/app';
-import { openAs } from '../helpers';
+import { openAs, present } from '../helpers';
 
 /**
  * The canvas inspector and the run-history panel: the parts of a workflow workspace that are only
@@ -60,12 +60,12 @@ describe('workflow canvas', () => {
     await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
 
     const card = await screen.findByRole('button', { name: /Deal value ≥ €25,000/ });
-    expect(within(card).getByText('platform · no operation')).toBeDefined();
+    expect(within(card).getByText('Built-in step')).toBeDefined();
 
     fireEvent.click(card);
 
     // The inspector falls back for both fields, and says the node maps nothing.
-    expect(await screen.findByText('Platform · Platform')).toBeDefined();
+    expect(await screen.findByText('Built-in · Platform')).toBeDefined();
     expect(screen.getByText(/No field mapping yet/)).toBeDefined();
     expect(screen.getByText('no issues on this node')).toBeDefined();
   });
@@ -99,15 +99,9 @@ describe('workflow canvas', () => {
     // The canvas counts issues per node; the operator has to be able to read them without leaving
     // the canvas, and a warning must not read as an error.
     const workflow = workflowById('wf-won-to-project');
+    // Warning first, as the API can return them: the screen has to put the blocking issue on top,
+    // because the inspector is a scroller and the reader stops at the first card.
     workflow.validation.issues = [
-      {
-        id: 'vi-canvas-1',
-        nodeId: 'node-project',
-        severity: 'error',
-        code: 'MAPPING_REQUIRED',
-        message: 'Required field `budget` is unbound.',
-        remediation: 'Map opportunity.amount onto budget.',
-      },
       {
         id: 'vi-canvas-2',
         nodeId: 'node-project',
@@ -115,6 +109,14 @@ describe('workflow canvas', () => {
         code: 'OWNER_ACK',
         message: 'A write workflow needs an owner acknowledgement.',
         remediation: 'Confirm the owner on the workspace header.',
+      },
+      {
+        id: 'vi-canvas-1',
+        nodeId: 'node-project',
+        severity: 'error',
+        code: 'MAPPING_REQUIRED',
+        message: 'Required field `budget` is unbound.',
+        remediation: 'Map opportunity.amount onto budget.',
       },
     ];
 
@@ -134,6 +136,18 @@ describe('workflow canvas', () => {
     ).toBeGreaterThan(0);
     expect(screen.getAllByText('warning').length).toBeGreaterThan(0);
     expect(screen.getAllByText('error').length).toBeGreaterThan(0);
+
+    // Both copies — the page list above the tabs and the inspector beside the canvas — lead with
+    // the error. `[0]` is the page copy, `[1]` the inspector's, in document order.
+    const errorCopies = screen.getAllByText('Required field `budget` is unbound.');
+    const warningCopies = screen.getAllByText('A write workflow needs an owner acknowledgement.');
+    for (const [index, error] of errorCopies.entries()) {
+      const warning = warningCopies[index];
+      expect(warning).toBeDefined();
+      expect(error.compareDocumentPosition(present(warning, 'the warning copy'))).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    }
   });
 
   it('opens the workbench with the existing mappings already in the ledger', async () => {

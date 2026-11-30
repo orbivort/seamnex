@@ -8,6 +8,8 @@ type RegistryOperation = {
   readonly label: string;
   readonly mode: 'read' | 'write';
   readonly description: string;
+  /** Whether the deployment publishes the endpoint the compiler needs to call it. */
+  readonly callable: boolean;
 };
 
 type RunSample = {
@@ -34,6 +36,7 @@ export function SamplePanel({
   sourceStep,
   onOperation,
   operationBusy,
+  operationsPending,
   source,
   onSource,
   sampleText,
@@ -56,6 +59,8 @@ export function SamplePanel({
   sourceStep: { label: string; entryKey: string | null; operation: string | null } | null;
   onOperation: (id: string) => void;
   operationBusy: boolean;
+  /** The registry has not answered yet: the picker is shut, and this is the reason it gives. */
+  operationsPending: boolean;
   source: 'paste' | 'run';
   onSource: (source: 'paste' | 'run') => void;
   sampleText: string;
@@ -100,19 +105,51 @@ export function SamplePanel({
             disabled={operationBusy || operations.length === 0}
             onChange={(event) => onOperation(event.target.value)}
           >
-            {operation === null ? <option value="">Choose an operation…</option> : null}
             {operations.length === 0 ? (
-              <option value={operation ?? ''}>{operation ?? 'No operations published'}</option>
+              /*
+               * With no list to choose from, the control still names what this step runs — blanking
+               * it while the registry answers made a bound node look unbound. The *reason* the list
+               * is empty is the paragraph below, not the value.
+               */
+              <option value={operation ?? ''}>
+                {operation ??
+                  (operationsPending ? 'Loading operations…' : 'No operations published')}
+              </option>
+            ) : operation === null ? (
+              <option value="">Choose an operation…</option>
             ) : null}
             {operations.map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.label} · {entry.mode}
+                {entry.callable ? '' : ' · no endpoint'}
               </option>
             ))}
           </Select>
         ) : (
           <p className="font-mono text-micro text-text">{operation ?? 'No operation bound'}</p>
         )}
+        {operations.length === 0 && operationsPending ? (
+          <p className="text-micro leading-snug text-faint">
+            Reading the operations this product publishes. The picker opens when they arrive.
+          </p>
+        ) : null}
+        {operations.length === 0 && !operationsPending ? (
+          <p className="text-micro leading-snug text-warning-strong">
+            {product} publishes no operation this step can run. Pick another step, or ask an
+            administrator to verify the registry entry for {entryKey ?? 'this product'}.
+          </p>
+        ) : null}
+        {/*
+          A deployment can publish an operation without the endpoint the compiler builds a request
+          from. It is selectable and it validates as bound, but the run cannot call it — so the
+          picker says so here instead of letting the author discover it two saves later.
+        */}
+        {operations.find((entry) => entry.id === operation)?.callable === false ? (
+          <p className="text-micro leading-snug text-warning-strong">
+            No endpoint is published for this operation, so a run cannot call it. Validation refuses
+            the workflow until the registry entry carries a path and a method.
+          </p>
+        ) : null}
         <p className="text-micro leading-snug text-faint">
           {operations.find((entry) => entry.id === operation)?.description ??
             `${entryKey ?? 'Platform'} · ${product} — ${mode === 'write' ? 'sends the request body built here.' : 'reads from the product.'}`}

@@ -343,7 +343,7 @@ export function WorkflowsPage() {
 
       <Panel>
         <PanelHeader
-          eyebrow={`${rows.length} definitions`}
+          eyebrow={`${rows.length} definition${rows.length === 1 ? '' : 's'}`}
           title="Workflow inventory"
           description="Every write to a system of record needs a named owner, an idempotency key, retry limits and failure alerting."
         />

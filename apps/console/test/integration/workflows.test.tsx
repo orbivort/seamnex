@@ -264,7 +264,7 @@ describe('workflow workspace', () => {
     render(<App />);
     await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
 
-    expect(await screen.findByText('Node palette')).toBeDefined();
+    expect(await screen.findByText('Available operations')).toBeDefined();
     expect(screen.getByText('Workflow canvas')).toBeDefined();
     expect(screen.getByText('Write-target authorization')).toBeDefined();
 
@@ -278,6 +278,45 @@ describe('workflow workspace', () => {
 
     expect(await screen.findByText('Field mapping')).toBeDefined();
     expect(screen.getAllByText('no issues on this node').length).toBeGreaterThan(0);
+  });
+
+  it('states the workflow as a sentence in run order', async () => {
+    // The canvas is a diagram: reading it means simulating it. The sentence is the same definition
+    // for a reader who does not think in boxes and arrows.
+    openAs('R1', '/workflows/wf-won-to-project');
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+
+    expect((await screen.findByText(/^Starts when a webhook arrives/)).textContent).toContain(
+      'writes to OpenProject',
+    );
+    // The trigger's label restates its type on a draft; naming the type once is the whole fact.
+    expect(screen.getByText('Trigger: Webhook — D01-01 EspoCRM — opportunity.won')).toBeDefined();
+  });
+
+  it('finds an operation by name in the discovered inventory', async () => {
+    openAs('R1', '/workflows/wf-won-to-project');
+    render(<App />);
+    await screen.findByText('Available operations');
+
+    expect(await screen.findByText('Read work packages')).toBeDefined();
+    fireEvent.change(screen.getByLabelText('Search operations'), {
+      target: { value: 'time entry' },
+    });
+    expect(screen.getByText('Log time entry')).toBeDefined();
+    expect(screen.queryByText('Read work packages')).toBeNull();
+  });
+
+  it('jumps from a validation issue to the step it names', async () => {
+    openAs('R1', '/workflows/wf-onboarding-to-project');
+    render(<App />);
+    await screen.findByRole('heading', { name: 'New employee → onboarding work package' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show step' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Create onboarding work package' }),
+    ).toBeDefined();
   });
 
   it('reports the run history and inspects one run', async () => {

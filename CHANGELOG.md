@@ -36,9 +36,26 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
   letterform, a thread leaving its top terminal and a node at the end of it. `BrandMark` owns the
   drawing, and the brand-icon gate now compares the inlined tab icon and boot splash in both apps
   against its path data, so a surface can no longer ship a near-miss of the mark.
+- **Workflow canvas** — the operation list beside the diagram is searchable, covers every discovered
+  operation rather than the first eight products, and prints each description instead of hiding it
+  behind a hover. A step is labelled `Reads`/`Writes` rather than `R`/`W`, a node card names the
+  product it touches instead of the raw `entryKey.operation`, and one sentence above the diagram
+  states the definition in run order — "Starts when a webhook arrives, then reads from EspoCRM … and
+  writes to OpenProject" — so a reader who does not think in boxes and arrows can check it against
+  what they meant without simulating it. Each validation issue carries `Show step`, which selects the
+  node it names (FR-5.2).
 
 ### Fixed
 
+- **A blocked workflow reads as blocked** — the issue list and the node inspector now print errors
+  before warnings. The inspector is a 420 px scroller, and the server's order put the `EMPTY_MAPPINGS`
+  warning above the two errors that refuse activation, so the first card a reader saw was advice on a
+  definition that could not run.
+- **An operation the deployment cannot call says so** — the discovery list and the mapping
+  workbench's operation picker mark an operation the registry publishes without a `path`/`method`.
+  It is selectable and validates as bound, but the run cannot call it, and the author used to learn
+  that only from a validation error two saves later. The picker also names the reason it is shut while
+  the registry is still answering, instead of showing the bound operation as if it were the only one.
 - **Requirement ids stay out of the interface** — the image security panel printed `NFR-4.6` as its
   header eyebrow, so a traceability id read as a label above "Image security". The header now shows
   the title alone and the id stays in the source comment that cites it.
