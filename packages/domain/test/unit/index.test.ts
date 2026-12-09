@@ -43,6 +43,7 @@ import * as registrySchema from '../../src/schemas/registry';
 import * as securitySchema from '../../src/schemas/security';
 import * as fieldDiscoverySchema from '../../src/schemas/field-discovery';
 import * as workflowSchema from '../../src/schemas/workflow';
+import * as writeGrantSchema from '../../src/schemas/write-grant';
 
 /**
  * The barrel is the contract every other package validates against, so the failure that matters is
@@ -104,6 +105,8 @@ const MODULES = [
   // NFR-4.16 / NFR-4.6: the allow-list state and the retained scan report.
   ['schemas/security', securitySchema],
   ['schemas/workflow', workflowSchema],
+  // ADR-BE-45: the per-operation write grant is data, so its shapes travel with the contract.
+  ['schemas/write-grant', writeGrantSchema],
 ] as const satisfies readonly (readonly [string, Record<string, unknown>])[];
 
 const barrelOf = barrel as Record<string, unknown>;

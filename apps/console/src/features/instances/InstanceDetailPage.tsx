@@ -55,6 +55,7 @@ import { IntegrationTab } from './tabs/IntegrationTab';
 import { JobsTab } from './tabs/JobsTab';
 import { ObservabilityTab } from './tabs/ObservabilityTab';
 import { OverviewTab } from './tabs/OverviewTab';
+import { WriteGrantsTab } from './tabs/WriteGrantsTab';
 
 type DialogKind = LifecycleAction | null;
 
@@ -143,6 +144,11 @@ export function InstanceDetailPage() {
    * guaranteed 403.
    */
   const canReadTelemetry = can(session.role, 'instance.view_logs');
+  /**
+   * ADR-BE-45: a grant is a credential decision, so the same `workflow.credentials` capability that
+   * mints a scope admits the tab. A role without it never mounts the grant query.
+   */
+  const canGrantWrites = can(session.role, 'workflow.credentials');
 
   /**
    * A whole-screen gate, not a region — but only when there is nothing to render. `isError` is also
@@ -459,6 +465,7 @@ export function InstanceDetailPage() {
           ...(canLifecycle ? [{ value: 'exports', label: 'Exports' }] : []),
           { value: 'jobs', label: 'Jobs' },
           { value: 'integration', label: 'Integration' },
+          ...(canGrantWrites ? [{ value: 'write-grants', label: 'Write grants' }] : []),
         ]}
       >
         <TabPanel value="overview" className="pt-3">
@@ -512,6 +519,11 @@ export function InstanceDetailPage() {
         <TabPanel value="integration" className="pt-3">
           <IntegrationTab instance={data} />
         </TabPanel>
+        {canGrantWrites ? (
+          <TabPanel value="write-grants" className="pt-3">
+            <WriteGrantsTab instance={data} />
+          </TabPanel>
+        ) : null}
       </Tabs>
 
       {dialog && dialog !== 'upgrade' && dialog !== 'delete' ? (

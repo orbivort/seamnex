@@ -147,15 +147,15 @@ export const workflowHandlers = [
         [{ field: 'name', code: 'minLength', message: 'At least 3 characters.' }],
       );
     }
-    // C-11 / FR-5.3. `writeEligible` is derived from the recorded granularity, so this fires for
-    // `account` as well as `none` — the reason differs, and the message says which one applies.
+    // C-11 / FR-5.3 / ADR-BE-45. `writeEligible` is true for a scoped product and for an `account`
+    // product with a live grant, so the refusal below is about a deployment with no write at all.
     if (!target.writeEligible) {
       return problem(
         422,
         'WRITE_NOT_ELIGIBLE',
         'This product has no write-capable credential',
         `${target.product}: ${writeIneligibilityReason(target.credentialGranularity) ?? 'no write credential can be brokered.'}`,
-        'Choose a write-eligible target, or ask the platform administrator to record a scoped credential for this product.',
+        'Choose a write-eligible target, grant the operation on the instance (ADR-BE-45), or record a scoped credential for this product.',
       );
     }
     const scope = workflowScopeProblem(role, [target.instanceId]);
@@ -163,7 +163,11 @@ export const workflowHandlers = [
 
     const readOp =
       source.operations.find((operation) => operation.mode === 'read') ?? source.operations[0];
-    const writeOp = target.operations.find((operation) => operation.mode === 'write');
+    // The registry's `writable` is per operation: an `account` deployment can publish several write
+    // operations and grant only one. Binding the first declared write would draft a refused node.
+    const writeOp = target.operations.find(
+      (operation) => operation.mode === 'write' && operation.writable === true,
+    );
     if (!readOp || !writeOp) {
       return problem(
         422,

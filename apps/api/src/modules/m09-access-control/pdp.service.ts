@@ -442,7 +442,7 @@ export class PdpService {
 
       const targets: { entryKey: string; domain: string | null; instanceId: string }[] = [];
       for (const [entryKey, bucket] of byEntry) {
-        const chosen = selectEgressInstance(bucket.candidates, 'write');
+        const chosen = selectEgressInstance(bucket.candidates);
         if (chosen === undefined) continue;
         targets.push({ entryKey, domain: bucket.domain, instanceId: chosen.instanceId });
       }

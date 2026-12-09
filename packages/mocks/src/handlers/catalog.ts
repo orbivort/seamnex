@@ -2,8 +2,10 @@ import { http, HttpResponse } from 'msw';
 import {
   computeCatalogCoverage,
   isCredentialGranularity,
+  isOperationWritable,
   isWorkflowEligible,
   isWriteEligible,
+  writeMode,
   type AccessRequest,
   type CatalogEntry,
   type EnvSchemaVar,
@@ -556,13 +558,30 @@ export const catalogHandlers = [
     // `writeEligible` flag. Leaving it untouched is what let a product be declared write-ineligible
     // on the catalog screen and still accept a write workflow in the canvas.
     for (const row of state.registry.filter((item) => item.entryKey === entry.key)) {
-      row.credentialGranularity = entry.integration.credentialGranularity;
-      row.writeEligible = isWriteEligible(entry.integration.credentialGranularity);
-      row.workflowEligible = isWorkflowEligible(entry.integration.credentialGranularity);
+      /*
+       * ADR-BE-45: the write verdict is per operation. A re-verification changes the granularity,
+       * not the descriptor, so a live grant survives it; deriving `writeEligible` from the
+       * granularity alone turned a granted `account` deployment write-ineligible on the canvas while
+       * the API kept serving it as a bounded write.
+       */
+      const granularity = entry.integration.credentialGranularity;
+      const granted = new Set(
+        state.writeGrants
+          .filter((grant) => grant.instanceId === row.instanceId && grant.revokedAt === null)
+          .map((grant) => grant.operation),
+      );
+      row.credentialGranularity = granularity;
+      row.writeMode = writeMode(granularity, granted.size > 0);
+      row.writeEligible = row.writeMode !== 'none';
+      row.workflowEligible = isWorkflowEligible(granularity);
       row.apiBaseUrl = entry.integration.apiBaseUrl;
       row.authMethod = entry.integration.authMethod;
       row.guaranteeClass = entry.guaranteeClass;
-      row.operations = entry.integration.operationInventory;
+      row.operations = entry.integration.operationInventory.map((operation) => ({
+        ...operation,
+        writable:
+          operation.mode === 'write' && isOperationWritable(granularity, granted.has(operation.id)),
+      }));
       row.eventModes = entry.integration.eventModes;
       row.sloSupported = entry.integration.sloSupported;
       // AC-41: the facts this verification actually recorded now carry provenance. The defaults are

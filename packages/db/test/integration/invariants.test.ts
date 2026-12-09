@@ -159,15 +159,15 @@ describe.skipIf(skipUnlessDatabase() !== false)('design §7.3 invariants', () =>
          VALUES ($1, ARRAY['write'], 'write', 'secret://x', now() + interval '90 days')`,
         [id],
       ),
-    ).rejects.toThrow(/requires credential_granularity = 'scoped'/);
+    ).rejects.toThrow(/requires a brokered credential/);
   });
 
   /**
-   * FR-5.3 / C-11: only a *scoped* credential can bound a write to an operation. An account-wide
-   * credential cannot, so `account` is write-ineligible — the rule used to allow it, which is the
-   * single most consequential disagreement between the requirement and the schema.
+   * ADR-BE-45 / invariant 4: an account-wide credential cannot bound a write by itself, so the
+   * database admits the scope only when **every** operation it names has a live grant. The check is
+   * per operation, and it keeps failing closed after a revocation.
    */
-  it('invariant 4: a write scope is rejected when granularity is account-level', async () => {
+  it('invariant 4: an account write scope needs a live grant for every operation', async () => {
     const id = await instanceId();
     await pool.query(
       `INSERT INTO integration_metadata (instance_id, entry_key, credential_granularity)
@@ -175,22 +175,52 @@ describe.skipIf(skipUnlessDatabase() !== false)('design §7.3 invariants', () =>
       [id],
     );
 
+    const grant = (operation: string) =>
+      pool.query(
+        `INSERT INTO operation_write_grant (instance_id, operation, granted_by, justification, fields_digest)
+         VALUES ($1, $2, 'owner', 'Bounded create approved for the delivery team.', $3)`,
+        [id, operation, 'a'.repeat(64)],
+      );
+
     await expect(
       pool.query(
         `INSERT INTO credential_scope (instance_id, operations, mode, secret_ref, expires_at)
-         VALUES ($1, ARRAY['write'], 'write', 'secret://x', now() + interval '90 days')`,
+         VALUES ($1, ARRAY['projects.write'], 'write', 'secret://x', now() + interval '90 days')`,
         [id],
       ),
-    ).rejects.toThrow(/requires credential_granularity = 'scoped'/);
+    ).rejects.toThrow(/needs a live grant for every operation \(missing: projects.write\)/);
 
-    // A read scope is still legitimate: the failure above is about the *width* of the credential.
+    await grant('projects.write');
     await expect(
       pool.query(
         `INSERT INTO credential_scope (instance_id, operations, mode, secret_ref, expires_at)
-         VALUES ($1, ARRAY['read'], 'read', 'secret://y', now() + interval '90 days')`,
+         VALUES ($1, ARRAY['projects.write', 'time_entries.write'], 'write', 'secret://y', now() + interval '90 days')`,
+        [id],
+      ),
+    ).rejects.toThrow(/needs a live grant for every operation \(missing: time_entries.write\)/);
+
+    await grant('time_entries.write');
+    await expect(
+      pool.query(
+        `INSERT INTO credential_scope (instance_id, operations, mode, secret_ref, expires_at)
+         VALUES ($1, ARRAY['projects.write'], 'write', 'secret://z', now() + interval '90 days')`,
         [id],
       ),
     ).resolves.toBeDefined();
+
+    // Revocation is an UPDATE, and the next scope is refused: the repair is a re-grant, not a delete.
+    await pool.query(
+      `UPDATE operation_write_grant SET revoked_at = now()
+        WHERE instance_id = $1 AND operation = 'projects.write'`,
+      [id],
+    );
+    await expect(
+      pool.query(
+        `INSERT INTO credential_scope (instance_id, operations, mode, secret_ref, expires_at)
+         VALUES ($1, ARRAY['projects.write'], 'write', 'secret://w', now() + interval '90 days')`,
+        [id],
+      ),
+    ).rejects.toThrow(/needs a live grant for every operation \(missing: projects.write\)/);
   });
 
   /**

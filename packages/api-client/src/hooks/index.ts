@@ -16,6 +16,7 @@ export * from './jobs';
 export * from './job-stream';
 export * from './backups';
 export * from './workflows';
+export * from './write-grants';
 export * from './governance';
 export * from './security';
 export * from './admin';

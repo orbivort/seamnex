@@ -371,7 +371,7 @@ export function WorkflowsPage() {
                 <EmptyState
                   icon={<WorkflowIcon className="size-5" />}
                   title="No workflows yet"
-                  description="Compose one from the operations discovered in the registry. A write target must expose operation-scoped credentials (C-11)."
+                  description="Compose one from the operations discovered in the registry. A write target needs an operation-scoped credential, or a granted operation the platform can bound (C-11, ADR-BE-45)."
                 />
               }
             />
@@ -505,7 +505,7 @@ export function WorkflowsPage() {
               label="Write target"
               required
               htmlFor="wf-target"
-              hint="Only products with an operation-scoped write credential."
+              hint="Scoped credentials write directly (W1); an account-wide product appears once an operation is granted for it (W2)."
               {...(fieldError('targetInstanceId') ? { error: fieldError('targetInstanceId') } : {})}
             >
               <Select
@@ -517,6 +517,7 @@ export function WorkflowsPage() {
                 {targetOptions.map((entry) => (
                   <option key={entry.instanceId} value={entry.instanceId}>
                     {entry.entryKey} · {entry.product}
+                    {entry.writeMode === 'bounded' ? ' (bounded write)' : ''}
                   </option>
                 ))}
               </Select>
@@ -528,8 +529,9 @@ export function WorkflowsPage() {
               {notWriteEligible
                 .map((instance) => `${instance.entryKey} ${instance.product}`)
                 .join(', ')}{' '}
-              — they issue no operation-scoped credential, so a write cannot be bounded to an
-              operation (C-11).
+              — either they expose no brokered credential at all, or they issue only account-wide
+              credentials and no operation has been granted. Grant an operation on the
+              instance&apos;s Write grants tab (ADR-BE-45), or keep the node read-only.
             </InlineNote>
           ) : null}
           {notSourceEligible.length > 0 ? (

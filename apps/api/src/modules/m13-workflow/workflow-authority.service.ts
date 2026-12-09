@@ -217,7 +217,6 @@ export class PostgresWorkflowAuthority implements WorkflowAuthority {
             granularity: candidate.granularity,
             candidate,
           })),
-          'write',
         );
         if (chosen === undefined) continue;
         resolved.push({

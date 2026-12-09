@@ -24,6 +24,9 @@ function services() {
     broker: {
       mint: vi.fn().mockResolvedValue({ scopeId: 'cs1', secret: 's' }),
       revoke: vi.fn().mockResolvedValue(undefined),
+      listWriteGrants: vi.fn().mockResolvedValue([]),
+      createWriteGrant: vi.fn().mockResolvedValue({ operation: 'projects.write' }),
+      revokeWriteGrant: vi.fn().mockResolvedValue(undefined),
     },
     triggers: {
       list: vi.fn().mockResolvedValue([]),
@@ -32,6 +35,7 @@ function services() {
       accept: vi.fn(),
       recordOutcome: vi.fn().mockResolvedValue(undefined),
     },
+    registry: { refreshBestEffort: vi.fn().mockResolvedValue(true) },
   };
 }
 
@@ -51,6 +55,7 @@ beforeEach(() => {
     s.authoring as never,
     s.broker as never,
     s.triggers as never,
+    s.registry as never,
   ).handlers();
 });
 
@@ -394,7 +399,73 @@ describe('trigger delivery ingress', () => {
 describe('phase 4e registry', () => {
   it('implements every 4E operation, including the two field-discovery reads', () => {
     // 15 authoring operations + the field list and the node sample the mapping workbench reads
-    // + the delivery ingress that starts the bound workflow.
-    expect(handlers.size).toBe(18);
+    // + the delivery ingress that starts the bound workflow
+    // + the read, grant and revoke routes for bounded writes (ADR-BE-45).
+    expect(handlers.size).toBe(21);
+  });
+});
+
+describe('write grants', () => {
+  it('lists the live grants of one deployment', async () => {
+    const grants = [{ operation: 'projects.write' }];
+    s.broker.listWriteGrants.mockResolvedValue(grants);
+
+    const result = await call('GET /instances/:id/write-grants', { params: { id: 'i1' } });
+
+    expect(s.broker.listWriteGrants).toHaveBeenCalledWith('i1');
+    expect(result).toEqual({ kind: 'body', body: grants });
+  });
+
+  it('records a grant as the caller and rebuilds the registry', async () => {
+    const body = {
+      operation: 'projects.write',
+      justification: 'Create a delivery project from a qualified opportunity.',
+      maxPerHour: 30,
+    };
+
+    const result = await call('POST /instances/:id/write-grants', {
+      params: { id: 'i1' },
+      body,
+    });
+
+    expect(s.broker.createWriteGrant).toHaveBeenCalledWith(
+      {
+        instanceId: 'i1',
+        operation: 'projects.write',
+        justification: body.justification,
+        maxPerHour: 30,
+      },
+      'sub-1',
+    );
+    expect(s.registry.refreshBestEffort).toHaveBeenCalled();
+    expect(result).toEqual({
+      kind: 'body',
+      body: { operation: 'projects.write' },
+    });
+  });
+
+  it('revokes a grant, rebuilds the registry and answers no content', async () => {
+    const result = await call('DELETE /instances/:id/write-grants/:operation', {
+      params: { id: 'i1', operation: 'projects.write' },
+    });
+
+    expect(s.broker.revokeWriteGrant).toHaveBeenCalledWith('i1', 'projects.write', 'sub-1');
+    expect(s.registry.refreshBestEffort).toHaveBeenCalled();
+    expect(result).toEqual({ kind: 'noContent' });
+  });
+
+  it('keeps the grant when the projection cannot be rebuilt', async () => {
+    s.registry.refreshBestEffort.mockResolvedValue(false);
+
+    const result = await call('POST /instances/:id/write-grants', {
+      params: { id: 'i1' },
+      body: {
+        operation: 'projects.write',
+        justification: 'Create a delivery project from a qualified opportunity.',
+      },
+    });
+
+    // The decision is committed and the broker reads it live; a stale badge must not fail the write.
+    expect(result).toEqual({ kind: 'body', body: { operation: 'projects.write' } });
   });
 });

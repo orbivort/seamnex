@@ -12,11 +12,33 @@ import { fakeDb } from '../../../support/fakes';
 import type { FakeDb, QueryCall, Route, Row } from '../../../support/fakes';
 import { AppError } from '../../../../src/common/problem/app-error';
 import {
+  parseWriteDescriptor,
+  writeDescriptorDigest,
+} from '../../../../src/common/workflow/write-descriptor';
+import type * as EgressAuth from '../../../../src/common/workflow/egress-auth';
+import {
   compile,
   type EgressAddress,
   contentHash,
   WorkflowAuthoringService,
 } from '../../../../src/modules/m13-workflow/authoring.service';
+
+/**
+ * The fixture uses `D02-01` as a scoped write target, but that key is not in the real egress map
+ * (EspoCRM is `D01-01`). The validation rule under test here is credential *granularity*; the
+ * missing-credential rule has its own cases, and letting the fixture key trip it would make every
+ * unrelated validation case report an issue about a product the test never named.
+ */
+vi.mock('../../../../src/common/workflow/egress-auth', async (importOriginal) => {
+  const actual = await importOriginal<typeof EgressAuth>();
+  return {
+    ...actual,
+    egressAuthMissing: (entryKey: string) =>
+      entryKey === 'D02-01' ? false : actual.egressAuthMissing(entryKey),
+    egressAuthKind: (entryKey: string) =>
+      entryKey === 'D02-01' ? 'basic' : actual.egressAuthKind(entryKey),
+  };
+});
 
 /**
  * Authoring (4E.1/4E.2) is the write half of module M13: every edit becomes a **new version** of the
@@ -231,6 +253,28 @@ function scopeLookup(_sql: string, params: readonly unknown[]): Row[] {
   return entryKey === 'D02-01' ? [scopeRow()] : [];
 }
 
+/**
+ * The bounded create the W2 cases bind. The digest route below hashes this exact descriptor, so a
+ * fixture grant is "current" for this shape and "stale" for any edit to it.
+ */
+const CONTACT_WRITE_DESCRIPTOR = {
+  fields: [
+    { name: 'lastName', type: 'string', required: true },
+    { name: 'firstName', type: 'string', required: false },
+  ],
+  naturalKey: {
+    lookupPath: '/api/v1/Contact',
+    foundPath: 'list.0.id',
+    field: 'lastName',
+  },
+  maxPerHour: 60,
+};
+
+function contactWriteDigest(): string {
+  const write = parseWriteDescriptor(CONTACT_WRITE_DESCRIPTOR);
+  return write === null ? '' : writeDescriptorDigest(write);
+}
+
 function operationLookup(): Row[] {
   return [
     {
@@ -248,6 +292,7 @@ function operationLookup(): Row[] {
           mode: 'write',
           path: '/api/v1/Contact',
           method: 'POST',
+          write: CONTACT_WRITE_DESCRIPTOR,
         },
         {
           id: 'contact.update',
@@ -269,6 +314,7 @@ function defaultRoutes(): Route[] {
   return [
     route('FROM instance i', instanceLookup),
     route('FROM registry_snapshot WHERE instance_id', operationLookup),
+    route('FROM operation_write_grant', [{ fields_digest: contactWriteDigest() }]),
     route('INSERT INTO workflow (', [{ id: WORKFLOW_ID }]),
     route('SELECT COALESCE(max(version)', [{ version: '1' }]),
     route('INSERT INTO workflow_version (', [{ id: NEXT_VERSION_ID }]),
@@ -1335,7 +1381,7 @@ describe('create', () => {
   });
 
   it.each([
-    ['account', /account-wide credentials/],
+    ['account', /granted per operation/],
     ['none', /exposes no API credential at all/],
   ])('refuses a %s write target before writing anything', async (granularity, detail) => {
     const { db, service } = harness([
@@ -1353,7 +1399,7 @@ describe('create', () => {
       fieldErrors: [
         expect.objectContaining({ field: 'targetInstanceId', code: 'write_ineligible' }),
       ],
-      remediation: 'Choose a write-eligible target, or make the node read-only.',
+      remediation: expect.stringContaining('grant the operation (ADR-BE-45)'),
     });
     // Refused before anything is written: no workflow row, so no version either.
     expect(statement(db, 'INSERT INTO workflow_version (')).toBeUndefined();
@@ -1448,9 +1494,17 @@ describe('create', () => {
       route('FROM registry_snapshot WHERE instance_id', [{ operations: { broken: true } }]),
     ]);
 
-    await service.create(CREATE_INPUT, ACTOR);
-
-    expect(persistedIr(db).nodes.map((node) => node.operation)).toEqual([null, null]);
+    /*
+     * ADR-BE-45 makes the operation the unit of write authority, so a target with no discovered
+     * write operation is refused at creation. It used to create a draft whose write node had a null
+     * operation, which the validator then reported as `UNBOUND_NODE` — a dead end the author could
+     * not repair from the canvas.
+     */
+    await expect(service.create(CREATE_INPUT, ACTOR)).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      detail: expect.stringContaining('no write operation the platform may perform'),
+    });
+    expect(statement(db, 'INSERT INTO workflow (')).toBeUndefined();
   });
 
   it('skips registry entries that are not a usable operation', async () => {
@@ -2073,7 +2127,81 @@ describe('action: validate', () => {
         nodeId: NODE_WRITE,
         severity: 'error',
         message:
-          'Node "Create contact" writes but D02-01 cannot issue an operation-scoped credential.',
+          'Node "Create contact" writes but D02-01 cannot issue a credential bounded to the operation.',
+      }),
+    ]);
+  });
+
+  it('accepts a bounded write on an account product once the operation is granted (ADR-BE-45)', async () => {
+    const { value } = await validate([
+      route('FROM instance i', [
+        { id: TARGET_INSTANCE, granularity: 'account', granted: ['contact.write'] },
+      ]),
+    ]);
+
+    // W2 is writable, so the only issue left is the advisory that names the bound.
+    expect(value.valid).toBe(true);
+    expect(value.issues).toEqual([
+      expect.objectContaining({
+        code: 'BOUNDED_WRITE',
+        nodeId: NODE_WRITE,
+        severity: 'warning',
+      }),
+    ]);
+  });
+
+  it('refuses a bounded write whose grant predates the published descriptor (ADR-BE-45)', async () => {
+    const { value } = await validate([
+      route('FROM instance i', [
+        { id: TARGET_INSTANCE, granularity: 'account', granted: ['contact.write'] },
+      ]),
+      // A catalogue edit re-hashes the descriptor; the stored grant no longer matches it.
+      route('FROM operation_write_grant', [{ fields_digest: 'a'.repeat(64) }]),
+    ]);
+
+    expect(value.valid).toBe(false);
+    expect(value.issues).toEqual([
+      expect.objectContaining({
+        code: 'WRITE_GRANT_STALE',
+        nodeId: NODE_WRITE,
+        severity: 'error',
+      }),
+    ]);
+  });
+
+  it('refuses a granted operation the catalogue no longer describes', async () => {
+    const { value } = await validate([
+      route('FROM instance i', [
+        { id: TARGET_INSTANCE, granularity: 'account', granted: ['contact.write'] },
+      ]),
+      route('FROM registry_snapshot WHERE instance_id', [
+        {
+          operations: [
+            {
+              id: 'contact.read',
+              label: 'Read contacts',
+              mode: 'read',
+              path: '/api/v1/Contact',
+              method: 'GET',
+            },
+            {
+              id: 'contact.write',
+              label: 'Create contact',
+              mode: 'write',
+              path: '/api/v1/Contact',
+              method: 'POST',
+            },
+          ],
+        },
+      ]),
+    ]);
+
+    expect(value.valid).toBe(false);
+    expect(value.issues).toEqual([
+      expect.objectContaining({
+        code: 'WRITE_DESCRIPTOR_MISSING',
+        nodeId: NODE_WRITE,
+        severity: 'error',
       }),
     ]);
   });

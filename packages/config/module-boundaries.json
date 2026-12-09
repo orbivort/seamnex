@@ -231,17 +231,31 @@
         "workflow_approval",
         "field_snapshot"
       ],
-      "$comment": "FR-5.9 needs two facts this module does not own: the live role bindings (M09) and the break-glass elevations an R1 write leans on (M18). Both are read through their contracts. FR-5.8 adds one more edge: the owner failure alert is delivered by M20, through its interface (ADR-BE-30).",
+      "$comment": "FR-5.9 needs two facts this module does not own: the live role bindings (M09) and the break-glass elevations an R1 write leans on (M18). Both are read through their contracts. FR-5.8 adds one more edge: the owner failure alert is delivered by M20, through its interface (ADR-BE-30). ADR-BE-45 adds a read of M14's `operation_write_grant`: validation and activation must refuse a grant whose digest no longer matches the catalogue descriptor, and the stored digest is the only record of what was granted.",
       "mayImport": ["M09", "M12", "M14", "M18", "M20"],
-      "reads": ["instance", "credential_scope", "catalog_entry", "idp_user", "registry_snapshot"]
+      "reads": [
+        "instance",
+        "credential_scope",
+        "catalog_entry",
+        "idp_user",
+        "registry_snapshot",
+        "operation_write_grant"
+      ]
     },
     {
       "id": "M14",
       "name": "Credential Broker",
       "dir": "m14-credential-broker",
-      "owns": ["credential_scope", "broker_policy"],
+      "owns": ["credential_scope", "broker_policy", "operation_write_grant"],
       "mayImport": ["M15"],
-      "reads": ["integration_metadata", "instance", "catalog_entry", "workflow"]
+      "$comment": "ADR-BE-45: `operation_write_grant` is owned here because a bounded write is a credential fact — the grant, its digest and its budget are what replace the credential scoping an `account` product cannot give. `registry_snapshot` is a read for one purpose: a grant is bound by digest to the catalogue's `write` descriptor, and the live descriptor only exists in M12's projection, so the grant screen and the broker must hash the same bytes.",
+      "reads": [
+        "integration_metadata",
+        "instance",
+        "catalog_entry",
+        "workflow",
+        "registry_snapshot"
+      ]
     },
     {
       "id": "M15",

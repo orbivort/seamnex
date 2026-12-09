@@ -875,7 +875,27 @@ describe('workflow scope resolution', () => {
     ).resolves.toMatchObject({ allowed: true });
   });
 
-  it('does not treat a target no deployment can write to as a target', async () => {
+  it('does not treat a target no deployment can broker a credential for as a target', async () => {
+    const reader = {
+      role: 'R3' as const,
+      scopeType: 'domain' as const,
+      scopeId: 'HR & People Operations',
+      expiresAt: null,
+    };
+
+    const { service } = setup({
+      grants: [reader],
+      routes: [[WORKFLOW_SCOPE_ROUTE, [workflowRow({ granularity: 'none' })]]],
+    });
+
+    // `none` has no brokered credential, so no deployment is a target and the definition has
+    // nothing to scope. Without this the author would be refused their own workflow screen.
+    await expect(
+      service.decide({ context: context(), policyKey: 'workflow.view_runs', resource: WORKFLOW }),
+    ).resolves.toMatchObject({ allowed: true });
+  });
+
+  it('scopes an account-wide target by the deployment the compiler picks (ADR-BE-45)', async () => {
     const reader = {
       role: 'R3' as const,
       scopeType: 'domain' as const,
@@ -888,11 +908,15 @@ describe('workflow scope resolution', () => {
       routes: [[WORKFLOW_SCOPE_ROUTE, [workflowRow({ granularity: 'account' })]]],
     });
 
-    // The write gate skips an `account`-wide product for the same reason (C-11), so refusing the
-    // read here would let a caller create a definition and then be locked out of its own screen.
+    /*
+     * Selection no longer refuses `account` (the per-operation grant decides the write), so the
+     * definition's target *is* `inst-crm`. A reader outside that domain is refused — the same
+     * answer a scoped deployment gets, which is the point: the gate sees the instance the compiler
+     * will write to instead of treating the definition as targetless.
+     */
     await expect(
       service.decide({ context: context(), policyKey: 'workflow.view_runs', resource: WORKFLOW }),
-    ).resolves.toMatchObject({ allowed: true });
+    ).resolves.toMatchObject({ allowed: false });
   });
 
   it('keeps a read-only definition visible to its author and nobody else', async () => {

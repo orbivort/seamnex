@@ -106,6 +106,11 @@ import {
   TrustedRegistryStateSchema,
   TrustedRegistryUpdateSchema,
 } from './schemas/security';
+import {
+  WriteGrantCreateRequestSchema,
+  WriteGrantSchema,
+  WriteGrantStateSchema,
+} from './schemas/write-grant';
 import { CapacitySnapshotSchema, ForecastPointSchema } from './schemas/capacity';
 import { InstanceLogsSchema, ObservabilityReportSchema } from './schemas/observability';
 import {
@@ -973,6 +978,35 @@ const DECLARED_OPERATIONS: readonly DeclaredOperation[] = [
     tag: 'instances',
     noContent: true,
     consumer: 'external',
+  }),
+
+  /*
+   * ADR-BE-45 — per-operation write grants. A grant is what turns an `account` product's create
+   * operation into a bounded write (W2); without one the operation stays W3. Reading the list is
+   * part of the same permission as minting a scope, because both expose what a workflow may do with
+   * a brokered credential.
+   */
+  op({
+    method: 'GET',
+    path: '/instances/:id/write-grants',
+    summary: 'Live write grants for one deployment, with digest and declaration state (ADR-BE-45).',
+    tag: 'instances',
+    response: z.array(WriteGrantStateSchema),
+  }),
+  op({
+    method: 'POST',
+    path: '/instances/:id/write-grants',
+    summary: 'Grant (or re-verify) write for one operation after a written justification.',
+    tag: 'instances',
+    response: WriteGrantSchema,
+    request: WriteGrantCreateRequestSchema,
+  }),
+  op({
+    method: 'DELETE',
+    path: '/instances/:id/write-grants/:operation',
+    summary: "Revoke one operation's write grant and the scopes that named it.",
+    tag: 'instances',
+    noContent: true,
   }),
 
   // Jobs

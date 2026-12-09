@@ -1,6 +1,21 @@
-import type { CredentialScope } from '@seamnex/domain';
+import type { CredentialScope, WriteGrant, WriteGrantState } from '@seamnex/domain';
 
 export const CREDENTIAL_BROKER_SERVICE = Symbol('seamnex.m14.credential-broker');
+
+/**
+ * The live grant the wire checks before a bounded write (ADR-BE-45).
+ *
+ * `fieldsDigest` is compared with the digest of the operation's **current** catalogue descriptor, so
+ * a catalogue change refuses the write until somebody re-verifies. `maxPerHour` is the budget the
+ * broker enforces; it travels with the grant rather than with the catalogue because it is the
+ * owner's risk decision, not the product's.
+ */
+export type WriteGrantLookup = {
+  readonly instanceId: string;
+  readonly operation: string;
+  readonly fieldsDigest: string;
+  readonly maxPerHour: number;
+};
 
 /**
  * What the broker learns from a presented token, or `null` when the token is unknown, expired,
@@ -70,4 +85,41 @@ export interface CredentialBrokerService {
    * previous token usable until it expires on its own.
    */
   verifyToken(token: string): Promise<VerifiedScope | null>;
+
+  /**
+   * ADR-BE-45 — the grant, as the wire reads it.
+   *
+   * `null` means "no live grant" and is the ordinary refusal, not an error: a revoked grant, a
+   * snapshot that has not been rebuilt, and an operation nobody granted all answer the same way.
+   */
+  findWriteGrant(instanceId: string, operation: string): Promise<WriteGrantLookup | null>;
+
+  /**
+   * Every live grant on one deployment, with the two facts an operator needs to act: whether the
+   * catalogue still declares the operation, and whether its descriptor still matches the digest the
+   * grant was taken against.
+   */
+  listWriteGrants(instanceId: string): Promise<WriteGrantState[]>;
+
+  /**
+   * Record (or re-verify) a grant.
+   *
+   * Re-granting an operation that already has a live row **updates** it rather than adding a second
+   * one: a catalogue change leaves the grant in place but its digest stale, and the repair is a
+   * re-verification by the same owner — not a revoke/re-grant pair that would leave a window in
+   * which no grant exists.
+   */
+  createWriteGrant(
+    input: {
+      instanceId: string;
+      operation: string;
+      justification: string;
+      maxPerHour?: number;
+      reviewAt?: string;
+    },
+    actorId: string,
+  ): Promise<WriteGrant>;
+
+  /** Revoke one operation's grant, and the live write scopes that depended on it. */
+  revokeWriteGrant(instanceId: string, operation: string, actorId: string): Promise<void>;
 }

@@ -41,14 +41,26 @@ describe('resolveEgressInstance', () => {
     });
   });
 
-  it('refuses a write target whose deployment cannot mint an operation scope', async () => {
+  it('resolves an account-wide deployment; the grant decides the write afterwards (ADR-BE-45)', async () => {
     const db = fakeDb([[INSTANCE_ROWS, [{ id: 'a', granularity: 'account' }]]]);
+
+    // Selection is credential-based and deliberately does not read grants: activation's egress
+    // plan refuses an ungranted operation with the operation's name, which is a better answer than
+    // "no deployment" for a product that is deployed.
+    await expect(
+      resolveEgressInstance(db.pool as unknown as Pool, 'D01-01', 'write'),
+    ).resolves.toBe('a');
+  });
+
+  it('refuses a write target no deployment can broker a credential for', async () => {
+    const db = fakeDb([[INSTANCE_ROWS, [{ id: 'a', granularity: 'none' }]]]);
 
     await expect(
       resolveEgressInstance(db.pool as unknown as Pool, 'D01-01', 'write'),
     ).rejects.toMatchObject({
-      detail: expect.stringContaining('operation-scoped credential'),
-      remediation: expect.stringContaining('read-only'),
+      detail: expect.stringContaining('credential the platform can broker'),
+      // A grant cannot make a `none` product writable, so the remediation must not suggest one.
+      remediation: expect.stringContaining('verified credential granularity'),
     });
   });
 

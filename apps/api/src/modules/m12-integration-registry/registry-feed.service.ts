@@ -10,13 +10,14 @@ import {
   canonicalVersion,
   isCredentialGranularity,
   isWorkflowEligible,
-  isWriteEligible,
+  writeMode,
   type CredentialGranularity,
   type OperationsResponse,
   type RegistryEntry,
   type VerifiedFactKey,
 } from '@seamnex/domain';
 import type { Pool } from 'pg';
+import { withTransaction } from '@seamnex/db';
 import { PG_POOL } from '../../database/database.module';
 import { APP_CONFIG } from '../../config/config.module';
 import type { AppConfig } from '../../config/config';
@@ -68,7 +69,9 @@ export class RegistryFeedService implements OnApplicationBootstrap, OnModuleInit
     try {
       if (!(await this.isIncomplete())) return;
       const rebuilt = await this.rebuild();
-      this.logger.log(`registry backfilled on boot: ${rebuilt} instance(s) had no snapshot`);
+      this.logger.log(
+        `registry backfilled on boot: ${rebuilt} instance(s) had no current snapshot`,
+      );
     } catch (error) {
       // A projection that cannot be built must not keep the API from serving: the endpoint answers
       // with what it has, and the failure is in the log rather than in a boot loop.
@@ -76,16 +79,58 @@ export class RegistryFeedService implements OnApplicationBootstrap, OnModuleInit
     }
   }
 
-  /** True when at least one live instance has no snapshot row. */
+  /** True when at least one live instance has no usable snapshot row. */
   private async isIncomplete(): Promise<boolean> {
     const result = await this.pool.query<{ incomplete: boolean }>(
+      /*
+       * ADR-BE-45 added `writeMode` and `operations[].writable` to the projection. A snapshot built
+       * before that change covers its instance — so the old predicate counted it as complete — but
+       * it does not carry the verdict the registry now publishes, and the console's bounded badge
+       * and every client reading `writable` need it. Treating a payload without `writeMode` as
+       * missing makes the upgrade self-healing once, without churning a current snapshot on boot.
+       */
       `SELECT EXISTS (
                 SELECT 1 FROM instance i
                  WHERE i.deleted_at IS NULL
-                   AND NOT EXISTS (SELECT 1 FROM registry_snapshot s WHERE s.instance_id = i.id)
+                   AND NOT EXISTS (
+                     SELECT 1 FROM registry_snapshot s
+                      WHERE s.instance_id = i.id
+                        AND s.payload->>'writeMode' IS NOT NULL
+                   )
               ) AS incomplete`,
     );
     return result.rows[0]?.incomplete === true;
+  }
+
+  /**
+   * Rebuild after a write grant changed, without losing the repair if the rebuild fails.
+   *
+   * The grant is already committed, so a failure here must not fail the request. It must not be
+   * swallowed either: the caller has just told the operator the deployment is writable, and a stale
+   * projection keeps the workflow picker answering "not eligible" with no explanation. A failed
+   * attempt is re-queued through the same outbox event this module consumes, so the scheduler (or
+   * the next boot) repairs it instead of waiting for an unrelated catalogue edit.
+   */
+  async refreshBestEffort(): Promise<boolean> {
+    try {
+      await this.rebuild();
+      return true;
+    } catch (error) {
+      this.logger.error(`registry rebuild after a write grant failed: ${String(error)}`);
+      try {
+        await withTransaction(this.pool, async (tx) => {
+          await this.outbox.emit(tx, {
+            aggregateType: 'instance',
+            aggregateId: 'write_grant',
+            eventType: 'registry.rebuild',
+            payload: { reason: 'write_grant.changed' },
+          });
+        });
+      } catch (emitError) {
+        this.logger.error(`could not queue a registry rebuild: ${String(emitError)}`);
+      }
+      return false;
+    }
   }
 
   /** Operations discovered for one product; the canvas must never ask an author to type a URL. */
@@ -141,6 +186,7 @@ export class RegistryFeedService implements OnApplicationBootstrap, OnModuleInit
       guarantee_class: RegistryEntry['guaranteeClass'] | null;
       auth_method: string | null;
       credential_granularity: string;
+      granted: string[] | null;
       api_base_url: string | null;
       slo_supported: boolean | null;
       verified_facts: string[] | null;
@@ -160,6 +206,7 @@ export class RegistryFeedService implements OnApplicationBootstrap, OnModuleInit
       // registry cannot advertise write eligibility the database would refuse.
       `SELECT i.id AS instance_id, i.entry_key, i.slug, r.host, i.payload,
               seamnex_effective_granularity(i.id) AS credential_granularity,
+              seamnex_granted_operations(i.id) AS granted,
               coalesce(m.guarantee_class_verified, c.guarantee_class) AS guarantee_class,
               coalesce(m.auth_method, c.payload->>'authMethod') AS auth_method,
               m.api_base_url,
@@ -210,6 +257,42 @@ export class RegistryFeedService implements OnApplicationBootstrap, OnModuleInit
       const verifiedFacts = (row.verified_facts ?? []).filter(isVerifiedFactKey);
       const verified = new Set(verifiedFacts);
 
+      /*
+       * `writable` is per operation because that is the unit of authority (ADR-BE-45): a scoped
+       * product may write every operation it declares, an `account` product only those with a live
+       * grant on this deployment. The entry-level `writeMode` is the badge's summary and
+       * `writeEligible` keeps meaning "a write may run here", so the target picker offers a granted
+       * deployment without reading grants itself.
+       */
+      const grantedOperations = new Set(row.granted ?? []);
+      const inventory = (
+        verified.has('operations') && row.operation_inventory !== null
+          ? row.operation_inventory
+          : (row.document_operations ?? [])
+      ) as RegistryEntry['operations'];
+      /*
+       * A grant is evidence only for an operation the catalogue still publishes as a bounded
+       * create. Counting raw grant rows let a grant outlive the descriptor it was taken for and
+       * kept advertising the deployment as a write target that a draft could not then bind — the
+       * picker offered it, `create` found no writable operation, and the workflow failed with a
+       * `422` after the choice had been made. `scoped` needs no descriptor: its credential is the
+       * bound.
+       */
+      const grantedWritable = inventory.some(
+        (operation) =>
+          operation.mode === 'write' &&
+          operation.write !== undefined &&
+          grantedOperations.has(operation.id),
+      );
+      const operations: RegistryEntry['operations'] = inventory.map((operation) => ({
+        ...operation,
+        writable:
+          operation.mode === 'write' &&
+          (granularity === 'scoped' ||
+            (operation.write !== undefined && grantedOperations.has(operation.id))),
+      }));
+      const mode = writeMode(granularity, grantedWritable);
+
       const projected: RegistryEntry & { operations: unknown; eventModes: unknown } = {
         instanceId: row.instance_id,
         entryKey: row.entry_key,
@@ -227,9 +310,7 @@ export class RegistryFeedService implements OnApplicationBootstrap, OnModuleInit
         guaranteeClass: row.guarantee_class ?? 'native',
         // The verified inventory, falling back to the entry document: the canvas discovers operations
         // here (FR-5.2), and an empty list made every product look like it had none.
-        operations: (verified.has('operations') && row.operation_inventory !== null
-          ? row.operation_inventory
-          : (row.document_operations ?? [])) as RegistryEntry['operations'],
+        operations,
         eventModes: (verified.has('eventModes') && row.event_modes !== null
           ? row.event_modes
           : (row.document_event_modes ?? [])) as RegistryEntry['eventModes'],
@@ -239,7 +320,8 @@ export class RegistryFeedService implements OnApplicationBootstrap, OnModuleInit
             : row.document_slo_supported === 'true',
         credentialGranularity: granularity,
         verifiedFacts,
-        writeEligible: isWriteEligible(granularity),
+        writeMode: mode,
+        writeEligible: mode !== 'none',
         workflowEligible: isWorkflowEligible(granularity),
         owner: row.owner ?? 'platform',
         verifiedAt: (verifiedAt ?? new Date(0)).toISOString(),

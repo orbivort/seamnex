@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { fakeRedis } from '../../../support/fakes';
 import { BrokerEgressService } from '../../../../src/modules/m25-workflow-egress/egress.service';
 
 /**
@@ -76,6 +77,7 @@ function setup(
     { find: vi.fn(), open: vi.fn() } as never,
     broker as never,
     docker as never,
+    fakeRedis() as never,
   );
   return { service, broker, pool, audit, docker };
 }

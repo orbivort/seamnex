@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Logger } from '@nestjs/common';
+import { fakeRedis } from '../../../support/fakes';
 import { BrokerEgressService } from '../../../../src/modules/m25-workflow-egress/egress.service';
 import type {
   EgressRequest,
@@ -140,8 +141,14 @@ function setup(options: Setup = {}) {
     secrets as never,
     { verifyToken: vi.fn(async () => scope) } as never,
     docker as never,
+    redisForTests() as never,
   );
   return { service, pool, audit, secrets, docker };
+}
+
+/** The bounded-write budget is the only Redis use on this service; these cases never spend it. */
+function redisForTests() {
+  return fakeRedis();
 }
 
 function read(over: Partial<EgressRequest> = {}): EgressRequest {

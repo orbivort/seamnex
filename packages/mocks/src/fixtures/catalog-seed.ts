@@ -4,6 +4,7 @@ import type {
   DomainCluster,
   GuaranteeClass,
   OperationMode,
+  OperationWrite,
   PackagingKind,
   ServiceRole,
 } from '@seamnex/domain';
@@ -14,6 +15,11 @@ export type OperationSeed = {
   label: string;
   mode: OperationMode;
   description: string;
+  /** Absolute path below the product origin; required for an operation the broker may call. */
+  path?: string;
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  /** ADR-BE-45: present only on a create the platform may bound (W2). */
+  write?: OperationWrite;
 };
 
 export type EventSeed = {

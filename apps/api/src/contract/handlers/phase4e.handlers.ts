@@ -9,6 +9,7 @@ import type {
   WorkflowNodeCreateRequest,
   WorkflowNodePatchRequest,
   WorkflowTriggerUpdate,
+  WriteGrantCreateRequest,
 } from '@seamnex/domain';
 import { operationKey, type ApiOperation } from '@seamnex/domain';
 import type { OperationGroup } from '../operation-handlers';
@@ -23,6 +24,7 @@ import {
   TRIGGER_INGRESS_SERVICE,
   type TriggerIngressService,
 } from '../../modules/m23-trigger-ingress/trigger-ingress.contract';
+import { RegistryFeedService } from '../../modules/m12-integration-registry/registry-feed.service';
 
 const key = (method: ApiOperation['method'], path: string): string =>
   operationKey({ method, path });
@@ -43,6 +45,13 @@ export class Phase4EHandlers implements OperationGroup {
     @Inject(WorkflowAuthoringService) private readonly authoring: WorkflowAuthoringService,
     @Inject(CREDENTIAL_BROKER_SERVICE) private readonly broker: CredentialBrokerService,
     @Inject(TRIGGER_INGRESS_SERVICE) private readonly triggers: TriggerIngressService,
+    /*
+     * ADR-BE-45: the registry publishes `writable` per operation, and a grant is the fact behind it.
+     * The projection is M12's, so the composition layer — not M14 — asks it to rebuild after the
+     * grant commits. Without this the picker kept offering yesterday's set until an unrelated
+     * metadata edit rebuilt the snapshot.
+     */
+    @Inject(RegistryFeedService) private readonly registry: RegistryFeedService,
   ) {}
 
   handlers(): ReadonlyMap<string, OperationHandler> {
@@ -331,7 +340,52 @@ export class Phase4EHandlers implements OperationGroup {
           return { kind: 'noContent' } satisfies OperationResult;
         },
       ],
+      [
+        key('GET', '/instances/:id/write-grants'),
+        async (input) => body(await this.broker.listWriteGrants(param(input, 'id'))),
+      ],
+      [
+        key('POST', '/instances/:id/write-grants'),
+        async (input) => {
+          const request = input.body as WriteGrantCreateRequest;
+          const grant = await this.broker.createWriteGrant(
+            {
+              instanceId: param(input, 'id'),
+              operation: request.operation,
+              justification: request.justification,
+              ...(request.maxPerHour === undefined ? {} : { maxPerHour: request.maxPerHour }),
+              ...(request.reviewAt === undefined ? {} : { reviewAt: request.reviewAt }),
+            },
+            actor(input),
+          );
+          await this.refreshRegistry();
+          return body(grant);
+        },
+      ],
+      [
+        key('DELETE', '/instances/:id/write-grants/:operation'),
+        async (input) => {
+          await this.broker.revokeWriteGrant(
+            param(input, 'id'),
+            param(input, 'operation'),
+            actor(input),
+          );
+          await this.refreshRegistry();
+          return { kind: 'noContent' } satisfies OperationResult;
+        },
+      ],
     ]);
+  }
+
+  /**
+   * Rebuild the registry projection after a grant change.
+   *
+   * The grant is already committed and the broker reads it live, so a failed projection is a stale
+   * badge rather than a refused write. The registry service re-queues its own repair, so this only
+   * has to wait for the attempt.
+   */
+  private async refreshRegistry(): Promise<void> {
+    await this.registry.refreshBestEffort();
   }
 
   /**

@@ -37,6 +37,11 @@ import { APP_CONFIG } from '../../config/config.module';
 import type { AppConfig } from '../../config/config';
 import { PG_POOL } from '../../database/database.module';
 import { AppError, isAppError } from '../../common/problem/app-error';
+import { egressAuthMissing } from '../../common/workflow/egress-auth';
+import {
+  parseWriteDescriptor,
+  writeDescriptorDigest,
+} from '../../common/workflow/write-descriptor';
 import { AUDIT_SERVICE, type AuditService } from '../m17-audit/audit.contract';
 import {
   CREDENTIAL_BROKER_SERVICE,
@@ -121,6 +126,19 @@ type RunActor = { readonly type: 'user' | 'service'; readonly id: string };
  */
 type DiscoveredOperation = { id: string; label: string; mode: 'read' | 'write' };
 
+/**
+ * One operation as the registry snapshot carries it.
+ *
+ * `write` is the descriptor a bounded write is validated against (ADR-BE-45); it is `unknown` here
+ * because this module only hands it to the digest helper, which parses it.
+ */
+type PublishedOperation = {
+  readonly path: string | null;
+  readonly method: string | null;
+  readonly mode: string | null;
+  readonly write: unknown;
+};
+
 /** One product a version touches, and the scope the two sides agree on at activation. */
 type EgressProduct = {
   readonly entryKey: string;
@@ -180,25 +198,11 @@ export class WorkflowAuthoringService {
     const source = await this.instanceLabel(input.sourceInstanceId);
     const target = await this.instanceLabel(input.targetInstanceId);
     /**
-     * FR-5.3 / C-11, refused where the author can act on it.
+     * FR-5.3 / C-11 — the target refusal is decided **after** the operations are read, because
+     * ADR-BE-45 makes the verdict a property of the operation rather than the product: an `account`
+     * product with no granted write operation is refused for a different reason than one with a
+     * grant, and the author needs the sentence that names the fix.
      *
-     * The draft's second node *is* a write, so a product whose credential granularity is not
-     * `scoped` can never satisfy it: no write scope can be minted (the broker refuses) and none can
-     * exist (invariant 4). Creating the draft anyway would let an author build a workflow that is
-     * guaranteed to fail validation later, with an error that points at the credential rather than at
-     * the choice that made it impossible.
-     */
-    const refusal = writeIneligibilityReason(target.granularity);
-    if (refusal !== null) {
-      throw new AppError({
-        code: 'VALIDATION_FAILED',
-        status: 422,
-        detail: `${target.product} cannot be a write target: ${refusal}`,
-        fieldErrors: [{ field: 'targetInstanceId', code: 'write_ineligible', message: refusal }],
-        remediation: 'Choose a write-eligible target, or make the node read-only.',
-      });
-    }
-    /**
      * The same rule for the source, which this path used to accept unconditionally: a product with
      * no credential at all cannot be read either, so the draft's first node could never be executed.
      * The console filters the picker by `workflowEligible`; the API has to refuse it as well, because
@@ -233,6 +237,34 @@ export class WorkflowAuthoringService {
       this.discoveredOperations(input.sourceInstanceId),
       this.discoveredOperations(input.targetInstanceId),
     ]);
+    /*
+     * ADR-BE-45 — the draft can only bind an operation the platform may actually write. For `scoped`
+     * that is any write operation (the product bounds it); for `account` it is only an operation the
+     * domain owner has granted. Deciding it here is what stops an author building a workflow that is
+     * guaranteed to be refused at validation, with an error that points at the credential instead of
+     * the choice that made it impossible.
+     */
+    const writeCandidates = this.writableWriteOperations(
+      targetOperations,
+      target.granularity,
+      target.granted,
+    );
+    if (writeCandidates.length === 0) {
+      const detail =
+        target.granularity === 'none'
+          ? (writeIneligibilityReason('none') ?? 'No write credential can be brokered.')
+          : target.granularity === 'account' && target.granted.length === 0
+            ? (writeIneligibilityReason('account') ?? 'No write operation has been granted.')
+            : `${target.product} publishes no write operation the platform may perform.`;
+      throw new AppError({
+        code: 'VALIDATION_FAILED',
+        status: 422,
+        detail: `${target.product} cannot be a write target: ${detail}`,
+        fieldErrors: [{ field: 'targetInstanceId', code: 'write_ineligible', message: detail }],
+        remediation:
+          'Choose a write-eligible target, ask the domain owner to grant the operation (ADR-BE-45), or make the node read-only.',
+      });
+    }
     const ir: Ir = {
       trigger: triggerFor(input.triggerType),
       nodes: [
@@ -250,7 +282,7 @@ export class WorkflowAuthoringService {
           product: target.product,
           entryKey: target.entryKey,
           mode: 'write',
-          operation: targetOperations.find((operation) => operation.mode === 'write') ?? null,
+          operation: writeCandidates[0] ?? null,
         }),
       ],
       edges: [],
@@ -1094,31 +1126,100 @@ export class WorkflowAuthoringService {
     }
 
     /**
-     * FR-5.9 / C-11: a write node needs a product that can issue an operation-scoped credential.
+     * FR-5.9 / C-11 with ADR-BE-45's amendment: a write node needs an operation the platform can
+     * bound — either the product's own scoped credential (W1) or a live grant on this deployment
+     * (W2). The verdict is read per node and per operation, because an `account` product can have
+     * one granted operation and three ungranted ones.
      *
      * This used to require a *row* in `credential_scope` that already existed. Only `activate`
      * mints one, so the check could never pass for a definition nobody had activated: every newly
      * authored workflow answered `CREDENTIAL_MISSING`, `Activate` stayed disabled, and activation
      * was unreachable by construction. The row is now minted by activation, and the verdict here is
      * eligibility — the same predicate the write-target picker, the broker and invariant 4 use.
-     * Two causes are named separately, because they need different fixes.
      */
     for (const entry of ir.nodes.filter((candidate) => candidate.mode === 'write')) {
-      const capability = await this.writeCapability(entry.entryKey);
-      if (capability === 'scoped') continue;
-      issues.push(
-        issue(
-          entry.id,
-          'error',
-          'CREDENTIAL_MISSING',
-          capability === 'unresolved'
-            ? `Node "${entry.label}" writes but no deployed product is bound to the node.`
-            : `Node "${entry.label}" writes but ${entry.entryKey ?? 'its product'} cannot issue an operation-scoped credential.`,
-          capability === 'unresolved'
-            ? 'Bind the node to a catalog entry that publishes write operations.'
-            : 'Use a read-only operation, or ask the platform administrator to record an operation-scoped credential for this product (C-11).',
-        ),
-      );
+      const capability = await this.writeCapability(entry.entryKey, entry.operation);
+      if (capability === 'unresolved') {
+        issues.push(
+          issue(
+            entry.id,
+            'error',
+            'CREDENTIAL_MISSING',
+            `Node "${entry.label}" writes but no deployed product is bound to the node.`,
+            'Bind the node to a catalog entry that publishes write operations.',
+          ),
+        );
+        continue;
+      }
+      if (capability === 'ineligible') {
+        issues.push(
+          issue(
+            entry.id,
+            'error',
+            'CREDENTIAL_MISSING',
+            `Node "${entry.label}" writes but ${entry.entryKey ?? 'its product'} cannot issue a credential bounded to the operation.`,
+            'Grant the operation for this deployment (ADR-BE-45), or use a read-only operation (C-11).',
+          ),
+        );
+        continue;
+      }
+      /*
+       * A grant outliving its descriptor is the failure a catalogue edit creates, and the broker
+       * refuses it. Reported here so activation fails with the operation's name and the repair,
+       * instead of every run failing `403` after a scope was minted.
+       */
+      if (capability === 'undeclared') {
+        issues.push(
+          issue(
+            entry.id,
+            'error',
+            'WRITE_DESCRIPTOR_MISSING',
+            `Node "${entry.label}" writes but ${entry.entryKey ?? 'its product'} declares no write descriptor for "${entry.operation}".`,
+            'Declare integration.operationInventory[].write for the operation, sync the catalogue, rebuild the registry, then grant it again.',
+          ),
+        );
+        continue;
+      }
+      if (capability === 'stale') {
+        issues.push(
+          issue(
+            entry.id,
+            'error',
+            'WRITE_GRANT_STALE',
+            `Node "${entry.label}" writes but the grant for "${entry.operation}" was taken for a different descriptor.`,
+            'Re-verify the grant on the instance screen: a catalogue change invalidated it (ADR-BE-45).',
+          ),
+        );
+        continue;
+      }
+      /*
+       * A product with no egress credential registered cannot be called at all, so a write to it is
+       * refused here rather than on the first run. It used to surface as a `502` from the broker,
+       * which reads as a product outage instead of a registration gap.
+       */
+      if (entry.entryKey !== null && egressAuthMissing(entry.entryKey)) {
+        issues.push(
+          issue(
+            entry.id,
+            'error',
+            'EGRESS_CREDENTIAL_UNDECLARED',
+            `Node "${entry.label}" writes but ${entry.entryKey} has no egress credential registered.`,
+            'Register the product in apps/api/src/common/workflow/egress-auth.ts, then activate again.',
+          ),
+        );
+        continue;
+      }
+      if (capability === 'bounded') {
+        issues.push(
+          issue(
+            entry.id,
+            'warning',
+            'BOUNDED_WRITE',
+            `Node "${entry.label}" is a bounded write: ${entry.entryKey} issues account-wide credentials, so the platform validates the body, keys the create and budgets it.`,
+            'The grant and its digest are on the instance screen. Updates to a record are not supported for a bounded target (ADR-BE-45 §2).',
+          ),
+        );
+      }
     }
 
     /**
@@ -1235,7 +1336,7 @@ export class WorkflowAuthoringService {
     }
 
     for (const [entryKey, product] of byEntry) {
-      let published: Map<string, { path: string | null; method: string | null }>;
+      let published: Map<string, PublishedOperation>;
       try {
         published = await this.publishedOperations(
           await this.egressInstance(entryKey, product.mode),
@@ -1386,21 +1487,103 @@ export class WorkflowAuthoringService {
   }
 
   /**
-   * Whether a write node's product can bound a write to an operation. `unresolved` and `ineligible`
-   * are different answers: the first is a node bound to nothing deployed, the second a product whose
-   * credential is account-wide or absent (C-11), and no retry of the same definition fixes either.
+   * Whether a write node's operation is bounded, and by what.
+   *
+   * `unresolved` and `ineligible` are different answers: the first is a node bound to nothing
+   * deployed, the second a product whose credential is absent or account-wide without a grant. A
+   * deployment's grants are read from the same SQL function the trigger and the registry use, and the
+   * deployment picked is the one `selectEgressInstance` would pick — scoped first — so this verdict
+   * and the compiler's target cannot disagree.
    */
   private async writeCapability(
     entryKey: string | null,
-  ): Promise<'scoped' | 'ineligible' | 'unresolved'> {
-    if (entryKey === null) return 'unresolved';
-    const result = await this.pool.query<{ granularity: string | null }>(
-      `SELECT seamnex_effective_granularity(i.id) AS granularity
-         FROM instance i WHERE i.entry_key = $1`,
+    operation: string | null,
+  ): Promise<'scoped' | 'bounded' | 'stale' | 'undeclared' | 'ineligible' | 'unresolved'> {
+    if (entryKey === null || operation === null) return 'unresolved';
+    const result = await this.pool.query<{
+      id: string;
+      granularity: string | null;
+      granted: string[] | null;
+    }>(
+      `SELECT i.id,
+              seamnex_effective_granularity(i.id) AS granularity,
+              seamnex_granted_operations(i.id) AS granted
+         FROM instance i
+        WHERE i.entry_key = $1 AND i.deleted_at IS NULL
+        ORDER BY i.id`,
       [entryKey],
     );
     if (result.rows.length === 0) return 'unresolved';
-    return result.rows.some((row) => row.granularity === 'scoped') ? 'scoped' : 'ineligible';
+    // The same ranking `selectEgressInstance` uses: scoped first, then the first deployment that can
+    // broker anything at all. Falling back to `rows[0]` would let a `none` deployment answered first
+    // hide an `account` one the compiler would happily pick.
+    const chosen =
+      result.rows.find((row) => row.granularity === 'scoped') ??
+      result.rows.find((row) => row.granularity === 'account');
+    if (chosen === undefined) return 'unresolved';
+    const granularity: CredentialGranularity = isCredentialGranularity(chosen.granularity)
+      ? chosen.granularity
+      : 'none';
+    if (granularity === 'scoped') return 'scoped';
+    if (granularity !== 'account') return 'ineligible';
+    if (!(chosen.granted ?? []).includes(operation)) return 'ineligible';
+
+    /*
+     * A grant is not the whole verdict: it was taken for one descriptor, and the broker refuses a
+     * write whose descriptor no longer hashes to the stored digest. Validation used to stop at
+     * "a grant exists", so a catalogue edit let activation succeed and every run fail `403`. The
+     * descriptor here is the same projection the broker forwards against.
+     */
+    const published = await this.publishedOperations(chosen.id);
+    const state = await this.boundedGrantState(
+      chosen.id,
+      operation,
+      published.get(operation)?.write,
+    );
+    if (state === 'ungranted') return 'ineligible';
+    return state;
+  }
+
+  /**
+   * Whether the live grant still covers the descriptor the catalogue publishes.
+   *
+   * `undeclared` and `stale` are different failures with different repairs: the first needs the
+   * catalogue edit that was promised but not made (or not synced), the second needs the owner to
+   * re-verify a grant whose field schema moved. Both mean "the broker would refuse this write", so
+   * both are checked before activation mints a scope.
+   */
+  private async boundedGrantState(
+    instanceId: string,
+    operation: string,
+    descriptor: unknown,
+  ): Promise<'bounded' | 'stale' | 'undeclared' | 'ungranted'> {
+    const write = parseWriteDescriptor(descriptor);
+    if (write === null) return 'undeclared';
+    const result = await this.pool.query<{ fields_digest: string }>(
+      `SELECT fields_digest FROM operation_write_grant
+        WHERE instance_id = $1 AND operation = $2 AND revoked_at IS NULL`,
+      [instanceId, operation],
+    );
+    const row = result.rows[0];
+    if (row === undefined) return 'ungranted';
+    return writeDescriptorDigest(write) === row.fields_digest ? 'bounded' : 'stale';
+  }
+
+  /** The write operations a draft may bind, in registry order. */
+  private writableWriteOperations(
+    operations: readonly DiscoveredOperation[],
+    granularity: CredentialGranularity,
+    granted: readonly string[],
+  ): DiscoveredOperation[] {
+    if (granularity === 'scoped') {
+      return operations.filter((operation) => operation.mode === 'write');
+    }
+    if (granularity === 'account') {
+      return operations.filter(
+        (operation) => operation.mode === 'write' && granted.includes(operation.id),
+      );
+    }
+    return [];
   }
 
   /**
@@ -1448,6 +1631,12 @@ export class WorkflowAuthoringService {
     for (const [entryKey, product] of byEntry) {
       const instanceId = await this.egressInstance(entryKey, product.mode);
       const catalog = await this.publishedOperations(instanceId);
+      /*
+       * ADR-BE-45: an `account` deployment may perform only operations the domain owner granted.
+       * Checked here — before a scope is minted — so activation fails with the operation's name
+       * instead of the first run failing at the wire.
+       */
+      const capability = await this.instanceLabel(instanceId);
       for (const operation of product.operations) {
         const spec = catalog.get(operation);
         if (spec === undefined || spec.path === null || spec.method === null) {
@@ -1465,6 +1654,67 @@ export class WorkflowAuthoringService {
             remediation:
               'Record the endpoint in the catalog entry (integration.operationInventory), rebuild the registry, then activate again.',
           });
+        }
+        if (
+          spec.mode === 'write' &&
+          capability.granularity === 'account' &&
+          !capability.granted.includes(operation)
+        ) {
+          throw new AppError({
+            code: 'VALIDATION_FAILED',
+            status: 422,
+            detail: `${entryKey} "${operation}" is a bounded write and this deployment has no live grant for it.`,
+            fieldErrors: [
+              {
+                field: 'nodes',
+                code: 'WRITE_NOT_GRANTED',
+                message: `${entryKey} "${operation}" has no write grant on the deployment.`,
+              },
+            ],
+            remediation:
+              'Grant the operation on the instance screen (ADR-BE-45), or bind a read-only operation.',
+          });
+        }
+        /*
+         * The grant and the descriptor must still agree. Activation is the last point before a
+         * scope is minted, so a digest that no longer matches is refused here rather than at the
+         * wire, where the operator would see a `403` on every run of a workflow the platform said
+         * was valid.
+         */
+        if (spec.mode === 'write' && capability.granularity === 'account') {
+          const grantState = await this.boundedGrantState(instanceId, operation, spec.write);
+          if (grantState === 'undeclared') {
+            throw new AppError({
+              code: 'VALIDATION_FAILED',
+              status: 422,
+              detail: `${entryKey} "${operation}" is granted but the catalogue declares no write descriptor for it.`,
+              fieldErrors: [
+                {
+                  field: 'nodes',
+                  code: 'WRITE_DESCRIPTOR_MISSING',
+                  message: `${entryKey} "${operation}" has no write descriptor.`,
+                },
+              ],
+              remediation:
+                'Declare integration.operationInventory[].write, sync the catalogue and rebuild the registry, then re-grant.',
+            });
+          }
+          if (grantState === 'stale') {
+            throw new AppError({
+              code: 'VALIDATION_FAILED',
+              status: 422,
+              detail: `${entryKey} "${operation}" has a grant for a descriptor the catalogue no longer publishes.`,
+              fieldErrors: [
+                {
+                  field: 'nodes',
+                  code: 'WRITE_GRANT_STALE',
+                  message: `${entryKey} "${operation}" needs its grant re-verified.`,
+                },
+              ],
+              remediation:
+                'Re-verify the grant on the instance screen; a catalogue change invalidated it (ADR-BE-45).',
+            });
+          }
         }
         for (const entry of ir.nodes.filter(
           (node) => node.entryKey === entryKey && node.operation === operation,
@@ -1781,16 +2031,14 @@ export class WorkflowAuthoringService {
     });
   }
 
-  /** The operations one instance publishes, with the endpoint each of them is called at. */
-  private async publishedOperations(
-    instanceId: string,
-  ): Promise<Map<string, { path: string | null; method: string | null }>> {
+  /** The operations one instance publishes, with the endpoint and descriptor each carries. */
+  private async publishedOperations(instanceId: string): Promise<Map<string, PublishedOperation>> {
     const result = await this.pool.query<{ operations: unknown }>(
       `SELECT payload->'operations' AS operations FROM registry_snapshot WHERE instance_id = $1`,
       [instanceId],
     );
     const raw = result.rows[0]?.operations;
-    const operations = new Map<string, { path: string | null; method: string | null }>();
+    const operations = new Map<string, PublishedOperation>();
     if (!Array.isArray(raw)) return operations;
     for (const entry of raw) {
       if (typeof entry !== 'object' || entry === null) continue;
@@ -1799,6 +2047,8 @@ export class WorkflowAuthoringService {
       operations.set(record.id, {
         path: typeof record.path === 'string' ? record.path : null,
         method: typeof record.method === 'string' ? record.method : null,
+        mode: typeof record.mode === 'string' ? record.mode : null,
+        write: record.write,
       });
     }
     return operations;
@@ -2269,17 +2519,24 @@ export class WorkflowAuthoringService {
     });
   }
 
-  private async instanceLabel(
-    instanceId: string,
-  ): Promise<{ entryKey: string; product: string; granularity: CredentialGranularity }> {
+  private async instanceLabel(instanceId: string): Promise<{
+    instanceId: string;
+    entryKey: string;
+    product: string;
+    granularity: CredentialGranularity;
+    granted: string[];
+  }> {
     const result = await this.pool.query<{
       entry_key: string;
       product: string | null;
       granularity: string | null;
+      granted: string[] | null;
     }>(
-      // The granularity comes from the database's resolver (migration 0017), so authoring, the broker
-      // and invariant 4 answer "is this product write-eligible?" from one recorded fact.
-      `SELECT i.entry_key, c.payload->>'product' AS product, seamnex_effective_granularity(i.id) AS granularity
+      // The granularity and the grants come from the database's own resolvers (migrations 0017 and
+      // 0043), so authoring, the broker and invariant 4 answer "may this operation be written?" from
+      // one recorded fact rather than three joins that can drift.
+      `SELECT i.entry_key, c.payload->>'product' AS product, seamnex_effective_granularity(i.id) AS granularity,
+              seamnex_granted_operations(i.id) AS granted
          FROM instance i
          LEFT JOIN catalog_entry c ON c.key = i.entry_key
         WHERE i.id = $1`,
@@ -2294,9 +2551,11 @@ export class WorkflowAuthoringService {
       });
     }
     return {
+      instanceId,
       entryKey: row.entry_key,
       product: row.product ?? row.entry_key,
       granularity: isCredentialGranularity(row.granularity) ? row.granularity : 'none',
+      granted: row.granted ?? [],
     };
   }
 }

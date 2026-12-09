@@ -45,6 +45,34 @@ export const ENTRY_SEEDS_B: EntrySeed[] = [
         description: 'Work package status, assignee and dates.',
       },
       {
+        id: 'projects.write',
+        label: 'Create project',
+        mode: 'write',
+        description: 'Create a project from a new opportunity.',
+        path: '/api/v3/projects',
+        method: 'POST',
+        // ADR-BE-45: the declared request shape is what an account-wide token is bounded to.
+        write: {
+          fields: [
+            { name: 'name', type: 'string', required: true, maxLength: 255 },
+            {
+              name: 'identifier',
+              type: 'string',
+              required: true,
+              pattern: '^[a-z0-9][a-z0-9_-]{1,62}$',
+            },
+            { name: 'description', type: 'string', required: false, maxLength: 4_096 },
+          ],
+          naturalKey: {
+            lookupPath: '/api/v3/projects',
+            lookupQuery: 'filters=[{"identifier":{"operator":"=","values":["{identifier}"]}}]',
+            foundPath: 'elements.0.id',
+            field: 'identifier',
+          },
+          maxPerHour: 60,
+        },
+      },
+      {
         id: 'work_packages.write',
         label: 'Create work package',
         mode: 'write',

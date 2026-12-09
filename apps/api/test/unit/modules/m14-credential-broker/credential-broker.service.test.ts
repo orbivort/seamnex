@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OperationWrite } from '@seamnex/domain';
 import { fakeDb, type Route } from '../../../support/fakes';
 import { BrokeredCredentialService } from '../../../../src/modules/m14-credential-broker/credential-broker.service';
+import {
+  parseWriteDescriptor,
+  writeDescriptorDigest,
+} from '../../../../src/common/workflow/write-descriptor';
 
 /** The digest the broker stores: a scope's `token_hash`, recomputed from a token. */
 const digestOf = (token: string): string =>
@@ -29,6 +34,9 @@ function setup(
   const db = fakeDb([
     ['seamnex_effective_granularity', [{ granularity: options.granularity ?? 'scoped' }]],
     ...(options.routes ?? []),
+    // ADR-BE-45: an `account` write is refused unless every named operation has a live grant.
+    // The default is "none granted"; a test that grants one passes its own row above.
+    ['seamnex_granted_operations', []],
     // Activation asks whether this version already minted a scope before it mints another one. The
     // default is "no", and it is last so a test's own row for the same statement wins.
     ['SELECT id, secret_ref, token_hash, expires_at, mode, operations', []],
@@ -74,14 +82,45 @@ describe('mint: granularity gate', () => {
     expect(secrets.put).not.toHaveBeenCalled();
   });
 
-  it('refuses a write on an account-wide credential and points at the read-only alternative', async () => {
+  it('refuses a write on an account-wide credential that no operation has granted', async () => {
     const { service } = setup({ granularity: 'account' });
 
     await expect(service.mint({ ...INPUT, mode: 'write' })).rejects.toMatchObject({
       code: 'VALIDATION_FAILED',
-      remediation: expect.stringContaining('read-only operation'),
-      detail: expect.stringContaining('account-wide'),
+      remediation: expect.stringContaining('Ask the domain owner to grant'),
+      detail: expect.stringContaining('granted per operation'),
     });
+  });
+
+  it('refuses a write when only some of the named operations are granted', async () => {
+    const { service } = setup({
+      granularity: 'account',
+      routes: [['seamnex_granted_operations', [{ operations: ['orders.write'] }]]],
+    });
+
+    await expect(
+      service.mint({
+        ...INPUT,
+        mode: 'write',
+        operations: ['orders.write', 'contacts.write'],
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+  });
+
+  it('mints a write scope for an account product when every operation is granted (W2)', async () => {
+    const { service } = setup({
+      granularity: 'account',
+      routes: [
+        ['seamnex_granted_operations', [{ operations: ['orders.write'] }]],
+        ['FROM workflow WHERE id', [{ current_version_id: 'v1' }]],
+        ['INSERT INTO credential_scope', [{ id: 'scope-1' }]],
+        ['SELECT secret_ref, token_hash, expires_at', []],
+      ],
+    });
+
+    await expect(
+      service.mint({ ...INPUT, mode: 'write', operations: ['orders.write'] }),
+    ).resolves.toMatchObject({ scopeId: 'scope-1', mode: 'write' });
   });
 
   it('allows a read on an account-wide credential', async () => {
@@ -604,5 +643,422 @@ describe('list', () => {
       },
       expect.objectContaining({ id: 'scope-2', revokedAt: '2026-01-15T00:00:00.000Z' }),
     ]);
+  });
+});
+
+/**
+ * ADR-BE-45 — the grant table's service half.
+ *
+ * The rules above bound the *scope*; these four methods are what the grant screen and the egress
+ * guard call. Every refusal is a distinct operator-facing sentence, so each is asserted by the fact
+ * that makes it true (granularity, egress credential, session auth, missing descriptor) rather than
+ * by the fact that something threw.
+ */
+const WRITE_DESCRIPTOR: OperationWrite = {
+  fields: [{ name: 'identifier', type: 'string', required: true }],
+  naturalKey: { lookupPath: '/api/v3/projects', foundPath: 'elements.0.id', field: 'identifier' },
+  maxPerHour: 60,
+};
+const DESCRIPTOR = parseWriteDescriptor(WRITE_DESCRIPTOR) as OperationWrite;
+const DIGEST = writeDescriptorDigest(DESCRIPTOR);
+
+function grantSetup(routes: readonly Route[] = []) {
+  const db = fakeDb(routes);
+  h.withTransaction.mockImplementation(async (_pool: unknown, fn: (tx: unknown) => unknown) =>
+    fn(db.client),
+  );
+  const audit = { lockChain: vi.fn(async () => undefined), append: vi.fn(async () => undefined) };
+  const service = new BrokeredCredentialService(db.pool, audit as never, {} as never);
+  return { db, audit, service };
+}
+
+const ACCOUNT_INSTANCE: Route = [
+  'SELECT i.entry_key, seamnex_effective_granularity',
+  [{ entry_key: 'D09-01', granularity: 'account' }],
+];
+
+function declaredOperations(operations: unknown): Route {
+  return ["SELECT payload->'operations' AS operations", [{ operations }]];
+}
+
+describe('write grants', () => {
+  const GRANT_INPUT = {
+    instanceId: 'inst-1',
+    operation: 'work_packages.write',
+    justification: 'Create a delivery project from a qualified opportunity.',
+  };
+
+  it('reads the live grant that bounds one operation', async () => {
+    const { db, service } = grantSetup([
+      ['SELECT fields_digest, max_per_hour', [{ fields_digest: DIGEST, max_per_hour: 12 }]],
+    ]);
+
+    await expect(service.findWriteGrant('inst-1', 'work_packages.write')).resolves.toEqual({
+      instanceId: 'inst-1',
+      operation: 'work_packages.write',
+      fieldsDigest: DIGEST,
+      maxPerHour: 12,
+    });
+    expect(db.calls[0]?.params).toEqual(['inst-1', 'work_packages.write']);
+  });
+
+  it('answers null when no live grant names the operation', async () => {
+    const { service } = grantSetup([['SELECT fields_digest, max_per_hour', []]]);
+
+    await expect(service.findWriteGrant('inst-1', 'work_packages.write')).resolves.toBeNull();
+  });
+
+  it('lists each grant with the catalogue facts behind it', async () => {
+    const { service } = grantSetup([
+      ['SELECT entry_key FROM instance WHERE id', [{ entry_key: 'D09-01' }]],
+      [
+        'SELECT operation, granted_by, justification',
+        [
+          {
+            operation: 'work_packages.write',
+            granted_by: 'mara',
+            justification: 'delivery',
+            fields_digest: DIGEST,
+            max_per_hour: 30,
+            granted_at: new Date('2026-12-01T10:00:00Z'),
+            review_at: null,
+          },
+          {
+            operation: 'time_entries.write',
+            granted_by: 'mara',
+            justification: 'time',
+            fields_digest: 'a-digest-from-an-older-descriptor',
+            max_per_hour: 30,
+            granted_at: new Date('2026-12-01T10:00:00Z'),
+            review_at: new Date('2027-02-01T00:00:00Z'),
+          },
+          {
+            operation: 'contacts.write',
+            granted_by: 'mara',
+            justification: 'dropped from the catalogue',
+            fields_digest: 'another-digest',
+            max_per_hour: 30,
+            granted_at: new Date('2026-12-01T10:00:00Z'),
+            review_at: null,
+          },
+        ],
+      ],
+      declaredOperations([
+        { id: 'work_packages.write', mode: 'write', write: WRITE_DESCRIPTOR },
+        { id: 'time_entries.write', mode: 'write', write: { ...WRITE_DESCRIPTOR, maxPerHour: 10 } },
+        { id: 'contacts.write', mode: 'read' },
+        // Junk the catalogue would never write, to prove one malformed entry cannot blank the list.
+        null,
+        'work_packages.write',
+        { mode: 'write' },
+      ]),
+    ]);
+
+    const grants = await service.listWriteGrants('inst-1');
+
+    expect(grants[0]).toMatchObject({
+      operation: 'work_packages.write',
+      entryKey: 'D09-01',
+      declared: true,
+      digestCurrent: true,
+      reviewAt: null,
+      revokedAt: null,
+      maxPerHour: 30,
+      grantedAt: '2026-12-01T10:00:00.000Z',
+    });
+    expect(grants[1]).toMatchObject({
+      operation: 'time_entries.write',
+      declared: true,
+      digestCurrent: false,
+      reviewAt: '2027-02-01T00:00:00.000Z',
+    });
+    expect(grants[2]).toMatchObject({
+      operation: 'contacts.write',
+      declared: false,
+      digestCurrent: false,
+    });
+  });
+
+  it('declares nothing when the deployment has no registry snapshot to read', async () => {
+    const { service } = grantSetup([
+      ['SELECT entry_key FROM instance WHERE id', [{ entry_key: 'D09-01' }]],
+      [
+        'SELECT operation, granted_by, justification',
+        [
+          {
+            operation: 'work_packages.write',
+            granted_by: 'mara',
+            justification: 'delivery',
+            fields_digest: DIGEST,
+            max_per_hour: 30,
+            granted_at: new Date('2026-12-01T10:00:00Z'),
+            review_at: null,
+          },
+        ],
+      ],
+      ["SELECT payload->'operations' AS operations", []],
+    ]);
+
+    await expect(service.listWriteGrants('inst-1')).resolves.toEqual([
+      expect.objectContaining({ declared: false, digestCurrent: false }),
+    ]);
+  });
+
+  it('ignores a snapshot whose operations are not a list', async () => {
+    const { service } = grantSetup([
+      ['SELECT entry_key FROM instance WHERE id', [{ entry_key: 'D09-01' }]],
+      ['SELECT operation, granted_by, justification', []],
+      ["SELECT payload->'operations' AS operations", [{ operations: { not: 'a list' } }]],
+    ]);
+
+    await expect(service.listWriteGrants('inst-1')).resolves.toEqual([]);
+  });
+
+  it('refuses to list grants for an instance the platform does not have', async () => {
+    const { service } = grantSetup([['SELECT entry_key FROM instance WHERE id', []]]);
+
+    await expect(service.listWriteGrants('gone')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('refuses a grant on a product that issues per-operation credentials (W1)', async () => {
+    const { service } = grantSetup([
+      [
+        'SELECT i.entry_key, seamnex_effective_granularity',
+        [{ entry_key: 'D02-01', granularity: 'scoped' }],
+      ],
+    ]);
+
+    await expect(service.createWriteGrant(GRANT_INPUT, 'mara')).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      status: 422,
+      detail: expect.stringContaining('operation-scoped'),
+    });
+  });
+
+  it('refuses a grant on a product with no brokered credential (W3)', async () => {
+    const { service } = grantSetup([
+      [
+        'SELECT i.entry_key, seamnex_effective_granularity',
+        [{ entry_key: 'D09-01', granularity: 'none' }],
+      ],
+    ]);
+
+    await expect(service.createWriteGrant(GRANT_INPUT, 'mara')).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      detail: expect.stringContaining('no brokered credential'),
+      remediation: expect.stringContaining('verified credential granularity'),
+    });
+  });
+
+  it('treats a granularity it cannot read as none', async () => {
+    const { service } = grantSetup([
+      [
+        'SELECT i.entry_key, seamnex_effective_granularity',
+        [{ entry_key: 'D09-01', granularity: 'not-a-granularity' }],
+      ],
+    ]);
+
+    await expect(service.createWriteGrant(GRANT_INPUT, 'mara')).rejects.toMatchObject({
+      status: 422,
+    });
+  });
+
+  it('refuses a grant on a product with no registered egress credential', async () => {
+    const { service } = grantSetup([
+      [
+        'SELECT i.entry_key, seamnex_effective_granularity',
+        [{ entry_key: 'D02-01', granularity: 'account' }],
+      ],
+    ]);
+
+    await expect(service.createWriteGrant(GRANT_INPUT, 'mara')).rejects.toMatchObject({
+      detail: expect.stringContaining('no egress credential'),
+    });
+  });
+
+  it('refuses a grant on a product whose only credential is an interactive session (guard 5)', async () => {
+    const { service } = grantSetup([
+      [
+        'SELECT i.entry_key, seamnex_effective_granularity',
+        [{ entry_key: 'D07-01', granularity: 'account' }],
+      ],
+    ]);
+
+    await expect(service.createWriteGrant(GRANT_INPUT, 'mara')).rejects.toMatchObject({
+      detail: expect.stringContaining('interactive session'),
+      remediation: expect.stringContaining('acting as a person'),
+    });
+  });
+
+  it('refuses to record a grant for an instance the platform does not have', async () => {
+    const { service } = grantSetup([['SELECT i.entry_key, seamnex_effective_granularity', []]]);
+
+    await expect(service.createWriteGrant(GRANT_INPUT, 'mara')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+
+  it('refuses a grant for an operation the catalogue does not declare as a bounded write', async () => {
+    const { service } = grantSetup([
+      ACCOUNT_INSTANCE,
+      declaredOperations([{ id: 'work_packages.write', mode: 'read' }]),
+    ]);
+
+    await expect(service.createWriteGrant(GRANT_INPUT, 'mara')).rejects.toMatchObject({
+      detail: expect.stringContaining('not a bounded write operation'),
+      remediation: expect.stringContaining('operationInventory'),
+    });
+  });
+
+  it('refuses a grant when the snapshot carries no operation list at all', async () => {
+    const { service } = grantSetup([
+      ACCOUNT_INSTANCE,
+      ["SELECT payload->'operations' AS operations", [{ operations: 'not-a-list' }]],
+    ]);
+
+    await expect(service.createWriteGrant(GRANT_INPUT, 'mara')).rejects.toMatchObject({
+      status: 422,
+    });
+  });
+
+  it('records a new grant bound to the descriptor digest and audits it', async () => {
+    const { db, audit, service } = grantSetup([
+      ACCOUNT_INSTANCE,
+      declaredOperations([{ id: 'work_packages.write', mode: 'write', write: WRITE_DESCRIPTOR }]),
+      ['SELECT fields_digest, max_per_hour', []],
+      [
+        'INSERT INTO operation_write_grant',
+        [
+          {
+            granted_at: new Date('2026-12-02T00:00:00Z'),
+            review_at: null,
+            granted_by: 'mara',
+            justification: GRANT_INPUT.justification,
+            fields_digest: DIGEST,
+            max_per_hour: 60,
+          },
+        ],
+      ],
+    ]);
+
+    const grant = await service.createWriteGrant(GRANT_INPUT, 'mara');
+
+    expect(grant).toEqual({
+      instanceId: 'inst-1',
+      entryKey: 'D09-01',
+      operation: 'work_packages.write',
+      grantedBy: 'mara',
+      justification: GRANT_INPUT.justification,
+      fieldsDigest: DIGEST,
+      maxPerHour: 60,
+      grantedAt: '2026-12-02T00:00:00.000Z',
+      reviewAt: null,
+      revokedAt: null,
+    });
+    const insert = db.calls.find((call) => call.sql.includes('INSERT INTO operation_write_grant'));
+    // A blank budget is the catalogue's, and the digest is the one the catalogue describes now.
+    expect(insert?.params).toEqual([
+      'inst-1',
+      'work_packages.write',
+      'mara',
+      GRANT_INPUT.justification,
+      DIGEST,
+      60,
+      null,
+    ]);
+    expect(audit.append).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'credential.write_grant.created' }),
+      expect.anything(),
+    );
+  });
+
+  it('re-verifies an existing grant in place, with the budget and review date the owner chose', async () => {
+    const { db, audit, service } = grantSetup([
+      ACCOUNT_INSTANCE,
+      declaredOperations([{ id: 'work_packages.write', mode: 'write', write: WRITE_DESCRIPTOR }]),
+      ['SELECT fields_digest, max_per_hour', [{ fields_digest: 'stale', max_per_hour: 10 }]],
+      [
+        'INSERT INTO operation_write_grant',
+        [
+          {
+            granted_at: new Date('2026-12-03T00:00:00Z'),
+            review_at: new Date('2027-01-15T00:00:00Z'),
+            granted_by: 'mara',
+            justification: GRANT_INPUT.justification,
+            fields_digest: DIGEST,
+            max_per_hour: 120,
+          },
+        ],
+      ],
+    ]);
+
+    const grant = await service.createWriteGrant(
+      { ...GRANT_INPUT, maxPerHour: 120, reviewAt: '2027-01-15T00:00:00.000Z' },
+      'mara',
+    );
+
+    expect(grant.reviewAt).toBe('2027-01-15T00:00:00.000Z');
+    const insert = db.calls.find((call) => call.sql.includes('INSERT INTO operation_write_grant'));
+    expect(insert?.params?.slice(5)).toEqual([120, '2027-01-15T00:00:00.000Z']);
+    expect(audit.append).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'credential.write_grant.reverified' }),
+      expect.anything(),
+    );
+  });
+
+  it('fails when the upsert returns no row', async () => {
+    const { service } = grantSetup([
+      ACCOUNT_INSTANCE,
+      declaredOperations([{ id: 'work_packages.write', mode: 'write', write: WRITE_DESCRIPTOR }]),
+      ['SELECT fields_digest, max_per_hour', []],
+      ['INSERT INTO operation_write_grant', []],
+    ]);
+
+    await expect(service.createWriteGrant(GRANT_INPUT, 'mara')).rejects.toMatchObject({
+      code: 'INTERNAL_ERROR',
+    });
+  });
+
+  it('revokes the grant and every live write scope that named the operation', async () => {
+    const { db, audit, service } = grantSetup([
+      ['UPDATE operation_write_grant SET revoked_at', { rows: [], rowCount: 1 }],
+      ['UPDATE credential_scope SET revoked_at', { rows: [], rowCount: 2 }],
+    ]);
+
+    await service.revokeWriteGrant('inst-1', 'work_packages.write', 'mara');
+
+    const scopes = db.calls.find((call) => call.sql.includes('UPDATE credential_scope'));
+    expect(scopes?.params).toEqual(['inst-1', 'work_packages.write']);
+    expect(audit.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'credential.write_grant.revoked',
+        detail: { operation: 'work_packages.write', scopesRevoked: 2 },
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('records no revoked scope when the driver reports no count', async () => {
+    const { audit, service } = grantSetup([
+      ['UPDATE operation_write_grant SET revoked_at', { rows: [], rowCount: 1 }],
+      ['UPDATE credential_scope SET revoked_at', { rows: [], rowCount: null }],
+    ]);
+
+    await service.revokeWriteGrant('inst-1', 'work_packages.write', 'mara');
+
+    expect(audit.append).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: { operation: 'work_packages.write', scopesRevoked: 0 } }),
+      expect.anything(),
+    );
+  });
+
+  it('refuses to revoke a grant that is no longer live', async () => {
+    const { service } = grantSetup([
+      ['UPDATE operation_write_grant SET revoked_at', { rows: [], rowCount: 0 }],
+    ]);
+
+    await expect(
+      service.revokeWriteGrant('inst-1', 'work_packages.write', 'mara'),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });

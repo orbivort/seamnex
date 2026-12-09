@@ -13,6 +13,7 @@ import * as privacy from '../../src/hooks/privacy';
 import * as recovery from '../../src/hooks/recovery';
 import * as security from '../../src/hooks/security';
 import * as workflows from '../../src/hooks/workflows';
+import * as writeGrants from '../../src/hooks/write-grants';
 import * as auth from '../../src/auth';
 import * as http from '../../src/http';
 import * as provider from '../../src/provider';
@@ -41,6 +42,8 @@ const HOOK_MODULES = [
   ['backups', backups],
   ['workflows', workflows],
   ['governance', governance],
+  // ADR-BE-45 — the per-operation write grants on one deployment.
+  ['write-grants', writeGrants],
   // NFR-4.16 / NFR-4.6: the allow-list and the retained scan reports.
   ['security', security],
   ['admin', admin],

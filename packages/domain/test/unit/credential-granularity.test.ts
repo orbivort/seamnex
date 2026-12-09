@@ -1,25 +1,46 @@
 import { describe, expect, it } from 'vitest';
 import {
   isCredentialGranularity,
+  isOperationWritable,
   isWorkflowEligible,
   isWriteEligible,
   selectEgressInstance,
   workflowIneligibilityReason,
   writeIneligibilityReason,
+  writeMode,
 } from '../../src/credential-granularity';
 import { API_OPERATIONS, IntegrationMetadataRequestSchema, operationKey } from '../../src/contract';
 
 /**
- * C-11 / FR-5.3: "products that cannot issue scoped credentials are read-only in workflows", and
- * FR-5.3 limits such a product "to read operations". These cases pin the rule the four independent
- * `!== 'none'` expressions in the API, the console and the simulator used to disagree about: an
- * account-wide credential is **not** a scoped one, so it cannot carry a write.
+ * C-11 / FR-5.3 / ADR-BE-45. `isWriteEligible` keeps its narrow meaning — the product's own
+ * credential is scoped — and stops being the write verdict. The verdict is the pair (granularity,
+ * live grant), so an `account` product is W3 without a grant and W2 with one.
  */
 describe('isWriteEligible', () => {
   it('is true only for operation-scoped credentials', () => {
     expect(isWriteEligible('scoped')).toBe(true);
     expect(isWriteEligible('account')).toBe(false);
     expect(isWriteEligible('none')).toBe(false);
+  });
+});
+
+describe('writeMode', () => {
+  it('classifies scoped as W1, granted account as W2, everything else as W3', () => {
+    expect(writeMode('scoped', false)).toBe('scoped');
+    // A scoped product needs no grant; a stray one must not change the verdict.
+    expect(writeMode('scoped', true)).toBe('scoped');
+    expect(writeMode('account', true)).toBe('bounded');
+    expect(writeMode('account', false)).toBe('none');
+    // No brokered credential means no bounded write either, granted or not.
+    expect(writeMode('none', true)).toBe('none');
+    expect(writeMode('none', false)).toBe('none');
+  });
+
+  it('treats only W1 and W2 as writable for that operation', () => {
+    expect(isOperationWritable('scoped', false)).toBe(true);
+    expect(isOperationWritable('account', true)).toBe(true);
+    expect(isOperationWritable('account', false)).toBe(false);
+    expect(isOperationWritable('none', true)).toBe(false);
   });
 });
 
@@ -35,12 +56,14 @@ describe('isWorkflowEligible', () => {
 describe('ineligibility reasons', () => {
   it('says nothing when the operation is permitted', () => {
     expect(writeIneligibilityReason('scoped')).toBeNull();
+    // W2: a granted account operation has no refusal to explain.
+    expect(writeIneligibilityReason('account', true)).toBeNull();
     expect(workflowIneligibilityReason('scoped')).toBeNull();
     expect(workflowIneligibilityReason('account')).toBeNull();
   });
 
   it('distinguishes an account-wide credential from no credential at all', () => {
-    expect(writeIneligibilityReason('account')).toMatch(/account-wide/);
+    expect(writeIneligibilityReason('account')).toMatch(/granted per operation/);
     expect(writeIneligibilityReason('none')).toMatch(/no API credential/);
     expect(writeIneligibilityReason('account')).not.toBe(writeIneligibilityReason('none'));
     expect(workflowIneligibilityReason('none')).toMatch(/no API credential/);
@@ -106,49 +129,40 @@ describe('IntegrationMetadataRequestSchema', () => {
  */
 describe('selectEgressInstance', () => {
   it('prefers the scoped deployment over an account-wide one', () => {
-    const chosen = selectEgressInstance(
-      [
-        { instanceId: 'a', granularity: 'account' },
-        { instanceId: 'b', granularity: 'scoped' },
-      ],
-      'write',
-    );
+    const chosen = selectEgressInstance([
+      { instanceId: 'a', granularity: 'account' },
+      { instanceId: 'b', granularity: 'scoped' },
+    ]);
 
     expect(chosen?.instanceId).toBe('b');
   });
 
   it('breaks a tie by the order it was given, which the query fixes at `i.id`', () => {
-    const chosen = selectEgressInstance(
-      [
-        { instanceId: 'first', granularity: 'scoped' },
-        { instanceId: 'second', granularity: 'scoped' },
-      ],
-      'write',
-    );
+    const chosen = selectEgressInstance([
+      { instanceId: 'first', granularity: 'scoped' },
+      { instanceId: 'second', granularity: 'scoped' },
+    ]);
 
     expect(chosen?.instanceId).toBe('first');
   });
 
-  it('refuses an account-wide deployment as a write target, because no operation scope can be minted', () => {
-    expect(
-      selectEgressInstance([{ instanceId: 'a', granularity: 'account' }], 'write'),
-    ).toBeUndefined();
+  it('accepts an account-wide deployment for either mode; the grant decides the write', () => {
+    // Selection is credential-based and deliberately does not read grants: the compiler and the
+    // FR-5.9 authorization gate must land on the same deployment, so a grant on a sibling
+    // deployment cannot move the choice. Whether *this operation* may be written is judged after.
+    const write = selectEgressInstance([{ instanceId: 'a', granularity: 'account' }]);
+    const read = selectEgressInstance([{ instanceId: 'a', granularity: 'account' }]);
+
+    expect(write?.instanceId).toBe('a');
+    expect(read?.instanceId).toBe('a');
   });
 
-  it('accepts an account-wide deployment for a read, which needs any brokered credential', () => {
-    const chosen = selectEgressInstance([{ instanceId: 'a', granularity: 'account' }], 'read');
-
-    expect(chosen?.instanceId).toBe('a');
-  });
-
-  it('refuses a product with no credential at all, for either mode', () => {
-    expect(
-      selectEgressInstance([{ instanceId: 'a', granularity: 'none' }], 'read'),
-    ).toBeUndefined();
-    expect(selectEgressInstance([{ instanceId: 'a', granularity: null }], 'write')).toBeUndefined();
+  it('refuses a product with no credential at all', () => {
+    expect(selectEgressInstance([{ instanceId: 'a', granularity: 'none' }])).toBeUndefined();
+    expect(selectEgressInstance([{ instanceId: 'a', granularity: null }])).toBeUndefined();
   });
 
   it('answers nothing when no deployment exists', () => {
-    expect(selectEgressInstance([], 'write')).toBeUndefined();
+    expect(selectEgressInstance([])).toBeUndefined();
   });
 });

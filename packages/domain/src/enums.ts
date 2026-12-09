@@ -147,6 +147,15 @@ export type EntitlementSyncState = (typeof ENTITLEMENT_SYNC_STATES)[number];
 export const CREDENTIAL_GRANULARITIES = ['scoped', 'account', 'none'] as const;
 export type CredentialGranularity = (typeof CREDENTIAL_GRANULARITIES)[number];
 
+/**
+ * ADR-BE-45: how a write is bounded, once the operation's grant is known.
+ *
+ * `scoped` is the product's own credential (W1), `bounded` is an `account` product with a live
+ * per-operation grant (W2), and `none` is everything that may not be written (W3).
+ */
+export const WRITE_MODES = ['scoped', 'bounded', 'none'] as const;
+export type WriteMode = (typeof WRITE_MODES)[number];
+
 export const LIFECYCLE_ACTIONS = [
   'start',
   'stop',

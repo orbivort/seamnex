@@ -43,6 +43,7 @@ import type {
   TrustedRegistryState,
   Workflow,
   WorkflowRun,
+  WriteGrantState,
 } from '@seamnex/domain';
 import { clearScheduledTimers } from './timers';
 import { AUDIT_EVENTS, AUDIT_ZERO_HASH, auditHashFor, auditProof } from './fixtures/audit';
@@ -87,6 +88,7 @@ import {
 import { PRIVACY_REQUESTS } from './fixtures/privacy';
 import { PLATFORM_RESTORE_RUNS, RECOVERY_GATE } from './fixtures/recovery';
 import { REGISTRY } from './fixtures/registry';
+import { WRITE_GRANTS } from './fixtures/write-grants';
 import { IMAGE_SCANS, TRUSTED_REGISTRIES } from './fixtures/security';
 import { WORKFLOWS } from './fixtures/workflows';
 import { WORKFLOW_RUNS } from './fixtures/workflow-runs';
@@ -128,6 +130,8 @@ export type MockState = {
   settings: PlatformSettings;
   banners: StatusBanner[];
   registry: RegistryEntry[];
+  /** ADR-BE-45: the live per-operation write grants; mutable so the grant and revoke routes work. */
+  writeGrants: WriteGrantState[];
   /** NFR-4.16: the allow-list revision; mutable so the audited update route is demonstrable. */
   trustedRegistries: TrustedRegistryState;
   /** NFR-4.6: retained scans, one per instance and digest. */
@@ -190,6 +194,7 @@ function buildBase(): MockState {
     settings: clone(PLATFORM_SETTINGS),
     banners: clone(STATUS_BANNERS),
     registry: clone(REGISTRY),
+    writeGrants: clone(WRITE_GRANTS),
     trustedRegistries: clone(TRUSTED_REGISTRIES),
     imageScans: clone(IMAGE_SCANS),
     recovery: {
@@ -335,6 +340,7 @@ export function applyScenario(state: MockState, scenario: Scenario): MockState {
     state.workflows = [];
     state.workflowRuns = [];
     state.registry = [];
+    state.writeGrants = [];
     state.imageScans = [];
     state.recovery.runs = [];
     state.recovery.drills = [];
