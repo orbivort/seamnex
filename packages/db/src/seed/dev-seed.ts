@@ -140,7 +140,7 @@ type DevSubject = {
   username: DevUsername;
   role: DevRole;
   /**
-   * `null` when the role is instance-scoped.
+   * The grants this account holds. Empty when the role is instance-scoped.
    *
    * `R4` (product administrator) and `R6` (product guest) grant authority over one instance. The
    * seed creates no instances, so there is no row to scope such a grant to: writing one anyway
@@ -148,8 +148,12 @@ type DevSubject = {
    * resolve. Those two roles are granted where their referent is created (on deployment); the
    * accounts themselves are still mirrored here so the directory and the group memberships stay
    * complete.
+   *
+   * A domain owner may hold more than one domain. FR-5.9 and FR-4.11 both resolve against
+   * `catalog_entry.domain`, so the domains listed here are the products the account may author for
+   * and the elevations it may approve — not a display label.
    */
-  scope: DevScope | null;
+  scopes: readonly DevScope[];
   groups: readonly string[];
   mfa: boolean;
 };
@@ -158,14 +162,14 @@ const DEV_SUBJECTS: readonly DevSubject[] = [
   {
     username: 'dev-admin',
     role: 'R1',
-    scope: { type: 'platform', id: null },
+    scopes: [{ type: 'platform', id: null }],
     groups: ['/seamnex-admins'],
     mfa: true,
   },
   {
     username: 'dev-auditor',
     role: 'R2',
-    scope: { type: 'platform', id: null },
+    scopes: [{ type: 'platform', id: null }],
     groups: ['/seamnex-auditors'],
     mfa: true,
   },
@@ -173,33 +177,41 @@ const DEV_SUBJECTS: readonly DevSubject[] = [
     username: 'dev-owner',
     role: 'R3',
     /**
-     * A **domain**, not a cluster. The PDP and FR-5.9 compare `role_binding.scope_id` with
+     * **Domains**, not clusters. The PDP and FR-5.9 compare `role_binding.scope_id` with
      * `catalog_entry.domain`, whose values are the specific domains (`CRM & Sales Pipeline`);
      * "Revenue & Customer" is the cluster that groups D1-D4, so a binding to it resolved to no
      * product at all and the seeded domain owner could not author or read anything.
+     *
+     * The second domain is the one the deployment this platform ships with writes to (D09-01
+     * OpenProject). Without it the seeded owner could neither compose that workflow nor approve the
+     * read-write elevation an R1 needs for it, so the documented break-glass path ended with no
+     * eligible second party.
      */
-    scope: { type: 'domain', id: 'CRM & Sales Pipeline' },
+    scopes: [
+      { type: 'domain', id: 'CRM & Sales Pipeline' },
+      { type: 'domain', id: 'Project & Work Management' },
+    ],
     groups: ['/seamnex-domain-owners', '/seamnex-domains/revenue-customer'],
     mfa: false,
   },
   {
     username: 'dev-product',
     role: 'R4',
-    scope: null,
+    scopes: [],
     groups: ['/seamnex-product-admins', '/seamnex-instances/core-crm'],
     mfa: false,
   },
   {
     username: 'dev-user',
     role: 'R5',
-    scope: { type: 'platform', id: null },
+    scopes: [{ type: 'platform', id: null }],
     groups: ['/seamnex-users'],
     mfa: false,
   },
   {
     username: 'dev-guest',
     role: 'R6',
-    scope: null,
+    scopes: [],
     groups: ['/seamnex-guests', '/seamnex-instances/finance-suite'],
     mfa: false,
   },
@@ -405,35 +417,49 @@ async function main(): Promise<number> {
           );
         }
 
-        // Instance-scoped roles have no referent in a user-only seed; see `DevSubject.scope`.
-        if (subject.scope === null) continue;
+        // Instance-scoped roles have no referent in a user-only seed; see `DevSubject.scopes`.
+        if (subject.scopes.length === 0) continue;
 
         /*
          * A development grant may move scope between releases: R3 was seeded against the cluster
          * "Revenue & Customer", which matches no `catalog_entry.domain`, so the operator held no
          * authority at all. Keeping the old row would also keep a grant that resolves to nothing;
          * this block is the only place that knows the two spellings are the same person. Only the
-         * six development subjects are touched, and only for the scope shape being reconciled.
+         * six development subjects are touched, and only for the scopes being reconciled.
+         *
+         * The desired set is compared as pairs, not as two independent lists: `(domain, CRM)` and
+         * `(domain, Projects)` must both survive, while `(platform, CRM)` must not.
          */
         await client.query(
-          `DELETE FROM role_binding
-            WHERE subject_idp_id = $1 AND role = $2 AND scope_type = $3
-              AND scope_id IS DISTINCT FROM $4`,
-          [sub, subject.role, subject.scope.type, subject.scope.id],
+          `DELETE FROM role_binding rb
+            WHERE rb.subject_idp_id = $1 AND rb.role = $2
+              AND NOT EXISTS (
+                SELECT 1
+                  FROM unnest($3::text[], $4::text[]) AS s(scope_type, scope_id)
+                 WHERE s.scope_type = rb.scope_type
+                   AND s.scope_id IS NOT DISTINCT FROM rb.scope_id)`,
+          [
+            sub,
+            subject.role,
+            subject.scopes.map((scope) => scope.type),
+            subject.scopes.map((scope) => scope.id),
+          ],
         );
 
-        // A platform grant has a NULL scope_id, and NULL never conflicts in a unique index, so
-        // `ON CONFLICT` would add a duplicate binding on every seed run. The NOT EXISTS guard makes
-        // the row idempotent for both shapes.
-        await client.query(
-          `INSERT INTO role_binding (subject_idp_id, role, scope_type, scope_id, granted_by)
-           SELECT $1, $2, $3, $4, 'seed'
-            WHERE NOT EXISTS (
-              SELECT 1 FROM role_binding
-               WHERE subject_idp_id = $1 AND role = $2 AND scope_type = $3
-                 AND scope_id IS NOT DISTINCT FROM $4)`,
-          [sub, subject.role, subject.scope.type, subject.scope.id],
-        );
+        for (const scope of subject.scopes) {
+          // A platform grant has a NULL scope_id, and NULL never conflicts in a unique index, so
+          // `ON CONFLICT` would add a duplicate binding on every seed run. The NOT EXISTS guard
+          // makes the row idempotent for both shapes.
+          await client.query(
+            `INSERT INTO role_binding (subject_idp_id, role, scope_type, scope_id, granted_by)
+             SELECT $1, $2, $3, $4, 'seed'
+              WHERE NOT EXISTS (
+                SELECT 1 FROM role_binding
+                 WHERE subject_idp_id = $1 AND role = $2 AND scope_type = $3
+                   AND scope_id IS NOT DISTINCT FROM $4)`,
+            [sub, subject.role, scope.type, scope.id],
+          );
+        }
       }
 
       await projectCatalog(client);

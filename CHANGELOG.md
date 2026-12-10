@@ -25,18 +25,25 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 
 - **Bounded writes for account-wide products** — a workflow may now write to a product that issues
   only account-wide credentials when the domain owner grants that **operation** on that deployment.
-  OpenProject (`D09-01`) is the target this ships with: it has a bearer credential and an egress
-  registration. Mautic (`D02-01`) needs an `EGRESS_AUTH` registration before a grant can be taken,
-  and OrangeHRM (`D07-01`) authenticates by interactive session, which guard 5 refuses by design
-  (W3). The catalogue declares the writable fields and a natural key, so the broker validates the
-  body against the declaration, returns the existing record instead of creating a duplicate when the
-  key already exists, and charges an hourly per-workflow budget. The instance screen gains a _Write
+  OpenProject (`D09-01`), Mautic (`D02-01`) and ERPNext (`D06-01`) are the targets this ships with:
+  each declares a bounded create and has an egress registration, so a grant can be taken as soon as
+  the deployment holds its credential. OrangeHRM (`D07-01`) and Metabase (`D11-01`) authenticate by
+  interactive session, which guard 5 refuses by design (W3). The catalogue declares the writable
+  fields and a natural key, so the broker validates the body against the declaration, returns the
+  existing record instead of creating a duplicate when the key already exists, and charges an hourly
+  per-workflow budget. The instance screen gains a _Write
   grants_ tab that shows each declared write operation, revokes a grant and records a new one with
   its justification; the registry reports `writeMode` and a per-operation `writable`, so the
   workflow picker offers exactly what has been granted. Creates only — a `POST` to a declared
   collection path — and a catalogue change invalidates a grant until it is re-verified; validation
   and activation refuse `WRITE_GRANT_STALE`/`WRITE_DESCRIPTOR_MISSING` rather than letting a run
   fail at the wire. (C-11 amended, FR-5.3, FR-2.14, ADR-BE-45.)
+- **Every installed product is a workflow source** — the broker can now authenticate to the three
+  products it could not previously call at all: Mautic (`D02-01`) with the deployment's administrator
+  login pair and ERPNext (`D06-01`) as the site `Administrator`, both over HTTP Basic, and Metabase
+  (`D11-01`) by minting a session at `POST /api/session` from administrator secrets. A read node
+  binds to any of the six shipped entries; a product with no egress registration is the only one left
+  refused, and it is refused at validation instead of on the first run. (FR-5.2, FR-5.3.)
 - **Subpath deployments** — `VITE_BASE_PATH` mounts a built SPA under a prefix instead of the origin
   root; the asset URLs, the router basename, the mock worker URL and the mock API prefix all follow
   it, so the app is reachable at `/seamnex/` rather than only at the root. The new `pages` workflow
@@ -61,6 +68,11 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 
 ### Fixed
 
+- **An R1 is told the elevation rule before drafting** (`FR-5.9`, `FR-4.11`) — the new-workflow dialog
+  no longer offers a write target the caller's live grants leave uncovered, so an R1 is offered an
+  instance only while they hold an active read-write break-glass session on it, and the withheld
+  products are named with a link to the elevation register. The form used to accept every
+  write-eligible product and answer `WORKFLOW_WRITE_NOT_PERMITTED` only after submission.
 - **A blocked workflow reads as blocked** — the issue list and the node inspector now print errors
   before warnings. The inspector is a 420 px scroller, and the server's order put the `EMPTY_MAPPINGS`
   warning above the two errors that refuse activation, so the first card a reader saw was advice on a

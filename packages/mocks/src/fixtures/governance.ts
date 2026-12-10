@@ -224,6 +224,30 @@ export const BREAK_GLASS: BreakGlassSession[] = [
     createdAccounts: 0,
     retentionReason: null,
   },
+  {
+    /*
+     * The elevation the workflow screen's pre-flight expects: R1 may author a definition that
+     * writes through OpenProject only while this is live. Seeded active so the prototype's default
+     * role can still create the demo workflow; an R1 with no such row is offered no write target.
+     */
+    id: 'bg-2290',
+    requester: { id: 'usr-r1-platform-admin', name: 'Platform Administrator' },
+    instanceId: 'inst-projects',
+    product: 'D09-01 OpenProject',
+    domainOwner: domainOwnerFor('inst-projects').name,
+    domainOwnerEmail: domainOwnerFor('inst-projects').email,
+    accessMode: 'read_write',
+    justification: 'Repair the project template the opportunity workflow writes into.',
+    approver: domainOwnerFor('inst-projects').name,
+    selfApproved: false,
+    state: 'active',
+    requestedAt: at(-8),
+    grantedAt: at(-5),
+    expiresAt: at(55),
+    revokedAt: null,
+    createdAccounts: 0,
+    retentionReason: null,
+  },
 ];
 
 export const POLICY_EXCEPTIONS: PolicyException[] = [

@@ -170,10 +170,30 @@ export function substituteLookup(key: NaturalKey, body: Record<string, unknown>)
   return missing ? null : substituted;
 }
 
-/** Resolve a dot path (`elements.0.id`) into a parsed JSON payload. */
+/**
+ * Resolve a dot path (`elements.0.id`) into a parsed JSON payload.
+ *
+ * `*` takes the first element of an array or the first value of an object map. The wildcard exists
+ * because products disagree about the shape of a collection: OpenProject answers a HAL list
+ * (`elements.0.id`), Mautic answers an id-keyed map (`{"contacts":{"1791":{…}}}`) whose keys are
+ * record ids the descriptor cannot know. One descriptor can then say `contacts.*.id` and read the
+ * record whichever envelope the product uses, without the resolver guessing at numeric segments
+ * (a map may legitimately have a key `"0"`).
+ */
 export function resolveFoundPath(payload: unknown, path: string): unknown {
   let current = payload;
   for (const segment of path.split('.')) {
+    if (segment === '*') {
+      if (Array.isArray(current)) {
+        current = current[0];
+        continue;
+      }
+      if (current !== null && typeof current === 'object') {
+        current = Object.values(current as Record<string, unknown>)[0];
+        continue;
+      }
+      return undefined;
+    }
     if (Array.isArray(current)) {
       const index = Number(segment);
       if (!Number.isInteger(index)) return undefined;

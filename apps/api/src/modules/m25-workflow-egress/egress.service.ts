@@ -88,6 +88,8 @@ export class BrokerEgressService implements WorkflowEgressService {
   private readonly joined = new Map<string, number>();
   /** Keyed by internal origin: one product's administrator session never answers for another. */
   private readonly sessions = new Map<string, { cookie: string; expiresAt: number }>();
+  /** Metabase's session tokens, kept apart because they travel in their own header, not a cookie. */
+  private readonly metabaseSessions = new Map<string, { id: string; expiresAt: number }>();
   /** Built once per process: the limiter owns no state, the Redis key does. */
   private writeBudget: RateLimiter | null = null;
 
@@ -660,12 +662,24 @@ export class BrokerEgressService implements WorkflowEgressService {
         return { authorization: `Bearer ${token}` };
       }
       case 'basic': {
+        /*
+         * A product whose administrator login name is fixed (`admin`, `Administrator`) declares it
+         * here; one whose login name is per-instance configuration (Mautic) names the variable, so a
+         * deployment that changed it does not fail with a bare `401` the run panel cannot explain.
+         */
+        const username =
+          'username' in strategy
+            ? strategy.username
+            : await this.instanceVariable(target.instanceId, strategy.usernameVariable);
         const password = await this.instanceSecret(target.instanceId, strategy.passwordSecret);
         return {
-          authorization: `Basic ${Buffer.from(`${strategy.username}:${password}`, 'utf8').toString('base64')}`,
+          authorization: `Basic ${Buffer.from(`${username}:${password}`, 'utf8').toString('base64')}`,
         };
       }
       case 'session': {
+        if (strategy.login === 'metabase') {
+          return this.metabaseSession(target, strategy.usernameSecret, strategy.passwordSecret);
+        }
         const username = await this.instanceVariable(target.instanceId, strategy.usernameVariable);
         const password = await this.instanceSecret(target.instanceId, strategy.passwordSecret);
         const cookie = await this.orangeHrmSession(
@@ -713,6 +727,75 @@ export class BrokerEgressService implements WorkflowEgressService {
       .join('; ');
     this.sessions.set(origin, { cookie, expiresAt: Date.now() + SESSION_TTL_MS });
     return cookie;
+  }
+
+  /**
+   * The Metabase session the API accepts, minted from the administrator login pair.
+   *
+   * `POST /api/session` answers `{"id":"…"}` and that id travels in `X-Metabase-Session` on every
+   * later call. The open-source edition issues no API keys — they are a Pro/Enterprise feature — so
+   * a session is the only credential shape it has, and the administrator that mints it is created
+   * through the product's `/setup` after the deployment, never by an environment variable.
+   *
+   * Cached for `SESSION_TTL_MS` like the OrangeHRM cookie: a restart or a password change
+   * invalidates it, and the sign-in is retried on the next call rather than failing the run.
+   */
+  private async metabaseSession(
+    target: Target,
+    usernameSecret: string,
+    passwordSecret: string,
+  ): Promise<Record<string, string>> {
+    const cached = this.metabaseSessions.get(target.origin);
+    if (cached !== undefined && cached.expiresAt > Date.now()) {
+      return { 'x-metabase-session': cached.id };
+    }
+
+    const username = await this.instanceSecret(target.instanceId, usernameSecret);
+    const password = await this.instanceSecret(target.instanceId, passwordSecret);
+
+    let response: Response;
+    try {
+      response = await productFetch(`${target.origin}/api/session`, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: {
+          host: target.publicHost,
+          'x-forwarded-proto': target.forwardedProto,
+          accept: 'application/json',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ username, password }),
+        signal: AbortSignal.timeout(this.config.SEAMNEX_RELAY_HTTP_TIMEOUT_MS),
+      });
+    } catch (error) {
+      throw new AppError({
+        code: 'VALIDATION_FAILED',
+        status: 502,
+        detail: `Metabase could not be reached to sign the platform in: ${messageOf(error)}`,
+        remediation: 'Check that the product is running and that the instance network is attached.',
+      });
+    }
+    if (!response.ok) {
+      throw new AppError({
+        code: 'VALIDATION_FAILED',
+        status: 502,
+        detail: `Metabase refused the platform's administrator sign-in (${response.status}).`,
+        remediation: `Check ${usernameSecret} / ${passwordSecret} for this instance.`,
+      });
+    }
+
+    const body = (await response.json().catch(() => null)) as { id?: unknown } | null;
+    const id = typeof body?.id === 'string' ? body.id : null;
+    if (id === null) {
+      throw new AppError({
+        code: 'VALIDATION_FAILED',
+        status: 502,
+        detail: 'Metabase answered the sign-in without a session id.',
+        remediation: 'Confirm the deployment finished its schema migration, then re-run.',
+      });
+    }
+    this.metabaseSessions.set(target.origin, { id, expiresAt: Date.now() + SESSION_TTL_MS });
+    return { 'x-metabase-session': id };
   }
 
   private async instanceSecret(instanceId: string, name: string): Promise<string> {

@@ -183,6 +183,16 @@ describe('bounded write refusals', () => {
     expect(productFetchMock).not.toHaveBeenCalled();
   });
 
+  it('refuses Metabase too, whose session is minted from a login pair rather than a cookie', async () => {
+    const { service } = setup({ target: { ...TARGET, entry_key: 'D11-01' } });
+
+    const result = await service.forward({ ...REQUEST, entryKey: 'D11-01' });
+
+    expect(result.status).toBe(403);
+    expect(result.body?.toString()).toContain('interactive session');
+    expect(productFetchMock).not.toHaveBeenCalled();
+  });
+
   it('refuses an undeclared field with its own code', async () => {
     const { service } = setup();
 

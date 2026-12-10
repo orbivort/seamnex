@@ -15,7 +15,6 @@ import {
   parseWriteDescriptor,
   writeDescriptorDigest,
 } from '../../../../src/common/workflow/write-descriptor';
-import type * as EgressAuth from '../../../../src/common/workflow/egress-auth';
 import {
   compile,
   type EgressAddress,
@@ -24,23 +23,11 @@ import {
 } from '../../../../src/modules/m13-workflow/authoring.service';
 
 /**
- * The fixture uses `D02-01` as a scoped write target, but that key is not in the real egress map
- * (EspoCRM is `D01-01`). The validation rule under test here is credential *granularity*; the
- * missing-credential rule has its own cases, and letting the fixture key trip it would make every
- * unrelated validation case report an issue about a product the test never named.
- */
-vi.mock('../../../../src/common/workflow/egress-auth', async (importOriginal) => {
-  const actual = await importOriginal<typeof EgressAuth>();
-  return {
-    ...actual,
-    egressAuthMissing: (entryKey: string) =>
-      entryKey === 'D02-01' ? false : actual.egressAuthMissing(entryKey),
-    egressAuthKind: (entryKey: string) =>
-      entryKey === 'D02-01' ? 'basic' : actual.egressAuthKind(entryKey),
-  };
-});
-
-/**
+ * The fixture uses `D02-01` as a scoped write target (EspoCRM is `D01-01`, but the key only has to
+ * keep its granularity story straight here). It is registered in the real egress map, so no override
+ * is needed: the validation rule under test is credential *granularity*, and the missing-credential
+ * rule has its own cases.
+ *
  * Authoring (4E.1/4E.2) is the write half of module M13: every edit becomes a **new version** of the
  * IR, nothing mutates the live one, and each refusal is a `AppError` with the field that caused it.
  *

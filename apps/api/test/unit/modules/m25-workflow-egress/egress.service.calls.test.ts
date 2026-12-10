@@ -70,9 +70,37 @@ const OPENPROJECT_TARGET = {
   ],
 };
 
-const UNKNOWN_TARGET = {
+const MAUTIC_TARGET = {
   instance_id: 'inst-1',
   entry_key: 'D02-01',
+  slug: 'mautic',
+  payload: { httpPort: 80 },
+  host: 'mautic.localhost',
+  operations: [{ id: 'contacts.write', mode: 'write', path: '/api/contacts/new', method: 'POST' }],
+};
+
+const ERPNEXT_TARGET = {
+  instance_id: 'inst-1',
+  entry_key: 'D06-01',
+  slug: 'erpnext',
+  payload: { httpPort: 8080 },
+  host: 'erpnext.localhost',
+  operations: [{ id: 'todo.write', mode: 'write', path: '/api/resource/ToDo', method: 'POST' }],
+};
+
+const METABASE_TARGET = {
+  instance_id: 'inst-1',
+  entry_key: 'D11-01',
+  slug: 'metabase',
+  payload: { httpPort: 3000 },
+  host: 'metabase.localhost',
+  operations: [{ id: 'dashboard.read', mode: 'read', path: '/api/dashboard', method: 'GET' }],
+};
+
+/** A key no shipped entry declares: the "nothing to authenticate with" case. */
+const UNREGISTERED_TARGET = {
+  instance_id: 'inst-1',
+  entry_key: 'D99-99',
   slug: 'plain',
   payload: { httpPort: 80 },
   host: 'plain.localhost',
@@ -83,8 +111,10 @@ type Setup = {
   target?: Record<string, unknown> | null;
   /** The value of `ORANGEHRM_ADMIN_USERNAME` on the instance, or `null` when it was never set. */
   variable?: string | null;
-  /** What the secret store answers; `null` is an instance that never got the credential. */
+  /** What the secret store answers for every name; `null` is an instance that never got the credential. */
   secret?: string | null;
+  /** Per-name secrets, for a product that reads two (`MB_ADMIN_EMAIL` / `MB_ADMIN_PASSWORD`). */
+  credentials?: Record<string, string>;
   /** The relay login driver's verdict. */
   signIn?: Record<string, unknown>;
 };
@@ -92,12 +122,20 @@ type Setup = {
 function setup(options: Setup = {}) {
   const variable = options.variable ?? null;
   const secret = options.secret ?? null;
+  const credentials = options.credentials;
   const scope = {
     scopeId: 'scope-1',
     instanceId: 'inst-1',
     workflowId: 'wf-1',
     versionId: 'v1',
-    operations: ['employees.read', 'contacts.write', 'work_packages.write', 'things.write'],
+    operations: [
+      'employees.read',
+      'contacts.write',
+      'work_packages.write',
+      'things.write',
+      'todo.write',
+      'dashboard.read',
+    ],
     mode: 'write' as const,
     expiresAt: '2030-01-01T00:00:00.000Z',
   };
@@ -117,8 +155,14 @@ function setup(options: Setup = {}) {
   };
   const audit = { append: vi.fn(async () => undefined) };
   const secrets = {
-    find: vi.fn(async () => (secret === null ? null : { id: 'secret-1' })),
-    open: vi.fn(async () => secret ?? ''),
+    find: vi.fn(async (_scope: string, _owner: string, name: string) => {
+      if (credentials === undefined) return secret === null ? null : { id: 'secret-1' };
+      return credentials[name] === undefined ? null : { id: `secret:${name}` };
+    }),
+    open: vi.fn(async (id: string) => {
+      if (credentials === undefined) return secret ?? '';
+      return credentials[id.replace(/^secret:/, '')] ?? '';
+    }),
   };
   signInMock.mockResolvedValue(
     options.signIn ?? { ok: true, cookies: ['orangehrm_session=abc; Path=/; HttpOnly'] },
@@ -331,6 +375,101 @@ describe('brokered call to a product', () => {
     expect(init.headers.authorization).toBe('Bearer opapi-1');
   });
 
+  it('reads the Mautic login name from the instance, because the product allows it to change', async () => {
+    const { service } = setup({
+      target: MAUTIC_TARGET,
+      variable: 'marketing-admin',
+      secret: 'mautic-pass',
+    });
+    productFetchMock.mockResolvedValue(new Response('{"contact":{"id":5}}', { status: 201 }));
+
+    await service.forward(
+      read({ entryKey: 'D02-01', operation: 'contacts.write', method: 'POST' }),
+    );
+
+    const [, init] = productFetchMock.mock.calls[0] ?? [];
+    const expected = Buffer.from('marketing-admin:mautic-pass', 'utf8').toString('base64');
+    expect(init.headers.authorization).toBe(`Basic ${expected}`);
+  });
+
+  it('signs in to ERPNext as the site Administrator the entry provisions', async () => {
+    const { service } = setup({ target: ERPNEXT_TARGET, secret: 'erp-pass' });
+    productFetchMock.mockResolvedValue(new Response('{"data":{"name":"t1"}}', { status: 200 }));
+
+    await service.forward(read({ entryKey: 'D06-01', operation: 'todo.write', method: 'POST' }));
+
+    const [, init] = productFetchMock.mock.calls[0] ?? [];
+    const expected = Buffer.from('Administrator:erp-pass', 'utf8').toString('base64');
+    expect(init.headers.authorization).toBe(`Basic ${expected}`);
+  });
+
+  it('mints a Metabase session from the administrator pair and sends it as its own header', async () => {
+    const { service } = setup({
+      target: METABASE_TARGET,
+      credentials: {
+        MB_ADMIN_EMAIL: 'admin@example.test',
+        MB_ADMIN_PASSWORD: 'mb-pass',
+      },
+    });
+    productFetchMock
+      .mockResolvedValueOnce(
+        new Response('{"id":"mb-session-1"}', {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(new Response('{"data":[]}', { status: 200 }));
+
+    const result = await service.forward(read({ entryKey: 'D11-01', operation: 'dashboard.read' }));
+
+    const [sessionUrl, sessionInit] = productFetchMock.mock.calls[0] ?? [];
+    expect(sessionUrl).toBe('http://metabase:3000/api/session');
+    expect(sessionInit).toMatchObject({ method: 'POST' });
+    expect(JSON.parse(sessionInit.body)).toEqual({
+      username: 'admin@example.test',
+      password: 'mb-pass',
+    });
+
+    const [, callInit] = productFetchMock.mock.calls[1] ?? [];
+    expect(callInit.headers['x-metabase-session']).toBe('mb-session-1');
+    expect(callInit.headers.authorization).toBeUndefined();
+    expect(result.status).toBe(200);
+  });
+
+  it('reuses one Metabase session across calls to the same product', async () => {
+    const { service } = setup({
+      target: METABASE_TARGET,
+      credentials: { MB_ADMIN_EMAIL: 'admin@example.test', MB_ADMIN_PASSWORD: 'mb-pass' },
+    });
+    productFetchMock.mockImplementation(async (url: string) =>
+      String(url).endsWith('/api/session')
+        ? new Response('{"id":"mb-session-1"}', { status: 200 })
+        : new Response('{"data":[]}', { status: 200 }),
+    );
+
+    await service.forward(read({ entryKey: 'D11-01', operation: 'dashboard.read' }));
+    await service.forward(read({ entryKey: 'D11-01', operation: 'dashboard.read' }));
+
+    const sessionCalls = productFetchMock.mock.calls.filter(([url]) =>
+      String(url).endsWith('/api/session'),
+    );
+    expect(sessionCalls).toHaveLength(1);
+  });
+
+  it('reports a refused Metabase sign-in as a credential problem', async () => {
+    const { service } = setup({
+      target: METABASE_TARGET,
+      credentials: { MB_ADMIN_EMAIL: 'admin@example.test', MB_ADMIN_PASSWORD: 'wrong' },
+    });
+    productFetchMock.mockResolvedValue(new Response('{"errors":{}}', { status: 401 }));
+
+    const result = await service.forward(read({ entryKey: 'D11-01', operation: 'dashboard.read' }));
+
+    expect(result.status).toBe(502);
+    expect(result.body?.toString()).toContain('refused the platform');
+    expect(result.body?.toString()).toContain('MB_ADMIN_PASSWORD');
+  });
+
   it('reuses one administrator session across calls to the same product', async () => {
     const { service } = setup({ variable: 'admin', secret: 'seed-pass' });
     productFetchMock.mockImplementation(async () => new Response('{}', { status: 200 }));
@@ -342,10 +481,10 @@ describe('brokered call to a product', () => {
   });
 
   it('refuses a product that declares no way for the platform to authenticate', async () => {
-    const { service } = setup({ target: UNKNOWN_TARGET });
+    const { service } = setup({ target: UNREGISTERED_TARGET });
 
     const result = await service.forward(
-      read({ entryKey: 'D02-01', operation: 'things.write', method: 'POST' }),
+      read({ entryKey: 'D99-99', operation: 'things.write', method: 'POST' }),
     );
 
     expect(result.status).toBe(502);
@@ -463,10 +602,10 @@ describe('field discovery through the product credential', () => {
   });
 
   it('answers unsupported for a product that has no field-schema adapter', async () => {
-    const { service } = setup({ target: UNKNOWN_TARGET, secret: 'espo-secret' });
+    const { service } = setup({ target: MAUTIC_TARGET });
 
     const result = await service.discoverFields(
-      dispatch({ entryKey: 'D02-01', operation: 'things.write' }),
+      dispatch({ entryKey: 'D02-01', operation: 'contacts.write' }),
     );
 
     expect(result).toEqual({

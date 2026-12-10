@@ -867,7 +867,7 @@ describe('write grants', () => {
     const { service } = grantSetup([
       [
         'SELECT i.entry_key, seamnex_effective_granularity',
-        [{ entry_key: 'D02-01', granularity: 'account' }],
+        [{ entry_key: 'D99-99', granularity: 'account' }],
       ],
     ]);
 
@@ -887,6 +887,24 @@ describe('write grants', () => {
     await expect(service.createWriteGrant(GRANT_INPUT, 'mara')).rejects.toMatchObject({
       detail: expect.stringContaining('interactive session'),
       remediation: expect.stringContaining('acting as a person'),
+    });
+  });
+
+  /*
+   * Metabase mints its session from an administrator login pair, not from a cookie the product
+   * issues. It is the same guard, and the second `login` the map declares, so the refusal is pinned
+   * here rather than assumed to follow from the OrangeHRM case.
+   */
+  it('refuses a grant on a session product whose login is a minted token (Metabase)', async () => {
+    const { service } = grantSetup([
+      [
+        'SELECT i.entry_key, seamnex_effective_granularity',
+        [{ entry_key: 'D11-01', granularity: 'account' }],
+      ],
+    ]);
+
+    await expect(service.createWriteGrant(GRANT_INPUT, 'mara')).rejects.toMatchObject({
+      detail: expect.stringContaining('interactive session'),
     });
   });
 

@@ -46,7 +46,7 @@ describe('break-glass sessions', () => {
     render(<App />);
 
     expect(await screen.findByRole('heading', { name: 'Break-glass sessions' })).toBeDefined();
-    expect(await screen.findByText('1 active')).toBeDefined();
+    expect(await screen.findByText('2 active')).toBeDefined();
     expect(screen.getByText('1 awaiting approval')).toBeDefined();
     expect(await screen.findByText('bg-2291')).toBeDefined();
   });
@@ -69,7 +69,9 @@ describe('break-glass sessions', () => {
     render(<App />);
     await screen.findByRole('heading', { name: 'Break-glass sessions' });
 
-    expect(await screen.findByText('Active')).toBeDefined();
+    // Two elevations are live in the dataset (the read-only one this test primes and the
+    // read-write OpenProject one the workflow pre-flight reads), so the label is not unique.
+    expect((await screen.findAllByText('Active')).length).toBeGreaterThan(0);
     expect(screen.getByText('Requested')).toBeDefined();
     expect(screen.getByText('Expired')).toBeDefined();
     expect(screen.getByText('Revoked')).toBeDefined();

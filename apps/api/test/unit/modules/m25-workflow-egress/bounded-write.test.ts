@@ -172,6 +172,25 @@ describe('resolveFoundPath', () => {
     expect(resolveFoundPath({ contacts: [] }, 'contacts.0.id')).toBeUndefined();
     expect(resolveFoundPath(null, 'a.b')).toBeUndefined();
   });
+
+  /*
+   * Mautic answers its exact-match lookup with a map keyed by record id
+   * (`{"total":1,"contacts":{"1791":{…}}}`), so no numeric segment can name the entry. `*` reads the
+   * first value, and reads the first element of an array as well — one descriptor then survives a
+   * product that answers either shape.
+   */
+  it('takes the first entry of a collection, list or map', () => {
+    expect(resolveFoundPath({ total: 1, contacts: { 1791: { id: 1791 } } }, 'contacts.*.id')).toBe(
+      1791,
+    );
+    expect(resolveFoundPath({ contacts: [{ id: 7 }] }, 'contacts.*.id')).toBe(7);
+    expect(resolveFoundPath({ total: 0, contacts: {} }, 'contacts.*.id')).toBeUndefined();
+    expect(resolveFoundPath({ contacts: 'none' }, 'contacts.*.id')).toBeUndefined();
+  });
+
+  it('keeps a numeric segment a key lookup on a map, not a wildcard', () => {
+    expect(resolveFoundPath({ contacts: { 0: { id: 9 } } }, 'contacts.0.id')).toBe(9);
+  });
 });
 
 describe('bodyDigest', () => {
