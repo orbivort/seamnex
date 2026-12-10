@@ -1,4 +1,11 @@
-export type SampleFieldType = 'string' | 'number' | 'boolean' | 'null' | 'array' | 'object';
+import type { FieldDescriptor } from '@seamnex/domain';
+
+/**
+ * `unknown` is not a shape a pasted value can have — it is what a discovered field descriptor says
+ * when the product did not name its type. The rail prints it rather than guessing `string`.
+ */
+export type SampleFieldType =
+  'string' | 'number' | 'boolean' | 'null' | 'array' | 'object' | 'unknown';
 
 export type SampleField = {
   /** A path relative to the item, e.g. `lastName` or `data[0].email`. */
@@ -52,6 +59,16 @@ export function parseSample(text: string): ParsedSample {
     return { ok: false, error: 'The sample has no leaf fields to map.' };
   }
   return { ok: true, fields, truncated: state.truncated };
+}
+
+/**
+ * A discovered descriptor's type, folded into the vocabulary the rail prints.
+ *
+ * A JSON `date` arrives as a string, so it is shown as one; everything else keeps its own name.
+ */
+export function sampleTypeOf(type: FieldDescriptor['type']): SampleFieldType {
+  if (type === 'date') return 'string';
+  return type;
 }
 
 /** Best-guess target field for a source path: the leaf name, unchanged. */

@@ -1,4 +1,4 @@
-import type { NodeFields } from '@seamnex/domain';
+import type { FieldDescriptor, NodeFields } from '@seamnex/domain';
 import { Badge, Button, InlineNote } from '@seamnex/ui';
 
 /**
@@ -10,6 +10,7 @@ import { Badge, Button, InlineNote } from '@seamnex/ui';
  */
 export function TargetCoverage({
   fields,
+  declared,
   fieldsError,
   loading,
   refreshing,
@@ -21,6 +22,15 @@ export function TargetCoverage({
   mapped,
 }: {
   fields: NodeFields | undefined;
+  /**
+   * ADR-BE-45: the fields this deployment's write grant declares.
+   *
+   * A bounded write is refused by the broker for any name outside this list, so when the product
+   * publishes no schema of its own — `projects.write` has no form endpoint — this is the only list
+   * whose names are guaranteed to be accepted. It was in the registry all along while the panel
+   * said "manual entry", which told the author to guess names that would be refused.
+   */
+  declared: readonly FieldDescriptor[];
   fieldsError: string | null;
   loading: boolean;
   refreshing: boolean;
@@ -50,16 +60,22 @@ export function TargetCoverage({
    * schema was already in hand — it is the same list the combobox offers — and it is listed here
    * so a required field can be found without guessing.
    */
-  const schemaFields = fields?.status === 'available' ? fields.fields : [];
+  const fromProduct = status === 'available';
+  const fromGrant = !fromProduct && declared.length > 0;
+  const accepted = fromProduct ? (fields?.fields ?? []) : declared;
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-mono text-faint label-caps">Target fields</p>
         <div className="flex items-center gap-1.5">
-          {status === 'available' ? (
+          {fromProduct ? (
             <Badge tone="positive" size="sm">
               schema read
+            </Badge>
+          ) : fromGrant ? (
+            <Badge tone="positive" size="sm">
+              declared by write grant
             </Badge>
           ) : status === null ? (
             <Badge tone="neutral" size="sm">
@@ -76,20 +92,26 @@ export function TargetCoverage({
         </div>
       </div>
 
-      {status === 'available' ? (
+      {fromProduct || fromGrant ? (
         <>
+          {fromGrant ? (
+            <p className="text-micro text-muted">
+              The product publishes no field list for this operation, so these names come from its
+              declared write grant — the exact body the broker sends and the only names it accepts.
+            </p>
+          ) : null}
           <p className="text-micro text-muted">
             {required === 0
               ? `${mapped} field${mapped === 1 ? '' : 's'} mapped. This operation marks no field as required.`
               : `${covered} of ${required} required fields mapped${missing.length === 0 ? '' : ` — still missing: ${missing.join(', ')}`}.`}
           </p>
-          {schemaFields.length === 0 ? null : (
+          {accepted.length === 0 ? null : (
             <details className="rounded-xs border border-line bg-panel-soft">
               <summary className="cursor-pointer px-2 py-1.5 font-mono text-micro text-muted label-caps">
-                {schemaFields.length} accepted field{schemaFields.length === 1 ? '' : 's'}
+                {accepted.length} accepted field{accepted.length === 1 ? '' : 's'}
               </summary>
               <ul className="scroll-slim max-h-40 overflow-auto px-2 pb-2">
-                {schemaFields.map((field) => (
+                {accepted.map((field) => (
                   <li key={field.name} className="flex items-center gap-2 py-0.5 text-micro">
                     <code className="min-w-0 flex-1 truncate font-mono text-text">
                       {field.name}

@@ -14,6 +14,7 @@ import type { DraftRow, RowIssue } from './use-mapping-draft';
 export function MappingTable({
   rows,
   issues,
+  hints = [],
   sourceOptions,
   targetOptions,
   sampleValues,
@@ -22,10 +23,14 @@ export function MappingTable({
   onAddEmpty,
   onPaste,
   onUseRun,
+  conversionFor,
+  onConvert,
   canAuthor,
 }: {
   rows: readonly DraftRow[];
   issues: readonly (RowIssue | null)[];
+  /** Advisory only: a hint never blocks the save, so it is rendered in the warning tone. */
+  hints?: readonly (RowIssue | null)[];
   sourceOptions: readonly ComboOption[];
   targetOptions: readonly ComboOption[];
   sampleValues: ReadonlyMap<string, string>;
@@ -34,6 +39,13 @@ export function MappingTable({
   onAddEmpty: () => void;
   onPaste: () => void;
   onUseRun: () => void;
+  /**
+   * A conversion this row could apply, when its source type and target type differ. Offering it
+   * here is what turns the type hint into a correction the author can perform without leaving the
+   * row; the ledger still shows no free-form transform editor.
+   */
+  conversionFor?: (row: FieldMapping) => { name: string; label: string } | null;
+  onConvert?: (index: number, transform: string | null) => void;
   canAuthor: boolean;
 }) {
   if (!canAuthor) {
@@ -142,8 +154,19 @@ export function MappingTable({
         {rows.map((row, index) => {
           const fromIssue = issues[index]?.from ?? null;
           const toIssue = issues[index]?.to ?? null;
+          // A hint is only shown once the row itself is valid: two messages under one input push
+          // the correction out of sight.
+          const toHint = toIssue === null ? (hints[index]?.to ?? null) : null;
+          const conversion = conversionFor?.(row) ?? null;
           const sourceId = `mapping-source-${row.id}`;
           const targetId = `mapping-target-${row.id}`;
+          const targetDescribedBy =
+            [
+              toIssue === null ? null : `${targetId}-error`,
+              toHint === null ? null : `${targetId}-hint`,
+            ]
+              .filter((value): value is string => value !== null)
+              .join(' ') || undefined;
           return (
             /*
              * The row's own id, never `from`/`to` and never the index. A value-derived key changed on
@@ -185,7 +208,7 @@ export function MappingTable({
                   ariaLabel={`Target field ${index + 1}`}
                   placeholder="lastName"
                   invalid={toIssue !== null}
-                  describedBy={toIssue === null ? undefined : `${targetId}-error`}
+                  describedBy={targetDescribedBy}
                 />
                 {toIssue === null ? null : (
                   <p
@@ -195,6 +218,37 @@ export function MappingTable({
                   >
                     {toIssue}
                   </p>
+                )}
+                {toHint === null ? null : (
+                  <p id={`${targetId}-hint`} className="mt-0.5 text-micro text-warning-strong">
+                    {toHint}
+                  </p>
+                )}
+                {row.transform === null ? null : (
+                  <p className="mt-0.5 flex flex-wrap items-center gap-1 text-micro text-faint">
+                    <span>
+                      converts with <span className="font-mono text-text">{row.transform}</span>
+                    </span>
+                    {onConvert === undefined ? null : (
+                      <button
+                        type="button"
+                        aria-label={`Remove conversion from mapping ${index + 1}`}
+                        className="text-link hover:underline"
+                        onClick={() => onConvert(index, null)}
+                      >
+                        remove
+                      </button>
+                    )}
+                  </p>
+                )}
+                {conversion === null || row.transform !== null ? null : (
+                  <button
+                    type="button"
+                    className="mt-0.5 text-micro font-medium text-link hover:underline"
+                    onClick={() => onConvert?.(index, conversion.name)}
+                  >
+                    Add {conversion.label} conversion
+                  </button>
                 )}
               </td>
               <td className="px-1">

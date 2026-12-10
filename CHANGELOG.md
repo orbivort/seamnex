@@ -65,9 +65,32 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
   writes to OpenProject" — so a reader who does not think in boxes and arrows can check it against
   what they meant without simulating it. Each validation issue carries `Show step`, which selects the
   node it names (FR-5.2).
+- **The mapper lists the fields before a run has ever happened** — the source rail now offers the
+  fields the source step's read operation publishes, marked as published rather than read, so a
+  freshly drafted workflow has paths to pick instead of the instruction to paste a sample first. The
+  target pane no longer answers "manual entry" for a bounded write whose product has no schema: when
+  discovery is `unsupported` and the write grant declares its fields, the pane names those fields,
+  their required marks and the coverage they leave, because the broker accepts nothing outside that
+  list (FR-5.5, ADR-BE-45).
+- **The mapping drawer guides the first pass and explains every refusal** — the workbench opens with
+  the five decisions in order (operation, sample, match, corrections, save) and marks the one the
+  draft is on, so an author who has already failed once is not left guessing which control comes
+  next. An empty ledger is filled from the sample's field names against the names the operation
+  accepts, the remaining pairs are listed as suggestions with the reason they matched, and the rail
+  can be narrowed to the fields the read operation declares without discarding the sample. A row
+  whose source type and target type disagree offers the catalogue conversion that bridges them, and
+  a refused target names the closest accepted field, so the reason and the correction both sit
+  under the input that caused them (FR-5.5).
 
 ### Fixed
 
+- **The source step's read operation is a control, not a caption** (FR-5.2) — the trigger inspector
+  printed the source operation as text and explained that the step carries the payload, while the only
+  control that binds an operation lived in a _write_ node's mapping drawer. A source bound to the wrong
+  read operation, or to none, could not be repaired from the interface at all. The inspector now
+  offers the product's read operations, filters them to the step's own mode, and rewrites the step's
+  label and summary with the choice, so the card and the drawer cannot disagree about what the run
+  reads.
 - **An R1 is told the elevation rule before drafting** (`FR-5.9`, `FR-4.11`) — the new-workflow dialog
   no longer offers a write target the caller's live grants leave uncovered, so an R1 is offered an
   instance only while they hold an active read-write break-glass session on it, and the withheld

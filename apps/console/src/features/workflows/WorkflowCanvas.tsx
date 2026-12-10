@@ -25,6 +25,7 @@ import {
 import { cn } from '@seamnex/utils';
 import { useSession } from '../../session';
 import { MappingWorkbench } from './field-mapping/mapping-workbench';
+import { SourceOperation } from './source-operation';
 
 const NODE_WIDTH = 184;
 const NODE_HEIGHT = 82;
@@ -496,9 +497,32 @@ export function WorkflowCanvas({
               />
               <p className="text-meta leading-relaxed text-muted">{selected.summary}</p>
               {selected.kind === 'trigger' ? (
-                <InlineNote>
-                  The trigger carries the incoming payload; map fields on the nodes it feeds.
-                </InlineNote>
+                /*
+                 * A draft's source step is the trigger node, and it carries a product read
+                 * operation. Explaining it was the whole inspector: the operation was printed as
+                 * text and the only control that binds one lived in a *write* node's drawer, so the
+                 * source could not be rebound from the product at all. The picker below is that
+                 * control, on the step it changes.
+                 */
+                <>
+                  {selected.entryKey === null ? (
+                    <InlineNote>
+                      The trigger carries the incoming payload; map fields on the nodes it feeds.
+                    </InlineNote>
+                  ) : (
+                    <>
+                      <InlineNote>
+                        The source step fetches the record; its fields are mapped on the step it
+                        feeds.
+                      </InlineNote>
+                      <SourceOperation
+                        workflowId={workflow.id}
+                        node={selected}
+                        canAuthor={mayAuthor}
+                      />
+                    </>
+                  )}
+                </>
               ) : (
                 <MappingSummary
                   node={selected}

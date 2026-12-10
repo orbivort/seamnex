@@ -49,6 +49,17 @@ vi.mock('../../src/features/workflows/field-mapping/mapping-workbench', () => ({
   ),
 }));
 
+/*
+ * The source operation picker reads the registry, so it needs a query client too. Doubling it keeps
+ * this suite about the canvas: what the canvas owes it is the node and the authored role, and the
+ * picker's own behaviour has its own coverage.
+ */
+vi.mock('../../src/features/workflows/source-operation', () => ({
+  SourceOperation: (props: { node: WorkflowNode; canAuthor: boolean }) => (
+    <p>{`source picker: ${props.node.operation ?? 'none'} · ${props.canAuthor ? 'editable' : 'read-only'}`}</p>
+  ),
+}));
+
 function must<T>(value: T | null | undefined, what: string): T {
   if (value == null) throw new Error(`Expected ${what}, but nothing matched`);
   return value;
@@ -827,15 +838,42 @@ describe('inspector', () => {
     expect(screen.getByText('0 mapped')).toBeDefined();
   });
 
-  it('says the trigger carries the payload instead of offering it a mapping', () => {
+  it('offers the source step a read-operation picker, and still no mapping of its own', () => {
     renderCanvas({ selectedId: 'n-trigger' });
+
+    expect(screen.getByText(/The source step fetches the record/)).toBeDefined();
+    expect(screen.getByText('source picker: opportunity.won · editable')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Map fields' })).toBeNull();
+  });
+
+  it('gives a viewer the source picker without the ability to change it', () => {
+    session.role = 'R2';
+    renderCanvas({ selectedId: 'n-trigger' });
+
+    expect(screen.getByText('source picker: opportunity.won · read-only')).toBeDefined();
+  });
+
+  it('says the trigger carries the payload when it has no product at all', () => {
+    renderCanvas({
+      definition: workflow({
+        nodes: [
+          triggerNode({
+            product: 'Platform',
+            entryKey: null,
+            operation: null,
+            summary: 'Webhook payload as received.',
+          }),
+        ],
+      }),
+      selectedId: 'n-trigger',
+    });
 
     expect(
       screen.getByText(
         'The trigger carries the incoming payload; map fields on the nodes it feeds.',
       ),
     ).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Map fields' })).toBeNull();
+    expect(screen.queryByText(/source picker:/)).toBeNull();
   });
 
   it('shows three mappings and counts the rest', () => {
