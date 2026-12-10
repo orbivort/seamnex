@@ -475,8 +475,12 @@ describe('loginAdapterFor', () => {
     expect(loginAdapterFor('D9')?.name).toBe('openproject');
   });
 
+  it('resolves Metabase to the adapter that drives its session API', () => {
+    expect(loginAdapterFor('D11')?.name).toBe('metabase');
+    expect(loginAdapterFor('D11-01')?.name).toBe('metabase');
+  });
+
   it('answers null for a product the platform cannot drive', () => {
-    expect(loginAdapterFor('D11')).toBeNull();
     expect(loginAdapterFor('D1')).toBeNull();
   });
 });

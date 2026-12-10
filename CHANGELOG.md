@@ -23,96 +23,47 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 
 ### Added
 
-- **Bounded writes for account-wide products** — a workflow may now write to a product that issues
-  only account-wide credentials when the domain owner grants that **operation** on that deployment.
-  OpenProject (`D09-01`), Mautic (`D02-01`) and ERPNext (`D06-01`) are the targets this ships with:
-  each declares a bounded create and has an egress registration, so a grant can be taken as soon as
-  the deployment holds its credential. OrangeHRM (`D07-01`) and Metabase (`D11-01`) authenticate by
-  interactive session, which guard 5 refuses by design (W3). The catalogue declares the writable
-  fields and a natural key, so the broker validates the body against the declaration, returns the
-  existing record instead of creating a duplicate when the key already exists, and charges an hourly
-  per-workflow budget. The instance screen gains a _Write
-  grants_ tab that shows each declared write operation, revokes a grant and records a new one with
-  its justification; the registry reports `writeMode` and a per-operation `writable`, so the
-  workflow picker offers exactly what has been granted. Creates only — a `POST` to a declared
-  collection path — and a catalogue change invalidates a grant until it is re-verified; validation
-  and activation refuse `WRITE_GRANT_STALE`/`WRITE_DESCRIPTOR_MISSING` rather than letting a run
-  fail at the wire. (C-11 amended, FR-5.3, FR-2.14, ADR-BE-45.)
-- **Every installed product is a workflow source** — the broker can now authenticate to the three
-  products it could not previously call at all: Mautic (`D02-01`) with the deployment's administrator
-  login pair and ERPNext (`D06-01`) as the site `Administrator`, both over HTTP Basic, and Metabase
-  (`D11-01`) by minting a session at `POST /api/session` from administrator secrets. A read node
-  binds to any of the six shipped entries; a product with no egress registration is the only one left
-  refused, and it is refused at validation instead of on the first run. (FR-5.2, FR-5.3.)
-- **Subpath deployments** — `VITE_BASE_PATH` mounts a built SPA under a prefix instead of the origin
-  root; the asset URLs, the router basename, the mock worker URL and the mock API prefix all follow
-  it, so the app is reachable at `/seamnex/` rather than only at the root. The new `pages` workflow
-  publishes the mock-driven console and portal to GitHub Pages on every push to `main`, with the
-  portal mounted under `/seamnex/portal/` and linked from the console.
+- **Bounded writes for account-wide products** — a workflow may create records in products once
+  the domain owner grants that declared operation. The broker validates the body against
+  the catalogue's writable fields, returns the existing record on a natural-key match,
+  and charges an hourly budget; the instance screen gains a _Write grants_ tab.
+- **Every installed product is a workflow source** — the broker now authenticates to the products
+  over HTTP Basic and minting a session, so a read node binds to any shipped entry;
+  a product without an egress registration is refused at validation.
+- **Subpath deployments** — `VITE_BASE_PATH` mounts a built SPA under a prefix, with assets, router
+  basename and mock URLs following it.
 
 ### Changed
 
-- **Product mark** — the "SN" monogram chip on the portal header, the console rail, the boot splash
-  and the browser tab is replaced by the seam mark the marketing site draws: a plate carrying the "S"
-  letterform, a thread leaving its top terminal and a node at the end of it. `BrandMark` owns the
-  drawing, and the brand-icon gate now compares the inlined tab icon and boot splash in both apps
-  against its path data, so a surface can no longer ship a near-miss of the mark.
-- **Workflow canvas** — the operation list beside the diagram is searchable, covers every discovered
-  operation rather than the first eight products, and prints each description instead of hiding it
-  behind a hover. A step is labelled `Reads`/`Writes` rather than `R`/`W`, a node card names the
-  product it touches instead of the raw `entryKey.operation`, and one sentence above the diagram
-  states the definition in run order — "Starts when a webhook arrives, then reads from EspoCRM … and
-  writes to OpenProject" — so a reader who does not think in boxes and arrows can check it against
-  what they meant without simulating it. Each validation issue carries `Show step`, which selects the
-  node it names (FR-5.2).
-- **The mapper lists the fields before a run has ever happened** — the source rail now offers the
-  fields the source step's read operation publishes, marked as published rather than read, so a
-  freshly drafted workflow has paths to pick instead of the instruction to paste a sample first. The
-  target pane no longer answers "manual entry" for a bounded write whose product has no schema: when
-  discovery is `unsupported` and the write grant declares its fields, the pane names those fields,
-  their required marks and the coverage they leave, because the broker accepts nothing outside that
-  list (FR-5.5, ADR-BE-45).
-- **The mapping drawer guides the first pass and explains every refusal** — the workbench opens with
-  the five decisions in order (operation, sample, match, corrections, save) and marks the one the
-  draft is on, so an author who has already failed once is not left guessing which control comes
-  next. An empty ledger is filled from the sample's field names against the names the operation
-  accepts, the remaining pairs are listed as suggestions with the reason they matched, and the rail
-  can be narrowed to the fields the read operation declares without discarding the sample. A row
-  whose source type and target type disagree offers the catalogue conversion that bridges them, and
-  a refused target names the closest accepted field, so the reason and the correction both sit
-  under the input that caused them (FR-5.5).
+- **Product mark** — the "SN" monogram is replaced by the seam mark across the portal header, the
+  console rail, the boot splash and the tab icon; `BrandMark` owns the drawing and the brand-icon
+  gate compares every surface against its path data.
+- **Workflow canvas** — the operation list is searchable, covers every discovered operation and
+  prints descriptions; steps are labelled `Reads`/`Writes`, node cards name the product, one sentence
+  above the diagram states the definition in run order, and each issue offers `Show step`.
+- **The mapper lists the fields before a run has ever happened** — the source rail offers the read
+  operation's published fields without a sample, and the target pane names a bounded write's declared
+  fields, required marks and coverage when discovery is `unsupported`.
+- **The mapping drawer guides the first pass and explains every refusal** — the workbench shows the
+  five decisions in order and marks the current one, fills an empty ledger from the sample against
+  accepted names, narrows the rail to declared fields.
 
 ### Fixed
 
-- **The source step's read operation is a control, not a caption** (FR-5.2) — the trigger inspector
-  printed the source operation as text and explained that the step carries the payload, while the only
-  control that binds an operation lived in a _write_ node's mapping drawer. A source bound to the wrong
-  read operation, or to none, could not be repaired from the interface at all. The inspector now
-  offers the product's read operations, filters them to the step's own mode, and rewrites the step's
-  label and summary with the choice, so the card and the drawer cannot disagree about what the run
-  reads.
-- **An R1 is told the elevation rule before drafting** (`FR-5.9`, `FR-4.11`) — the new-workflow dialog
-  no longer offers a write target the caller's live grants leave uncovered, so an R1 is offered an
-  instance only while they hold an active read-write break-glass session on it, and the withheld
-  products are named with a link to the elevation register. The form used to accept every
-  write-eligible product and answer `WORKFLOW_WRITE_NOT_PERMITTED` only after submission.
-- **A blocked workflow reads as blocked** — the issue list and the node inspector now print errors
-  before warnings. The inspector is a 420 px scroller, and the server's order put the `EMPTY_MAPPINGS`
-  warning above the two errors that refuse activation, so the first card a reader saw was advice on a
-  definition that could not run.
-- **An operation the deployment cannot call says so** — the discovery list and the mapping
-  workbench's operation picker mark an operation the registry publishes without a `path`/`method`.
-  It is selectable and validates as bound, but the run cannot call it, and the author used to learn
-  that only from a validation error two saves later. The picker also names the reason it is shut while
-  the registry is still answering, instead of showing the bound operation as if it were the only one.
-- **Requirement ids stay out of the interface** — the image security panel printed `NFR-4.6` as its
-  header eyebrow, so a traceability id read as a label above "Image security". The header now shows
-  the title alone and the id stays in the source comment that cites it.
-- **Navigation under a subpath** — the sign-in redirects the shared shell issues (the sidebar role
-  switch, an expired-session notice and the sign-out exit) now carry `VITE_BASE_PATH` instead of the
-  origin root, so on the GitHub Pages build the role switch returns to `/seamnex/sign-in` and
-  `/seamnex/` rather than leaving the site for a host 404 page. The sign-in screen's own fallback
-  destination follows the same base.
+- **The source step's read operation is a control, not a caption** — the trigger inspector
+  now offers the product's read operations filtered to the step's mode and rewrites the step's label
+  and summary, so the card and the drawer cannot disagree about what the run reads.
+- **An R1 is told the elevation rule before drafting** the new-workflow
+  dialog offers only write targets the caller's live grants cover, naming the withheld products with
+  a link to the elevation register.
+- **A blocked workflow reads as blocked** — the issue list and node inspector now print errors before
+  warnings.
+- **An operation the deployment cannot call says so** — the discovery list and operation picker mark
+  an operation published without `path`/`method`, and the picker names the reason it is shut.
+- **Requirement ids stay out of the interface** — the image security panel header shows the title
+  alone, and `NFR-4.6` stays in the source comment.
+- **Navigation under a subpath** — the shell's sign-in redirects now carry `VITE_BASE_PATH`, so the
+  GitHub Pages build returns to `/seamnex/sign-in` and `/seamnex/` instead of a host 404.
 
 ## [0.2.0] - 2026-11-27
 

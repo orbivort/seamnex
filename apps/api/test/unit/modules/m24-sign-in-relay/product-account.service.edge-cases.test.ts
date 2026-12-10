@@ -174,6 +174,13 @@ function build(options: Options = {}) {
     passwordVariables?: { username: string; password: string };
     /** Set by the bootstrap tests: the entry's seed-administrator recipe. */
     adminBootstrap?: { login: string; passwordVariable: string } | undefined;
+    /** Set by the onboarding tests: the entry's first-administrator recipe. */
+    adminOnboarding?:
+      | {
+          passwordSecretName: string;
+          bootstrap: (...args: never[]) => Promise<unknown>;
+        }
+      | undefined;
     createUser: Double;
     findUserByLogin: Double;
     resetPassword: Double;
@@ -1292,5 +1299,223 @@ describe('the generated product login', () => {
       expect.anything(),
       expect.objectContaining({ login: 'jane.doe' }),
     );
+  });
+});
+
+/**
+ * ADR-BE-22 §Onboarding — a product whose first administrator does not exist yet.
+ *
+ * The property worth pinning is the order: the platform stores the password it is about to use
+ * *before* it touches the product, because a failure between the two must leave a credential that
+ * can finish the job on the next pass. The second property is the refusal: an instance a person
+ * already set up is not taken over, and the password generated for it is not left behind.
+ */
+describe('onboarding a product that has no administrator', () => {
+  const METABASE = {
+    ...CANDIDATE,
+    entry_key: 'D11-01',
+    slug: 'metabase1',
+    host: 'metabase1.seamnex.localhost',
+  };
+
+  const PASSWORD_SECRET = {
+    id: 'pw-secret',
+    scope: 'instance',
+    ownerId: 'instance-1',
+    name: 'MB_ADMIN_PASSWORD',
+    version: 1,
+    masked: '••••',
+  };
+
+  const TOKEN_SECRET = {
+    id: 'admin-secret',
+    scope: 'instance',
+    ownerId: 'instance-1',
+    name: 'product_api_token',
+    version: 1,
+    masked: '••••',
+  };
+
+  /** The token becomes readable only once the onboarding stored it, as the real store behaves. */
+  function wireStore(
+    secrets: ReturnType<typeof build>['secrets'],
+    adminCredentials: ReturnType<typeof build>['adminCredentials'],
+    token: string,
+  ): () => void {
+    let stored = false;
+    secrets.find.mockImplementation((async (_scope: string, _owner: string, name: string) => {
+      if (name === 'MB_ADMIN_PASSWORD') return null;
+      return name === 'product_api_token' && stored ? TOKEN_SECRET : null;
+    }) as never);
+    secrets.open.mockImplementation((async (id: string) =>
+      id === TOKEN_SECRET.id ? token : 'unused') as never);
+    adminCredentials.store.mockImplementation(async () => {
+      stored = true;
+      return {
+        kind: 'bearer',
+        required: true,
+        configured: true,
+        name: 'product_api_token',
+        version: 1,
+      };
+    });
+    return () => stored;
+  }
+
+  it('creates the administrator, stores its password first, then stores the key it mints', async () => {
+    const { service, secrets, audit, product, adminCredentials } = build({
+      candidates: [METABASE],
+    });
+    wireStore(secrets, adminCredentials, 'mb_api_key');
+    const bootstrap = vi.fn(async () => ({
+      ok: true as const,
+      token: 'mb_api_key',
+      adminEmail: 'admin@metabase1.seamnex.localhost',
+    }));
+    product.adminOnboarding = { passwordSecretName: 'MB_ADMIN_PASSWORD', bootstrap };
+
+    await service.sweep();
+
+    expect(bootstrap).toHaveBeenCalledOnce();
+    const input = (bootstrap.mock.calls[0] as unknown[])[0] as {
+      origin: string;
+      publicOrigin: string;
+      adminPassword: string;
+      adminPasswordIsNew: boolean;
+      siteName: string;
+    };
+    expect(input).toMatchObject({
+      origin: 'http://metabase1:80',
+      publicOrigin: 'http://metabase1.seamnex.localhost:8020',
+      adminPasswordIsNew: true,
+      siteName: 'metabase1',
+    });
+
+    /*
+     * The order is the guarantee: a crash after the product created the account must still leave a
+     * password the platform can sign in with. Storing afterwards would strand the administrator.
+     */
+    expect(secrets.put).toHaveBeenCalledWith(
+      'instance',
+      'instance-1',
+      'MB_ADMIN_PASSWORD',
+      input.adminPassword,
+    );
+    expect(secrets.put.mock.invocationCallOrder[0]).toBeLessThan(
+      bootstrap.mock.invocationCallOrder[0] ?? 0,
+    );
+
+    expect(adminCredentials.store).toHaveBeenCalledWith('instance-1', 'mb_api_key', {
+      type: 'service',
+      id: 'scheduler',
+    });
+    expect(audit.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'relay.admin_credential.onboarded',
+        detail: expect.objectContaining({
+          entryKey: 'D11-01',
+          adminEmail: 'admin@metabase1.seamnex.localhost',
+        }),
+      }),
+    );
+    // The same pass then provisions the account, because the credential it just stored is readable.
+    expect(audit.append).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'relay.account.provisioned' }),
+    );
+  });
+
+  it('signs in with the password an earlier attempt stored instead of generating another', async () => {
+    const { service, secrets, product, adminCredentials } = build({ candidates: [METABASE] });
+    let stored = false;
+    secrets.find.mockImplementation((async (_scope: string, _owner: string, name: string) => {
+      if (name === 'MB_ADMIN_PASSWORD') return PASSWORD_SECRET;
+      return name === 'product_api_token' && stored ? TOKEN_SECRET : null;
+    }) as never);
+    secrets.open.mockImplementation((async (id: string) =>
+      id === PASSWORD_SECRET.id ? 'stored-admin-password' : 'mb_api_key') as never);
+    adminCredentials.store.mockImplementation(async () => {
+      stored = true;
+      return {
+        kind: 'bearer',
+        required: true,
+        configured: true,
+        name: 'product_api_token',
+        version: 1,
+      };
+    });
+    const bootstrap = vi.fn(async () => ({
+      ok: true as const,
+      token: 'mb_api_key',
+      adminEmail: 'admin@metabase1.seamnex.localhost',
+    }));
+    product.adminOnboarding = { passwordSecretName: 'MB_ADMIN_PASSWORD', bootstrap };
+
+    await service.sweep();
+
+    expect(bootstrap).toHaveBeenCalledWith(
+      expect.objectContaining({
+        adminPassword: 'stored-admin-password',
+        adminPasswordIsNew: false,
+      }),
+      expect.anything(),
+    );
+    // A second generated password would be submitted to an account that does not have it.
+    expect(secrets.put).not.toHaveBeenCalledWith(
+      'instance',
+      'instance-1',
+      'MB_ADMIN_PASSWORD',
+      expect.anything(),
+    );
+  });
+
+  it('refuses an administrator the platform did not create and removes the unused password', async () => {
+    const { service, secrets, audit, product, adminCredentials } = build({
+      candidates: [METABASE],
+    });
+    secrets.find.mockResolvedValue(null);
+    const bootstrap = vi.fn(async () => ({
+      ok: false as const,
+      reason: 'admin_exists' as const,
+      detail: 'the product already has an administrator the platform did not create',
+    }));
+    product.adminOnboarding = { passwordSecretName: 'MB_ADMIN_PASSWORD', bootstrap };
+
+    await service.sweep();
+
+    expect(bootstrap).toHaveBeenCalledOnce();
+    // Nothing was submitted: a generated password must not be tried against someone else's account.
+    expect((bootstrap.mock.calls[0] as unknown[])[0]).toMatchObject({ adminPasswordIsNew: true });
+
+    // The password never reached an account, so it must not read as a break-glass credential.
+    expect(secrets.remove).toHaveBeenCalledWith('secret-1', expect.any(String), {
+      scope: 'instance',
+      ownerId: 'instance-1',
+    });
+    expect(adminCredentials.store).not.toHaveBeenCalled();
+    expect(audit.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'relay.admin_credential.onboarding_failed',
+        detail: expect.objectContaining({ entryKey: 'D11-01', reason: 'admin_exists' }),
+      }),
+    );
+    expect(audit.append).not.toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'relay.account.provisioned' }),
+    );
+  });
+
+  it('does not run a second setup inside the window the first attempt claimed', async () => {
+    const { service, secrets, product } = build({ candidates: [METABASE] });
+    secrets.find.mockResolvedValue(null);
+    const bootstrap = vi.fn(async () => ({
+      ok: false as const,
+      reason: 'product_unavailable' as const,
+      detail: 'the product could not be reached',
+    }));
+    product.adminOnboarding = { passwordSecretName: 'MB_ADMIN_PASSWORD', bootstrap };
+
+    await service.sweep();
+    await service.sweep();
+
+    expect(bootstrap).toHaveBeenCalledOnce();
   });
 });

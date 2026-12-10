@@ -2,6 +2,7 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type { AppConfig } from '../../../../src/config/config';
 import { OrangeHrmApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/orangehrm-api';
 import { MauticApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/mautic-api';
+import { MetabaseApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/metabase-api';
 import { ProductApiClient } from '../../../../src/modules/m24-sign-in-relay/product-api.client';
 import { ProductApiAdapters } from '../../../../src/modules/m24-sign-in-relay/provisioning-adapters';
 import type {
@@ -46,16 +47,19 @@ function adapters(): {
   openproject: ProductProvisioningAdapter;
   orangehrm: ProductProvisioningAdapter;
   mautic: ProductProvisioningAdapter;
+  metabase: ProductProvisioningAdapter;
   registry: ProductApiAdapters;
 } {
   const openproject = new ProductApiClient(config);
   const orangehrm = new OrangeHrmApiClient(config);
   const mautic = new MauticApiClient(config);
+  const metabase = new MetabaseApiClient(config);
   return {
     openproject,
     orangehrm,
     mautic,
-    registry: new ProductApiAdapters(openproject, orangehrm, mautic),
+    metabase,
+    registry: new ProductApiAdapters(openproject, orangehrm, mautic, metabase),
   };
 }
 
@@ -127,7 +131,7 @@ describe('provisioning-adapter', () => {
   });
 
   it('declares, per adapter, the credential shape that product accepts', () => {
-    const { openproject, orangehrm, mautic } = adapters();
+    const { openproject, orangehrm, mautic, metabase } = adapters();
 
     // OpenProject: one instance-scoped personal access token, named by config.
     expect(openproject.credentialKind).toBe('bearer');
@@ -150,11 +154,16 @@ describe('provisioning-adapter', () => {
       password: 'MAUTIC_ADMIN_PASSWORD',
     });
     expect(mautic.name).toBe('mautic');
+
+    // Metabase: an Administrators-group API key, sent as `x-api-key`; no login pair is read.
+    expect(metabase.credentialKind).toBe('bearer');
+    expect(metabase.passwordVariables).toBeUndefined();
+    expect(metabase.name).toBe('metabase');
   });
 
   it('gives every registered adapter a credential descriptor it can actually be handed', () => {
     const { registry } = adapters();
-    const entries = ['D09-01', 'D07-01', 'D02-01', 'D9', 'D7', 'D2'];
+    const entries = ['D09-01', 'D07-01', 'D02-01', 'D11-01', 'D9', 'D7', 'D2', 'D11'];
 
     const registered = entries.map((entry) => registry.for(entry));
     expect(registered.every((adapter) => adapter !== null)).toBe(true);
@@ -175,7 +184,7 @@ describe('provisioning-adapter', () => {
   });
 
   it('refuses the wrong half instead of sending it to the product', async () => {
-    const { openproject, orangehrm, mautic } = adapters();
+    const { openproject, orangehrm, mautic, metabase } = adapters();
 
     const toTokenProduct = await openproject.createUser(
       { ...target, credential: { kind: 'password', username: 'admin', password: 'x' } },
@@ -187,6 +196,10 @@ describe('provisioning-adapter', () => {
     );
     const toMautic = await mautic.createUser(
       { ...target, credential: { kind: 'bearer', token: 'admin-token' } },
+      user,
+    );
+    const toMetabase = await metabase.createUser(
+      { ...target, credential: { kind: 'password', username: 'admin', password: 'x' } },
       user,
     );
 
@@ -205,13 +218,18 @@ describe('provisioning-adapter', () => {
       status: 0,
       detail: expect.stringContaining('administrator login pair'),
     });
+    expect(toMetabase).toEqual({
+      ok: false,
+      status: 0,
+      detail: expect.stringContaining('API key'),
+    });
     // `status: 0` is "never asked", and the transport proves it: no credential reached a socket, so
     // no product can have logged another product's secret.
     expect(productFetchMock).not.toHaveBeenCalled();
   });
 
   it('applies the wrong-half refusal to every verb, not only to create', async () => {
-    const { openproject, orangehrm, mautic } = adapters();
+    const { openproject, orangehrm, mautic, metabase } = adapters();
     const pair: ProductProvisioningTarget = {
       ...target,
       credential: { kind: 'password', username: 'admin', password: 'x' },
@@ -231,6 +249,9 @@ describe('provisioning-adapter', () => {
       mautic.findUserByLogin(token, 'jdoe'),
       mautic.resetPassword(token, '9', 'next-password'),
       mautic.disableUser(token, '9'),
+      metabase.findUserByLogin(pair, 'jdoe'),
+      metabase.resetPassword(pair, '9', 'next-password'),
+      metabase.disableUser(pair, '9'),
     ]);
 
     for (const verdict of verdicts) {
