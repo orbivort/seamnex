@@ -8,6 +8,12 @@ import type {
   ProductLoginInput,
 } from '../../../../src/modules/m24-sign-in-relay/product-login.driver';
 
+const { productFetchMock } = vi.hoisted(() => ({ productFetchMock: vi.fn() }));
+
+vi.mock('../../../../src/modules/m24-sign-in-relay/product-http', () => ({
+  productFetch: productFetchMock,
+}));
+
 /**
  * ADR-BE-22 — the D11 adapter's contract, pinned against Metabase 0.57.3:
  *
@@ -142,6 +148,106 @@ describe('metabaseLogin.signIn', () => {
       reason: 'product_unavailable',
     });
   });
+
+  it('maps a server error to product_unavailable', async () => {
+    const options = driver([() => respond({ status: 503 })]);
+
+    expect(await metabaseLogin.signIn(input, options)).toEqual({
+      ok: false,
+      reason: 'product_unavailable',
+      detail: 'the product answered 503',
+    });
+  });
+
+  it('maps an unexpected status to form_changed', async () => {
+    const options = driver([() => respond({ status: 403, body: '{"errors":{}}' })]);
+
+    expect(await metabaseLogin.signIn(input, options)).toEqual({
+      ok: false,
+      reason: 'form_changed',
+      detail: 'the sign-in endpoint answered 403',
+    });
+  });
+
+  it('reports an unreachable product instead of throwing', async () => {
+    const options = driver([
+      () => {
+        throw new Error('connect ECONNREFUSED');
+      },
+    ]);
+
+    expect(await metabaseLogin.signIn(input, options)).toEqual({
+      ok: false,
+      reason: 'product_unavailable',
+      detail: 'the product could not be reached: connect ECONNREFUSED',
+    });
+  });
+
+  it('builds a session cookie without Secure when the public origin is plain http', async () => {
+    const options = driver([
+      () => respond({ status: 200, body: JSON.stringify({ id: 'session-5' }) }),
+    ]);
+
+    const result = await metabaseLogin.signIn(
+      { ...input, publicOrigin: 'http://metabase.seamnex.localhost' },
+      options,
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      cookies: ['metabase.SESSION=session-5; Path=/; HttpOnly; SameSite=Lax'],
+    });
+  });
+
+  it('does not invent a session from an empty body', async () => {
+    const options = driver([() => respond({ status: 200 })]);
+
+    expect(await metabaseLogin.signIn(input, options)).toMatchObject({
+      ok: false,
+      reason: 'session_unconfirmed',
+    });
+  });
+
+  it('does not invent a session from a body that is not JSON', async () => {
+    const options = driver([() => respond({ status: 200, body: '{not json' })]);
+
+    expect(await metabaseLogin.signIn(input, options)).toMatchObject({
+      ok: false,
+      reason: 'session_unconfirmed',
+    });
+  });
+
+  it('does not invent a session from a body that cannot be read', async () => {
+    const options = driver([
+      () =>
+        ({
+          status: 200,
+          headers: new Headers(),
+          text: () => Promise.reject(new Error('stream reset')),
+        }) as unknown as Response,
+    ]);
+
+    expect(await metabaseLogin.signIn(input, options)).toMatchObject({
+      ok: false,
+      reason: 'session_unconfirmed',
+    });
+  });
+
+  it('uses the relay fetch when the caller supplies none', async () => {
+    productFetchMock.mockResolvedValueOnce(
+      respond({
+        status: 200,
+        body: JSON.stringify({ id: 'session-6' }),
+        cookies: ['metabase.SESSION=session-6; Path=/; HttpOnly'],
+      }),
+    );
+
+    const result = await metabaseLogin.signIn(input, { timeoutMs: 1_000 });
+
+    expect(result).toEqual({ ok: true, cookies: ['metabase.SESSION=session-6; Path=/; HttpOnly'] });
+    expect(productFetchMock).toHaveBeenCalledOnce();
+    productFetchMock.mockReset();
+  });
 });
 
 describe('metabaseLogin.verify', () => {
@@ -187,5 +293,66 @@ describe('metabaseLogin.verify', () => {
       ok: false,
       reason: 'product_unavailable',
     });
+  });
+
+  it('maps an unexpected status to session_unconfirmed', async () => {
+    const options = driver([() => respond({ status: 403 })]);
+
+    expect(await metabaseLogin.verify({ ...input, cookies: cached }, options)).toEqual({
+      ok: false,
+      reason: 'session_unconfirmed',
+    });
+  });
+
+  it('reports an unreachable product instead of throwing', async () => {
+    const options = driver([
+      () => {
+        throw new Error('socket hang up');
+      },
+    ]);
+
+    expect(await metabaseLogin.verify({ ...input, cookies: cached }, options)).toEqual({
+      ok: false,
+      reason: 'product_unavailable',
+    });
+  });
+
+  it('does not confirm a session the product describes without an email', async () => {
+    const options = driver([() => respond({ status: 200, body: '{}' })]);
+
+    expect(await metabaseLogin.verify({ ...input, cookies: cached }, options)).toEqual({
+      ok: false,
+      reason: 'session_unconfirmed',
+    });
+  });
+
+  it('does not confirm a session from a body that is not JSON', async () => {
+    const options = driver([() => respond({ status: 200, body: 'not json' })]);
+
+    expect(await metabaseLogin.verify({ ...input, cookies: cached }, options)).toEqual({
+      ok: false,
+      reason: 'session_unconfirmed',
+    });
+  });
+
+  it('does not treat a JSON scalar as a user record', async () => {
+    const options = driver([() => respond({ status: 200, body: '"someone"' })]);
+
+    expect(await metabaseLogin.verify({ ...input, cookies: cached }, options)).toEqual({
+      ok: false,
+      reason: 'session_unconfirmed',
+    });
+  });
+
+  it('uses the relay fetch when the caller supplies none', async () => {
+    productFetchMock.mockResolvedValueOnce(
+      respond({ status: 200, body: JSON.stringify({ email: EMAIL }) }),
+    );
+
+    const result = await metabaseLogin.verify({ ...input, cookies: cached }, { timeoutMs: 1_000 });
+
+    expect(result).toEqual({ ok: true, cookies: cached });
+    expect(productFetchMock).toHaveBeenCalledOnce();
+    productFetchMock.mockReset();
   });
 });

@@ -106,6 +106,15 @@ describe('validateRows', () => {
     // `null` is "the product told us nothing", which is not the author's mistake.
     expect(validateRows([mapping('lead.email', 'whatever')], null)).toEqual([null]);
   });
+
+  it('keeps the first of two equally close names, so the advice does not flip about', () => {
+    const issues = validateRows(
+      [mapping('lead.email', 'emailAdres')],
+      new Set(['emailAddress', 'emailAds']),
+    );
+
+    expect(issues[0]?.to).toContain('The closest accepted name is “emailAddress”.');
+  });
 });
 
 describe('reviewRows hints', () => {
@@ -164,6 +173,44 @@ describe('reviewRows hints', () => {
 
     expect(issues[0]?.to).toBe('Target field is required. Pick a name this operation accepts.');
     expect(hints).toEqual([null]);
+  });
+
+  it('says nothing when the product declared no type for the target', () => {
+    // `unknown` is the descriptor saying it does not know, so there is nothing to advise against.
+    const OPAQUE: readonly FieldDescriptor[] = [
+      { name: 'payload', label: null, type: 'unknown', required: false },
+    ];
+    const { hints } = reviewRows([mapping('lead.payload', 'payload')], new Set(['payload']), {
+      accepted: OPAQUE,
+      sourceTypes: new Map([['lead.payload', 'string']]),
+    });
+
+    expect(hints).toEqual([null]);
+  });
+
+  it('says nothing about a sampled null or a value the sample did not type', () => {
+    const withNull = reviewRows([mapping('lead.amount', 'budget')], new Set(['budget']), {
+      accepted: BUDGET,
+      sourceTypes: new Map([['lead.amount', 'null']]),
+    });
+    const withUnknown = reviewRows([mapping('lead.amount', 'budget')], new Set(['budget']), {
+      accepted: BUDGET,
+      sourceTypes: new Map([['lead.amount', 'unknown']]),
+    });
+
+    expect(withNull.hints).toEqual([null]);
+    expect(withUnknown.hints).toEqual([null]);
+  });
+
+  it('names the dead end when no conversion bridges the two types', () => {
+    const { hints } = reviewRows([mapping('lead.tags', 'description')], new Set(['description']), {
+      accepted: ESPO,
+      sourceTypes: new Map([['lead.tags', 'array']]),
+    });
+
+    expect(hints[0]?.to).toBe(
+      '“description” expects text, but this path sends a list, and no conversion bridges the two. Map a different source field.',
+    );
   });
 });
 

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Logger } from '@nestjs/common';
 import { fakeRedis, jsonResponse } from '../../../support/fakes';
 import { BrokerEgressService } from '../../../../src/modules/m25-workflow-egress/egress.service';
 import {
@@ -75,6 +76,7 @@ function setup(
     grant?: Record<string, unknown> | null;
     granularity?: string;
     redisCount?: number;
+    redisFail?: Error;
   } = {},
 ) {
   const target = options.target ?? TARGET;
@@ -110,7 +112,10 @@ function setup(
     ),
   };
   const audit = { append: vi.fn(async () => ({ seq: '1', hash: 'h' })) };
-  const redis = fakeRedis({ count: options.redisCount ?? 1 });
+  const redis = fakeRedis({
+    count: options.redisCount ?? 1,
+    ...(options.redisFail === undefined ? {} : { fail: options.redisFail }),
+  });
   const docker = {
     networkEndpoints: vi.fn(async () => []),
     connectNetwork: vi.fn(async () => undefined),
@@ -283,6 +288,132 @@ describe('bounded write sequence', () => {
     expect(result.status).toBe(502);
     expect(result.body?.toString()).toContain('answered 500 to the natural-key lookup');
     expect(productFetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('looks up the natural key without a query when the descriptor declares none', async () => {
+    const descriptor: OperationWrite = {
+      ...WRITE,
+      naturalKey: {
+        lookupPath: '/api/v3/projects',
+        foundPath: 'elements.0.id',
+        field: 'identifier',
+      },
+    };
+    const target = { ...TARGET, operations: [{ ...TARGET.operations[0], write: descriptor }] };
+    const { service } = setup({
+      target,
+      grant: {
+        instanceId: 'inst-projects',
+        operation: 'projects.write',
+        fieldsDigest: writeDescriptorDigest(descriptor),
+        maxPerHour: 2,
+      },
+    });
+    productFetchMock
+      .mockResolvedValueOnce(jsonResponse({ elements: [] }))
+      .mockResolvedValueOnce(jsonResponse({ id: 42 }, { status: 201 }));
+
+    const result = await service.forward({
+      ...REQUEST,
+      body: Buffer.from(JSON.stringify({ name: 'Apollo', identifier: 'apollo-1' }), 'utf8'),
+    });
+
+    expect(result.status).toBe(201);
+    const [lookupUrl] = productFetchMock.mock.calls[0] as [string];
+    expect(lookupUrl).toBe('http://openproject:80/api/v3/projects');
+  });
+
+  it('refuses a descriptor whose lookup names a value the body does not carry', async () => {
+    const descriptor: OperationWrite = {
+      ...WRITE,
+      naturalKey: {
+        ...WRITE.naturalKey,
+        lookupQuery: 'filters=[{"slug":{"values":["{slug}"]}}]',
+      },
+    };
+    const target = { ...TARGET, operations: [{ ...TARGET.operations[0], write: descriptor }] };
+    const { service } = setup({
+      target,
+      grant: {
+        instanceId: 'inst-projects',
+        operation: 'projects.write',
+        fieldsDigest: writeDescriptorDigest(descriptor),
+        maxPerHour: 2,
+      },
+    });
+
+    const result = await service.forward({
+      ...REQUEST,
+      body: Buffer.from(JSON.stringify({ name: 'Apollo', identifier: 'apollo-1' }), 'utf8'),
+    });
+
+    expect(result.status).toBe(502);
+    expect(result.body?.toString()).toContain('references a field this write does not carry');
+    expect(productFetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses rather than creating blind when the lookup cannot be reached', async () => {
+    const { service } = setup();
+    productFetchMock.mockRejectedValue(new Error('socket hang up'));
+
+    const result = await service.forward({
+      ...REQUEST,
+      body: Buffer.from(JSON.stringify({ name: 'Apollo', identifier: 'apollo-1' }), 'utf8'),
+    });
+
+    expect(result.status).toBe(502);
+    expect(result.body?.toString()).toContain('could not be asked whether the record exists');
+    expect(productFetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses when the lookup answer is not JSON', async () => {
+    const { service } = setup();
+    productFetchMock.mockResolvedValue(new Response('<html>not json</html>', { status: 200 }));
+
+    const result = await service.forward({
+      ...REQUEST,
+      body: Buffer.from(JSON.stringify({ name: 'Apollo', identifier: 'apollo-1' }), 'utf8'),
+    });
+
+    expect(result.status).toBe(502);
+    expect(result.body?.toString()).toContain('answered the natural-key lookup with a body');
+    expect(result.body?.toString()).toContain('not JSON');
+  });
+
+  it('fails closed when the write budget cannot be counted', async () => {
+    const { service } = setup({ redisFail: new Error('redis down') });
+    productFetchMock.mockResolvedValue(jsonResponse({ elements: [] }));
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    const result = await service.forward({
+      ...REQUEST,
+      body: Buffer.from(JSON.stringify({ name: 'Apollo', identifier: 'apollo-1' }), 'utf8'),
+    });
+
+    expect(result.status).toBe(503);
+    expect(result.body?.toString()).toContain('UNAVAILABLE');
+    expect(result.body?.toString()).toContain('cannot be checked');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('write budget counter failed'));
+    warn.mockRestore();
+  });
+
+  it('answers a reused write even when the reuse cannot be audited', async () => {
+    const { service, audit } = setup();
+    audit.append.mockRejectedValue(new Error('audit unavailable'));
+    productFetchMock.mockResolvedValue(jsonResponse({ elements: [{ id: 41 }] }));
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    const result = await service.forward({
+      ...REQUEST,
+      body: Buffer.from(JSON.stringify({ name: 'Apollo', identifier: 'apollo-1' }), 'utf8'),
+    });
+
+    expect(result.status).toBe(200);
+    expect(JSON.parse(result.body?.toString() ?? '{}')).toEqual({ id: 41, reused: true });
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('workflow.write.reused could not be audited'),
+    );
+    warn.mockRestore();
   });
 });
 

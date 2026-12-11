@@ -92,6 +92,25 @@ describe('suggestMappings', () => {
     expect(suggestion?.match).toBe('name-only');
   });
 
+  it('claims a leaf once when there is no schema to claim a target against', () => {
+    expect(suggestMappings([sample('lead.email'), sample('lead.email')], [])).toHaveLength(1);
+  });
+
+  it('skips a leaf that folds to no name at all', () => {
+    // `lead.--` has a leaf, but no word in it: `--` is punctuation, not a field name.
+    expect(suggestMappings([sample('lead.--')], [])).toEqual([]);
+  });
+
+  it('prefers the shortest of the names that start with the leaf', () => {
+    const [suggestion] = suggestMappings(
+      [sample('lead.name')],
+      [descriptor('nameLongform'), descriptor('nameExtra')],
+    );
+
+    expect(suggestion?.to).toBe('nameExtra');
+    expect(suggestion?.match).toBe('prefix');
+  });
+
   it('adds the conversion the type difference needs, and never one for a plain copy', () => {
     const [textToNumber] = suggestMappings(
       [sample('lead.budget')],
@@ -117,6 +136,24 @@ describe('conversionFor', () => {
     expect(conversionFor('array', 'string')).toBeNull();
     expect(conversionFor('unknown', 'number')).toBeNull();
     expect(conversionFor('string', 'string')).toBeNull();
+  });
+
+  it('bridges the pairs the catalogue names, in either direction', () => {
+    expect(conversionFor('string', 'boolean')).toBe('boolean');
+    expect(conversionFor('number', 'boolean')).toBe('boolean');
+    expect(conversionFor('boolean', 'string')).toBe('text');
+    expect(conversionFor('boolean', 'number')).toBe('number');
+  });
+
+  it('offers nothing for a pair no conversion can bridge', () => {
+    expect(conversionFor('number', 'date')).toBeNull();
+    expect(conversionFor('boolean', 'date')).toBeNull();
+    expect(conversionFor('boolean', 'boolean')).toBeNull();
+    expect(conversionFor('string', 'object')).toBeNull();
+    expect(conversionFor('string', 'array')).toBeNull();
+    expect(conversionFor('string', 'unknown')).toBeNull();
+    expect(conversionFor('null', 'string')).toBeNull();
+    expect(conversionFor('object', 'string')).toBeNull();
   });
 
   it('prints the catalogue label, and falls back to the name for an unknown conversion', () => {

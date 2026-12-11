@@ -572,6 +572,71 @@ describe('brokered call to a product', () => {
     expect(result.status).toBe(405);
     expect(productFetchMock).not.toHaveBeenCalled();
   });
+
+  it('reports a sign-in driver that throws instead of returning a verdict', async () => {
+    const { service } = setup({ variable: 'admin', secret: 'seed-pass' });
+    signInMock.mockRejectedValue(new Error('login page changed'));
+
+    const result = await service.forward(read());
+
+    expect(result.status).toBe(502);
+    expect(result.body?.toString()).toContain('login page changed');
+    expect(productFetchMock).not.toHaveBeenCalled();
+  });
+
+  it('stringifies a sign-in rejection that is not an Error', async () => {
+    const { service } = setup({ variable: 'admin', secret: 'seed-pass' });
+    signInMock.mockRejectedValue('driver exploded');
+
+    const result = await service.forward(read());
+
+    expect(result.status).toBe(502);
+    expect(result.body?.toString()).toContain('driver exploded');
+  });
+
+  it('reports a Metabase deployment that cannot be reached to sign in', async () => {
+    const { service } = setup({
+      target: METABASE_TARGET,
+      credentials: { MB_ADMIN_EMAIL: 'admin@example.test', MB_ADMIN_PASSWORD: 'mb-pass' },
+    });
+    productFetchMock.mockRejectedValue(new Error('connect ECONNREFUSED'));
+
+    const result = await service.forward(read({ entryKey: 'D11-01', operation: 'dashboard.read' }));
+
+    expect(result.status).toBe(502);
+    expect(result.body?.toString()).toContain('could not be reached to sign the platform in');
+    expect(result.body?.toString()).toContain('connect ECONNREFUSED');
+  });
+
+  it('reports a Metabase sign-in that carries no session id', async () => {
+    const { service } = setup({
+      target: METABASE_TARGET,
+      credentials: { MB_ADMIN_EMAIL: 'admin@example.test', MB_ADMIN_PASSWORD: 'mb-pass' },
+    });
+    productFetchMock.mockResolvedValue(new Response('{}', { status: 200 }));
+
+    const result = await service.forward(read({ entryKey: 'D11-01', operation: 'dashboard.read' }));
+
+    expect(result.status).toBe(502);
+    expect(result.body?.toString()).toContain('without a session id');
+  });
+
+  it('reports a Metabase sign-in whose body cannot be read as a missing session', async () => {
+    const { service } = setup({
+      target: METABASE_TARGET,
+      credentials: { MB_ADMIN_EMAIL: 'admin@example.test', MB_ADMIN_PASSWORD: 'mb-pass' },
+    });
+    productFetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.reject(new Error('invalid json')),
+    });
+
+    const result = await service.forward(read({ entryKey: 'D11-01', operation: 'dashboard.read' }));
+
+    expect(result.status).toBe(502);
+    expect(result.body?.toString()).toContain('without a session id');
+  });
 });
 
 describe('field discovery through the product credential', () => {
