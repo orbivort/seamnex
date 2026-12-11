@@ -86,12 +86,16 @@ For a host real people will use, there is one documented install:
 pnpm bootstrap
 ```
 
-It is safe to run twice, and it does not fetch the catalogue.
+It is safe to run twice, and it does not fetch the catalogue. That install is loopback-only; a host
+the internet reaches uses `pnpm bootstrap:production`, which publishes 80/443, issues real
+certificates and signs in real accounts — see [`docs/operations/production.md`](docs/operations/production.md).
 
 ## Documentation
 
 - [`docs/operations/bootstrap.md`](docs/operations/bootstrap.md) — host install, and what it does
   not do.
+- [`docs/operations/production.md`](docs/operations/production.md) — the public deployment: one
+  origin, ACME, real identities, and the day-2 commands.
 - [`docs/operations/catalog-repo-format.md`](docs/operations/catalog-repo-format.md) — catalogue
   layout and rules.
 - [`docs/operations/certificates.md`](docs/operations/certificates.md) — the dev CA and the edge's

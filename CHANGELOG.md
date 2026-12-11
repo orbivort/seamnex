@@ -23,6 +23,14 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 
 ### Added
 
+- **A production deployment package** — `docker/compose.prod.yml` runs the platform on a public host:
+  one origin for the console (`/`), the portal (`/portal/`) and the API (`/api/v1`), a web image that
+  serves both bundles from nginx, Let's Encrypt certificates for `app.<domain>` and `auth.<domain>`,
+  products on `<slug>.<domain>`, loopback-only admin ports, a limit and a probe per service, and the
+  `backup-runner` and `trigger-ingress` roles the development stack omits. `pnpm bootstrap:production`
+  prepares `/var/lib/seamnex`, renders the realm and the edge routers from the tracked sources, refuses
+  an `.env` that still holds a placeholder, and verifies the public URL (`NFR-6.2`, `NFR-5.2`, `AC-19`,
+  `S-9`, ADR-BE-46).
 - **Bounded writes for account-wide products** — a workflow may create records in products once
   the domain owner grants that declared operation. The broker validates the body against
   the catalogue's writable fields, returns the existing record on a natural-key match,
@@ -35,6 +43,10 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 
 ### Changed
 
+- **The stack entry points name the stack** — `scripts/compose.mjs`, `scripts/kc-admin.mjs` and
+  `scripts/bootstrap.mjs` resolve `docker/compose.dev.yml` or `docker/compose.prod.yml` from
+  `SEAMNEX_STACK` instead of hard-coding the development file, and `pnpm check:compose` proves the two
+  files pin a shared image to the same reference (`NFR-6.1`).
 - **Product mark** — the "SN" monogram is replaced by the seam mark across the portal header, the
   console rail, the boot splash and the tab icon; `BrandMark` owns the drawing and the brand-icon
   gate compares every surface against its path data.

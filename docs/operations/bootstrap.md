@@ -9,6 +9,10 @@ reference instance set).
 The procedure is `pnpm bootstrap`. This page says what it does, what it does not do, and how to prove
 it worked.
 
+This is the **loopback** install: `docker/compose.dev.yml`, no public DNS name, the realm's `dev-*`
+accounts. A host the internet reaches uses [`production.md`](production.md) instead — same procedure
+shape, `docker/compose.prod.yml`, ACME on a real domain and real accounts.
+
 ## Prerequisites
 
 | Requirement  | Detail                                                                                        |
@@ -228,14 +232,14 @@ answer yes to all of them.
 
 ## What this does not do
 
-| Gap                                 | Why, and where it is tracked                                                                                                                                                                                  |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ACME certificates                   | The edge terminates TLS, but the install has no public DNS name to validate one. A real deployment sets `SEAMNEX_EDGE_TLS_MODE=acme`, supplies `SEAMNEX_TRAEFIK_ACME_EMAIL` and publishes 80/443 (ADR-BE-39). |
-| Production identities               | The realm import ships `dev-*` accounts; provisioning real users is not solved.                                                                                                                               |
-| A hosted console                    | The console is Vite (`pnpm dev:console`), not a container.                                                                                                                                                    |
-| Off-host restore                    | Recovery is a console procedure (Recovery screen), not a bootstrap step.                                                                                                                                      |
-| A console "bootstrap review" screen | AC-37's remaining half: it needs an API operation, not a runbook.                                                                                                                                             |
-| Firewall and OS hardening           | The host's responsibility; this install assumes a trusted network.                                                                                                                                            |
+| Gap                                 | Why, and where it is tracked                                                                                                                                                                                |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ACME certificates                   | The edge terminates TLS, but the install has no public DNS name to validate one. [`production.md`](production.md) is the install that publishes 80/443 and issues real certificates (ADR-BE-39, ADR-BE-46). |
+| Production identities               | The realm import ships `dev-*` accounts; [`production.md`](production.md) renders the realm without them and creates real accounts.                                                                         |
+| A hosted console                    | The console is Vite (`pnpm dev:console`), not a container.                                                                                                                                                  |
+| Off-host restore                    | Recovery is a console procedure (Recovery screen), not a bootstrap step.                                                                                                                                    |
+| A console "bootstrap review" screen | AC-37's remaining half: it needs an API operation, not a runbook.                                                                                                                                           |
+| Firewall and OS hardening           | The host's responsibility; this install assumes a trusted network.                                                                                                                                          |
 
 ## Portability
 

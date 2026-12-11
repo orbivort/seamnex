@@ -1,0 +1,78 @@
+# The platform's own routers, rendered per host by `scripts/render-edge-routes.mjs` (ADR-BE-46).
+#
+# This is a template, not a file Traefik reads: the file provider does not interpolate the
+# environment, and the hostname is the one value that must not be hardcoded. The bootstrap replaces
+# `__PUBLIC_HOST__` and `__IDP_HOST__` and writes `/var/lib/seamnex/traefik-dynamic/platform.yml`,
+# which the edge watches (the development stack writes `temp/traefik/dynamic/platform.yml` instead).
+# Editing the rendered file by hand is pointless: the next bootstrap overwrites it.
+#
+# Three properties are load-bearing:
+#
+#   1. Every rule names its host. The development edge routes `PathPrefix('/api/v1')` without one,
+#      which is harmless on a loopback-only stack and wrong in public: a product host's own `/api/v1`
+#      would reach the platform API.
+#   2. `platform-api` outranks `platform-web`. Both would match `/api/v1/...`; the explicit priority
+#      makes the choice a decision rather than a property of rule length.
+#   3. Every router names `certResolver: seamnex`. The resolver is declared in
+#      `docker/traefik/traefik.prod.yml`; a router that omits it serves Traefik's own default
+#      certificate, which no browser trusts.
+#
+# The Keycloak admin console is not a public surface: `KC_HOSTNAME_ADMIN` pins it to the published
+# loopback port, so the operator reaches it through an SSH tunnel rather than through this router.
+
+http:
+  routers:
+    platform-api:
+      rule: 'Host(`__PUBLIC_HOST__`) && PathPrefix(`/api/v1`)'
+      entryPoints: [websecure]
+      priority: 200
+      service: platform-api
+      middlewares: [platform-headers]
+      tls:
+        certResolver: seamnex
+
+    platform-web:
+      rule: 'Host(`__PUBLIC_HOST__`)'
+      entryPoints: [websecure]
+      priority: 100
+      service: platform-web
+      middlewares: [platform-headers]
+      tls:
+        certResolver: seamnex
+
+    platform-idp:
+      rule: 'Host(`__IDP_HOST__`)'
+      entryPoints: [websecure]
+      priority: 100
+      service: platform-idp
+      middlewares: [platform-headers]
+      tls:
+        certResolver: seamnex
+
+  services:
+    platform-api:
+      loadBalancer:
+        servers:
+          - url: http://api:8080
+
+    platform-web:
+      loadBalancer:
+        servers:
+          - url: http://web:8080
+
+    platform-idp:
+      loadBalancer:
+        servers:
+          - url: http://keycloak:8080
+
+  middlewares:
+    # The API sets nosniff/frame/referrer itself (`apps/api/src/common/create-app.ts`) and HSTS when
+    # it runs in production; the static tier cannot set HSTS because it never sees TLS. Setting the
+    # set once at the edge makes the three surfaces agree.
+    platform-headers:
+      headers:
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        contentTypeNosniff: true
+        frameDeny: true
+        referrerPolicy: no-referrer

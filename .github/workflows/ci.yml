@@ -312,6 +312,10 @@ jobs:
       # invisible in review. Resolve every reference before building anything.
       - name: image references resolve
         run: pnpm check:images
+      # Two stacks are two places to bump a pin, and a reference that moves in one file is how a host
+      # runs something the review never saw. Offline: it compares the files, not a registry.
+      - name: dev and production stacks agree on their pins
+        run: pnpm check:compose
       # The version comes from the ref, never from a manifest: on a tag build the image must report
       # the release it belongs to, and on a branch build the placeholder must say there is none.
       - name: resolve build identity

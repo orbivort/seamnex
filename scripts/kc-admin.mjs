@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { parseEnv } from 'node:util';
+import { resolveComposeFile } from './lib/compose-file.mjs';
 import {
   KC_ADMIN_CLIENT_ID,
   KC_PROBE_USERNAME,
@@ -14,6 +16,7 @@ import {
   stackDeclaresKeycloak,
   waitForKeycloak,
 } from './lib/kc-admin.mjs';
+import { ownForContainer } from './lib/preflight.mjs';
 
 /**
  * `pnpm kc:admin` — make the platform's Keycloak admin client exist (4D.1, ADR-BE-23).
@@ -38,7 +41,10 @@ const USAGE =
 
 const root = dirname(import.meta.dirname);
 const envPath = join(root, '.env');
-const composeFile = join(root, 'docker', 'compose.dev.yml');
+// `SEAMNEX_STACK` (or the caller's environment) decides which file the detection reads; the
+// production bootstrap exports it, so a reconcile it starts inspects the production stack.
+const stack = resolveComposeFile(root);
+const composeFile = stack.path;
 
 function log(message) {
   process.stdout.write(`[kc-admin] ${message}\n`);
@@ -188,6 +194,9 @@ if (flags.check) {
   process.exit(1);
 }
 
+// The lock lives in the checkout, so it has to exist before the first acquisition — a production
+// host may run this before anything else has written to `temp/`.
+mkdirSync(join(root, 'temp'), { recursive: true });
 const lock = acquireBootstrapLock(join(root, 'temp', '.kc-admin-bootstrap.lock'), { log });
 if (lock === null) {
   log('another run holds the bootstrap lock; it is doing the same idempotent work');
@@ -195,7 +204,25 @@ if (lock === null) {
 }
 
 try {
-  const files = ensureKeycloakFiles(root, log);
+  // A production install names absolute paths under its state tree and gets a random probe
+  // password; the development tree keeps `temp/` and the account its realm actually ships.
+  const files = ensureKeycloakFiles(
+    root,
+    log,
+    stack.production
+      ? {
+          secretPath,
+          probePath: resolveFromRoot(
+            env.SEAMNEX_SSO_PROBE_PASSWORD_FILE ?? join(root, 'temp', 'sso-probe-password'),
+          ),
+          probeContents: `${randomBytes(24).toString('base64url')}\n`,
+        }
+      : {},
+  );
+  if (stack.production) {
+    ownForContainer(files.secretPath, log);
+    ownForContainer(files.probePath, log);
+  }
   await provisionKeycloakAdminClient({
     url,
     realm,
@@ -207,10 +234,11 @@ try {
   log(`${KC_ADMIN_CLIENT_ID} is ready; the API mounts ${files.secretPath}`);
 
   /**
-   * The probe identity is a development account written into the realm. The installer only creates
-   * it when the environment declares one (`SEAMNEX_SSO_PROBE_USERNAME`), so an automatic run cannot
-   * seed a test user into a realm that never asked for it; an explicit `pnpm kc:admin` keeps the
-   * historical behaviour.
+   * The account the SSO check signs in as. In development it is the realm's `dev-user`; in
+   * production it is whichever name the environment declares, with a random password the API reads
+   * from the mounted file. The installer only creates it when `SEAMNEX_SSO_PROBE_USERNAME` is set,
+   * so an automatic run cannot seed a test user into a realm that never asked for it; an explicit
+   * `pnpm kc:admin` keeps the historical behaviour.
    */
   const declaredProbeUser = (env.SEAMNEX_SSO_PROBE_USERNAME ?? '').trim();
   const createProbeUser = flags.probeUser && (flags.auto ? declaredProbeUser.length > 0 : true);

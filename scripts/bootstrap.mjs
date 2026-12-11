@@ -4,7 +4,9 @@ import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseEnv } from 'node:util';
+import { resolveComposeFile, stackMode } from './lib/compose-file.mjs';
 import { pnpmCommandLine } from './lib/pnpm.mjs';
+import { prepareProduction } from './lib/preflight.mjs';
 
 /**
  * NFR-6.2 / NFR-6.3 — one documented bootstrap, idempotent and re-runnable.
@@ -22,10 +24,16 @@ import { pnpmCommandLine } from './lib/pnpm.mjs';
  * a summary of what is now reachable and what still needs a human (NFR-6.2's timing budget, S-9's
  * "unfamiliar operator").
  *
+ * `--production` is the same procedure against `docker/compose.prod.yml` (ADR-BE-46, AC-19): the
+ * state tree under `/var/lib/seamnex`, the rendered realm and routers, and a readiness check that
+ * goes through the public edge rather than the loopback port, because "reachable over HTTPS" is the
+ * exit evidence and a healthy container is not it.
+ *
  * Usage:
- *   pnpm bootstrap            # install, or repair, a host
- *   pnpm bootstrap --check    # verify an install; changes nothing
- *   pnpm bootstrap --wait=300 # readiness deadline in seconds (default 240)
+ *   pnpm bootstrap                    # install, or repair, a development host
+ *   pnpm bootstrap --check            # verify an install; changes nothing
+ *   pnpm bootstrap --wait=300         # readiness deadline in seconds (240 dev, 600 production)
+ *   pnpm bootstrap:production         # install, or repair, a production host
  */
 
 const root = dirname(import.meta.dirname);
@@ -34,7 +42,11 @@ const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 
 const argv = process.argv.slice(2);
 const checkOnly = argv.includes('--check');
-const waitSeconds = numberArgument('--wait', 240);
+const production = argv.includes('--production') || stackMode(process.env) === 'production';
+// Exported so the child (`scripts/compose.mjs`, `scripts/kc-admin.mjs`) resolves the same stack
+// without the operator repeating the flag.
+if (production) process.env.SEAMNEX_STACK = 'production';
+const waitSeconds = numberArgument('--wait', production ? 600 : 240);
 
 /**
  * `pnpm` is a `.cmd` shim on Windows and cannot be spawned without a shell there (Node's fix for
@@ -54,9 +66,11 @@ function runPnpm(args, options = {}) {
 /**
  * The published API port. `docker/compose.dev.yml` maps `127.0.0.1:8080` to the container's 8080
  * unconditionally, so this is the port that exists on the host regardless of `PORT` — using `PORT`
- * here would poll a port nothing published.
+ * here would poll a port nothing published. The production stack publishes no API port at all: it is
+ * reached through the edge, so `waitForReady` takes the public URL instead.
  */
 const API_BASE_URL = 'http://127.0.0.1:8080/api/v1';
+const logsCommand = production ? 'pnpm prod:stack:logs' : 'pnpm dev:stack:logs';
 
 const problems = [];
 const warnings = [];
@@ -176,6 +190,10 @@ function checkDocker() {
  * `.env` is the install's identity: the database password, the identity provider, the ports. Creating
  * it from the example is right for a first run and wrong for a re-run — re-copying would discard an
  * operator's edits — so an existing file is never touched.
+ *
+ * A production host is seeded from `.env.production.example`, whose every `[required]` value is a
+ * placeholder. The preflight names each one, so the flow is "copy, fill in, run again" rather than
+ * "start with a published password".
  */
 function ensureEnvFile() {
   if (existsSync(envPath)) {
@@ -186,8 +204,14 @@ function ensureEnvFile() {
     fail('there is no .env, so nothing is installed to check. Run `pnpm bootstrap` first.');
     return false;
   }
-  copyFileSync(join(root, '.env.example'), envPath);
-  log('created .env from .env.example — review it before exposing this host');
+  const example = production ? '.env.production.example' : '.env.example';
+  copyFileSync(join(root, example), envPath);
+  log(
+    production
+      ? 'created .env from .env.production.example — every [required] value is a placeholder; ' +
+          'edit it, then run again'
+      : 'created .env from .env.example — review it before exposing this host',
+  );
   return true;
 }
 
@@ -197,13 +221,15 @@ function ensureEnvFile() {
  * `--frozen-lockfile` matters: an install that resolves fresh ranges is not the install that was
  * tested, and NFR-6.3's "same procedure on another host" means the same dependency graph. A warm tree
  * makes this a ledger read. `mocks:init` writes the untracked MSW worker the SPAs import, so a clean
- * clone's console can render without a manual step the runbook would otherwise have to remember.
+ * clone's console can render without a manual step the runbook would otherwise have to remember — a
+ * development affordance, so a production host skips it: the built bundle never starts the worker.
  */
 function installWorkspace() {
-  for (const [label, args] of [
-    ['installing workspace dependencies', ['install', '--frozen-lockfile']],
-    ['generating the mock service worker (untracked)', ['mocks:init']],
-  ]) {
+  const steps = [['installing workspace dependencies', ['install', '--frozen-lockfile']]];
+  if (!production) {
+    steps.push(['generating the mock service worker (untracked)', ['mocks:init']]);
+  }
+  for (const [label, args] of steps) {
     log(label);
     const result = runPnpm(args, { stdio: 'inherit' });
     if ((result.status ?? 1) !== 0) {
@@ -223,7 +249,7 @@ function bringUpStack() {
   });
   if ((result.status ?? 1) !== 0) {
     fail(
-      'the stack did not come up. Inspect it with `pnpm dev:stack:logs`, and re-run this command — ' +
+      `the stack did not come up. Inspect it with \`${logsCommand}\`, and re-run this command — ` +
         'every step is idempotent, so a partial install is repaired rather than duplicated.',
     );
     return false;
@@ -236,8 +262,9 @@ function bringUpStack() {
  *
  * The seed is deterministic and idempotent (its own header says so) and it is what grants the realm's
  * `dev-*` accounts their role bindings — without it the console signs in and every screen is empty,
- * which reads as a broken install. `catalog:project` is content-hash driven, so a warm host pays one
- * read per file.
+ * which reads as a broken install. Those accounts do not exist on a production realm, so that step is
+ * development-only; a production identity mirror is filled by the sync worker from real Keycloak
+ * users. `catalog:project` is content-hash driven, so a warm host pays one read per file.
  *
  * Neither step fetches anything (ADR-BE-42): the catalogue is a checkout, and a host that has not
  * synced one starts with an empty catalogue on purpose. The closing note names that step instead of
@@ -245,10 +272,15 @@ function bringUpStack() {
  */
 function projectData(env) {
   const databaseUrl = env.DATABASE_URL ?? process.env.DATABASE_URL ?? '';
-  for (const [label, args] of [
-    ['seeding identity and projecting the catalogue checkout', ['--filter', '@seamnex/db', 'seed']],
-    ['projecting the catalogue environment schemas', ['catalog:project']],
-  ]) {
+  const steps = [];
+  if (!production) {
+    steps.push([
+      'seeding identity and projecting the catalogue checkout',
+      ['--filter', '@seamnex/db', 'seed'],
+    ]);
+  }
+  steps.push(['projecting the catalogue environment schemas', ['catalog:project']]);
+  for (const [label, args] of steps) {
     log(label);
     const result = runPnpm(args, {
       stdio: 'inherit',
@@ -270,8 +302,14 @@ function projectData(env) {
  * Readiness is checked here rather than trusted from `up --wait`: compose's healthcheck proves the
  * container's socket answers, this proves the API answers on the host's port with its dependencies
  * reachable — which is what "a working platform" means to the operator reading the runbook.
+ *
+ * The production stack publishes no API port, so its check is the public URL through the edge: the
+ * certificate, the DNS record and the routers are all part of "installed", and a loopback probe would
+ * report success for a host nobody can reach (AC-19).
  */
-async function waitForReady() {
+async function waitForReady(env) {
+  if (production) return waitForPublicReady(env);
+
   const deadline = Date.now() + waitSeconds * 1_000;
   let lastError = '';
   while (Date.now() < deadline) {
@@ -295,7 +333,73 @@ async function waitForReady() {
   }
   fail(
     `the API did not become ready at ${API_BASE_URL}/readyz within ${waitSeconds} s (${lastError}). ` +
-      'Read `pnpm dev:stack:logs api`; the stack is up but the platform is not served.',
+      `Read \`${logsCommand} api\`; the stack is up but the platform is not served.`,
+  );
+  return false;
+}
+
+/**
+ * The public check, plus a diagnosis when it fails.
+ *
+ * A failure here has three possible owners — the API, the edge, or DNS/TLS — and the operator cannot
+ * tell them apart from a fetch error. So the timeout path asks the API from inside the network: if
+ * that answers, the platform is installed and the edge is what is not serving, which is a different
+ * runbook entry than a crash-looping API.
+ */
+async function waitForPublicReady(env) {
+  const host = (env.SEAMNEX_PUBLIC_HOSTNAME ?? '').trim();
+  const url = `https://${host}/api/v1/readyz`;
+  const deadline = Date.now() + waitSeconds * 1_000;
+  let lastError = '';
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+      if (response.ok) {
+        const report = await response.json();
+        const dependencies = (report.dependencies ?? [])
+          .map((dependency) => `${dependency.name}:${dependency.ok ? 'ok' : 'down'}`)
+          .join(', ');
+        log(`ready at ${url} (${dependencies || 'no dependencies reported'})`);
+        return true;
+      }
+      lastError = `HTTP ${response.status}`;
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+    }
+    await sleep(2_000);
+  }
+
+  let diagnosis =
+    'the API could not be probed from inside the network, so the cause is not narrowed down';
+  try {
+    const compose = resolveComposeFile(root);
+    const inside = run(
+      'docker',
+      [
+        'compose',
+        '--env-file',
+        envPath,
+        '-f',
+        compose.path,
+        'exec',
+        '-T',
+        'api',
+        'wget',
+        '-qO-',
+        'http://127.0.0.1:8080/api/v1/readyz',
+      ],
+      { stdio: 'ignore' },
+    );
+    diagnosis =
+      inside.status === 0
+        ? 'the API answers inside the network, so the edge, the DNS record or the certificate is what is not ready'
+        : 'the API does not answer inside the network either, so the platform itself is not ready';
+  } catch {
+    // The stack file could not be resolved; the message below still names the URL and the logs.
+  }
+  fail(
+    `the platform did not answer at ${url} within ${waitSeconds} s (${lastError}). ` +
+      `${diagnosis}. Read \`${logsCommand} traefik\` and \`${logsCommand} api\`.`,
   );
   return false;
 }
@@ -305,6 +409,10 @@ async function waitForReady() {
 // ---------------------------------------------------------------------------------------------
 
 function reportPosture(env) {
+  if (production) {
+    reportProductionPosture(env);
+    return;
+  }
   if ((env.POSTGRES_PASSWORD ?? '').startsWith('seamnex_dev_password')) {
     warn(
       'POSTGRES_PASSWORD is the example value. Change it (and DATABASE_URL, and not the volume) ' +
@@ -352,24 +460,77 @@ function reportPosture(env) {
 // Main
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * What a production install still needs a human for.
+ *
+ * Every line is a decision the install cannot make: an account, a catalogue tag, a mail route, an
+ * alert receiver, a key escrow. Stating them is the difference between "the stack is up" and "this
+ * host is operable" (S-9).
+ */
+function reportProductionPosture(env) {
+  const publicHost = env.SEAMNEX_PUBLIC_HOSTNAME ?? 'this host';
+  const idpHost = env.SEAMNEX_IDP_HOSTNAME ?? 'the identity provider';
+  log(
+    `the first account is created in Keycloak (https://${idpHost}); its admin console answers on ` +
+      `127.0.0.1:${env.SEAMNEX_KC_HOST_PORT ?? '8082'} through a tunnel, and that account then signs ` +
+      'in to the console',
+  );
+  log('the catalogue is empty until `pnpm catalog:sync --ref <tag>` serves a tag');
+  log(
+    'notifications are delivered to Mailpit on 127.0.0.1:8025, not to an inbox; a real mail path is ' +
+      'still a gap',
+  );
+  log(
+    'Prometheus evaluates the alert rules, but no Alertmanager is configured: add a receiver before ' +
+      'relying on them',
+  );
+  log(
+    'backups need the age identity in /var/lib/seamnex/secrets/age-identity, and the root key beside ' +
+      'it must be escrowed — without it stored credentials cannot be decrypted after a host loss',
+  );
+  log(`console https://${publicHost}/ · portal https://${publicHost}/portal/`);
+}
+
 async function main() {
   log(checkOnly ? 'checking an existing install' : 'bootstrapping this host');
+  if (production) log('stack: docker/compose.prod.yml');
 
   const prerequisites = checkNode() && checkPnpm() && checkDocker();
   const hasEnv = ensureEnvFile();
   const env = readEnv();
 
+  /** The production preflight, with its refusals reported as this run's problems. */
+  const prepare = () => {
+    try {
+      const prepared = prepareProduction({ root, env, check: checkOnly, log, warn });
+      for (const problem of prepared.problems) fail(problem);
+      return prepared.problems.length === 0;
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error));
+      return false;
+    }
+  };
+
   if (checkOnly) {
     if (prerequisites && hasEnv) {
-      await waitForReady();
-      reportPosture(env);
+      if (production) {
+        // A check that cannot pass its own preflight has nothing to probe.
+        if (prepare()) {
+          await waitForReady(env);
+          reportPosture(env);
+        }
+      } else {
+        await waitForReady(env);
+        reportPosture(env);
+      }
     }
   } else if (prerequisites && hasEnv) {
     // The datastores have to be up before the seed can reach them, and `compose.mjs up` applies the
     // schema first, so the order below is: workspace, stack, data, readiness — not data, stack.
-    if (installWorkspace() && bringUpStack()) {
+    const ready = production ? prepare() : true;
+    if (ready && installWorkspace() && bringUpStack()) {
       projectData(env);
-      await waitForReady();
+      await waitForReady(env);
       reportPosture(env);
     }
   }
@@ -382,22 +543,37 @@ async function main() {
     return;
   }
 
-  process.stdout.write(
-    [
-      '',
-      '[bootstrap] this host is installed and verified.',
-      '  API                      http://127.0.0.1:8080/api/v1/healthz',
-      '  Readiness                http://127.0.0.1:8080/api/v1/readyz',
-      '  Keycloak                 http://127.0.0.1:8082 (realm: ' +
-        `${env.SEAMNEX_KEYCLOAK_REALM ?? 'seamnex'})`,
-      '  Console                  pnpm dev:console  (Vite on 5174; not part of this stack)',
-      '  Sign in as               dev-admin (the realm import provisions the dev accounts)',
-      '',
-      '  Next: follow docs/operations/bootstrap.md — deploy a product from the',
-      '  console, then take a backup. That deployment is S-9’s evidence, not this line.',
-      '',
-    ].join('\n'),
-  );
+  const summary = production
+    ? [
+        '',
+        '[bootstrap] this host is installed and verified.',
+        `  Console                  https://${env.SEAMNEX_PUBLIC_HOSTNAME}/`,
+        `  Portal                   https://${env.SEAMNEX_PUBLIC_HOSTNAME}/portal/`,
+        `  Identity provider        https://${env.SEAMNEX_IDP_HOSTNAME}/realms/${
+          env.SEAMNEX_KEYCLOAK_REALM ?? 'seamnex'
+        }`,
+        `  Products                 https://<slug>.${env.SEAMNEX_INGRESS_DOMAIN}/`,
+        '',
+        '  Next: create the first operator in Keycloak, sync a catalogue tag, deploy one product,',
+        "  then take a backup. That deployment is AC-19's evidence, not this line.",
+        '',
+      ].join('\n')
+    : [
+        '',
+        '[bootstrap] this host is installed and verified.',
+        '  API                      http://127.0.0.1:8080/api/v1/healthz',
+        '  Readiness                http://127.0.0.1:8080/api/v1/readyz',
+        '  Keycloak                 http://127.0.0.1:8082 (realm: ' +
+          `${env.SEAMNEX_KEYCLOAK_REALM ?? 'seamnex'})`,
+        '  Console                  pnpm dev:console  (Vite on 5174; not part of this stack)',
+        '  Sign in as               dev-admin (the realm import provisions the dev accounts)',
+        '',
+        '  Next: follow docs/operations/bootstrap.md — deploy a product from the',
+        '  console, then take a backup. That deployment is S-9’s evidence, not this line.',
+        '',
+      ].join('\n');
+
+  process.stdout.write(summary);
 }
 
 await main();

@@ -4,8 +4,9 @@
  * `docker/images.json` is the authority for every image this repository starts. This script proves
  * four things a reviewer cannot see in a diff, and only the last of them needs the network:
  *
- *   1. every registry `image:` in `docker/compose.dev.yml` is named by the manifest, and every
- *      `devStack` entry is still used by a service;
+ *   1. every registry `image:` in `docker/compose.dev.yml` and `docker/compose.prod.yml` is named by
+ *      the manifest, every `devStack` entry is still used by a dev service, and every `prodStack`
+ *      entry is still used by a production service;
  *   2. the scanner default in `.env.example` and in the compose environment is the manifest's;
  *   3. `apps/api/src/common/docker/images.generated.ts` is what `pnpm images:generate` would write,
  *      and every repository in the manifest has a row in `THIRD-PARTY-NOTICES.md`;
@@ -33,23 +34,18 @@ import {
   renderModule,
   repositoryOf,
 } from './image-manifest.mjs';
+import { collectComposeImages } from './lib/compose-images.mjs';
 
 const run = promisify(execFile);
 const root = resolve(process.cwd());
 const asJson = process.argv.includes('--json');
 const offlineOnly = process.argv.includes('--offline');
 
-const COMPOSE_FILE = 'docker/compose.dev.yml';
-const DOCKERFILE_GLOBS = ['apps/api/Dockerfile'];
+const COMPOSE_FILES = ['docker/compose.dev.yml', 'docker/compose.prod.yml'];
+const DOCKERFILE_GLOBS = ['apps/api/Dockerfile', 'docker/web/Dockerfile'];
 const ENV_EXAMPLE = '.env.example';
 const NOTICES = 'THIRD-PARTY-NOTICES.md';
 
-const IMAGE_LINE = /^\s*image:\s*['"]?([^'"\s#]+)['"]?/;
-// A compose service is a two-space key; its properties are four-space keys. Both patterns are
-// anchored to that indentation so an `image:` under anything else (an anchor body, a volume) cannot
-// be mistaken for a service's own reference.
-const SERVICE_LINE = /^ {2}([A-Za-z0-9._-]+):\s*$/;
-const BUILD_LINE = /^ {4}build:/;
 // `[ \t]` instead of `\s` on both sides of the literal: `\s*\s+` would let the two quantifiers
 // split a long run of whitespace between them, which is quadratic on a line that never matches.
 // The optional `--platform` group nests a `+` inside a `?`, which is why the rule still reports it;
@@ -59,57 +55,27 @@ const BUILD_LINE = /^ {4}build:/;
 const FROM_LINE = /^[ \t]*FROM[ \t]+(?:--platform=\S+[ \t]+)?([^\s#]+)/i;
 
 /**
- * Every compose `image:` in a file, tagged with whether its own service declares `build:`.
+ * Every compose reference in the workspace, with local builds resolved per file.
  *
- * The flag has to be decided per service, and `build:` may appear after `image:` (`api` declares
- * them in that order), so the file is read once into service blocks rather than line by line.
- *
- * @returns {{ file: string, line: number, ref: string, builds: boolean }[]}
+ * @returns {{ file: string, line: number, ref: string, local: boolean, kind: 'compose' | 'dockerfile' }[]}
  */
-function collectComposeImages(file) {
-  const path = join(root, file);
-  if (!existsSync(path)) return [];
-
-  const out = [];
-  let current = null;
-  const flush = () => {
-    if (current === null) return;
-    for (const image of current.images) out.push({ ...image, builds: current.builds });
-    current = null;
-  };
-
-  readFileSync(path, 'utf8')
-    .split(/\r?\n/)
-    .forEach((text, index) => {
-      if (SERVICE_LINE.test(text)) {
-        flush();
-        current = { images: [], builds: false };
-        return;
-      }
-      if (current === null) return;
-      if (BUILD_LINE.test(text)) current.builds = true;
-      const match = IMAGE_LINE.exec(text);
-      if (match?.[1] !== undefined) current.images.push({ file, line: index + 1, ref: match[1] });
-    });
-  flush();
-  return out;
-}
-
-/** @returns {{ file: string, line: number, ref: string, local: boolean, kind: 'compose' | 'dockerfile' }[]} */
 function collect() {
   const found = [];
-  const compose = collectComposeImages(COMPOSE_FILE);
-  // `deploy-worker`, `status-sampler` and the rest reuse the image `api` builds without declaring a
-  // build of their own, so "local" is a property of the *name*, not of the one service that builds
-  // it. Any service that builds an image makes every reference to that name local.
-  const builtHere = new Set(compose.filter((entry) => entry.builds).map((entry) => entry.ref));
-  for (const entry of compose) {
-    const { builds, ...reference } = entry;
-    found.push({
-      ...reference,
-      local: builds || builtHere.has(entry.ref),
-      kind: 'compose',
-    });
+  for (const file of COMPOSE_FILES) {
+    const compose = collectComposeImages(root, file);
+    // `deploy-worker`, `status-sampler` and the rest reuse the image `api` builds without declaring a
+    // build of their own, so "local" is a property of the *name*, not of the one service that builds
+    // it. Any service that builds an image makes every reference to that name local. Resolved per
+    // file: the two stacks may both build `seamnex-api`, and neither borrows the other's build.
+    const builtHere = new Set(compose.filter((entry) => entry.builds).map((entry) => entry.ref));
+    for (const entry of compose) {
+      const { builds, ...reference } = entry;
+      found.push({
+        ...reference,
+        local: builds || builtHere.has(entry.ref),
+        kind: 'compose',
+      });
+    }
   }
   for (const file of DOCKERFILE_GLOBS) {
     const path = join(root, file);
@@ -210,12 +176,22 @@ function offlineProblems(manifest, composeRefs) {
     }
   }
 
-  const composeNamed = new Set(composeRefs.map((entry) => entry.ref));
-  for (const reference of manifest.devStack) {
-    if (!composeNamed.has(reference)) {
-      problems.push(
-        `${MANIFEST_FILE} lists ${reference} under devStack, but no compose service names it`,
-      );
+  const byFile = new Map(COMPOSE_FILES.map((file) => [file, new Set()]));
+  for (const entry of composeRefs) byFile.get(entry.file)?.add(entry.ref);
+
+  // Scoped per stack: an entry listed under `devStack` that only the production file names is drift
+  // in the same way as one no file names, and the other direction catches a production pin that was
+  // added to `devStack` to silence the gate.
+  for (const [scope, file] of [
+    ['devStack', COMPOSE_FILES[0]],
+    ['prodStack', COMPOSE_FILES[1]],
+  ]) {
+    for (const reference of manifest[scope]) {
+      if (!byFile.get(file)?.has(reference)) {
+        problems.push(
+          `${MANIFEST_FILE} lists ${reference} under ${scope}, but no service in ${file} names it`,
+        );
+      }
     }
   }
 
@@ -230,14 +206,17 @@ function offlineProblems(manifest, composeRefs) {
           `(found ${fromExample?.trim() ?? 'no line'})`,
       );
     }
-    const fromCompose = /SEAMNEX_SCANNER_IMAGE:\s*\$\{SEAMNEX_SCANNER_IMAGE:-([^}]+)\}/.exec(
-      fileText(COMPOSE_FILE) ?? '',
-    )?.[1];
-    if (fromCompose?.trim() !== scanner) {
-      problems.push(
-        `${COMPOSE_FILE}: the SEAMNEX_SCANNER_IMAGE default must be ${scanner} ` +
-          `(found ${fromCompose?.trim() ?? 'no default'})`,
-      );
+    // The default travels through the production anchor, so both files must carry it.
+    for (const file of COMPOSE_FILES) {
+      const fromCompose = /SEAMNEX_SCANNER_IMAGE:\s*\$\{SEAMNEX_SCANNER_IMAGE:-([^}]+)\}/.exec(
+        fileText(file) ?? '',
+      )?.[1];
+      if (fromCompose?.trim() !== scanner) {
+        problems.push(
+          `${file}: the SEAMNEX_SCANNER_IMAGE default must be ${scanner} ` +
+            `(found ${fromCompose?.trim() ?? 'no default'})`,
+        );
+      }
     }
   }
 
@@ -285,8 +264,8 @@ if (problems.length > 0) {
 
 if (offlineOnly) {
   console.log(
-    `${MANIFEST_FILE} agrees with ${COMPOSE_FILE}, ${ENV_EXAMPLE}, ${GENERATED_MODULE} and ` +
-      `${NOTICES}; ${localCount} reference(s) built locally and not checked.`,
+    `${MANIFEST_FILE} agrees with ${COMPOSE_FILES.join(', ')}, ${ENV_EXAMPLE}, ` +
+      `${GENERATED_MODULE} and ${NOTICES}; ${localCount} reference(s) built locally and not checked.`,
   );
   process.exit(0);
 }
@@ -365,7 +344,9 @@ if (missing.length > 0) {
     `\n${unreachable.length} reference(s) could not be checked — registry unreachable:`,
   );
   for (const unknown of unreachable) console.error(`  - ${unknown.ref} (${unknown.where})`);
-  console.error(`Run \`docker compose -f ${COMPOSE_FILE} pull\` for the daemon-side answer.`);
+  console.error(
+    `Run \`docker compose -f ${COMPOSE_FILES.join(' -f ')} pull\` for the daemon answer.`,
+  );
   process.exitCode = 2;
 } else {
   if (warnings.length > 0) {

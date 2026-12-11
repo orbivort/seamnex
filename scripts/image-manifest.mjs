@@ -72,9 +72,18 @@ export function loadImageManifest(root) {
   }
   devStack.forEach((reference, index) => assertReference(reference, `devStack[${index}]`));
 
+  // Production-only references: the ones `docker/compose.prod.yml` names and the development stack
+  // does not (the static web server). Kept apart from `devStack` because the gate proves every entry
+  // is used by its own file, and an entry that no service names is the drift this file prevents.
+  const prodStack = parsed.prodStack;
+  if (!Array.isArray(prodStack)) {
+    throw new Error(`${MANIFEST_FILE}: "prodStack" must be an array of references`);
+  }
+  prodStack.forEach((reference, index) => assertReference(reference, `prodStack[${index}]`));
+
   const controlPlaneValues = Object.values(controlPlane);
   const seen = new Set();
-  for (const reference of [...controlPlaneValues, ...devStack]) {
+  for (const reference of [...controlPlaneValues, ...devStack, ...prodStack]) {
     // One reference, one entry: a duplicate is two places to bump and the drift this file prevents.
     if (seen.has(reference)) {
       throw new Error(`${MANIFEST_FILE}: "${reference}" is listed twice`);
@@ -82,7 +91,7 @@ export function loadImageManifest(root) {
     seen.add(reference);
   }
 
-  return { version: 1, controlPlane, devStack };
+  return { version: 1, controlPlane, devStack, prodStack };
 }
 
 function assertReference(reference, where) {
@@ -160,6 +169,7 @@ export function manifestReferences(manifest) {
       reference: manifest.controlPlane[name],
     })),
     ...manifest.devStack.map((reference) => ({ name: null, scope: 'devStack', reference })),
+    ...manifest.prodStack.map((reference) => ({ name: null, scope: 'prodStack', reference })),
   ];
 }
 

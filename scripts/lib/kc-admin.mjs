@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto';
 import {
   closeSync,
   existsSync,
-  mkdirSync,
   openSync,
   readFileSync,
   statSync,
@@ -50,10 +49,6 @@ const KC_PROBE_PASSWORD = 'dev-user';
 const SECRET_FILE = 'kc-admin-client-secret';
 const PROBE_FILE = 'sso-probe-password';
 
-function ensureDir(path) {
-  mkdirSync(path, { recursive: true });
-}
-
 /**
  * Creates the two files the API mounts, if they are missing.
  *
@@ -64,27 +59,33 @@ function ensureDir(path) {
  *
  * Safe to call repeatedly; existing contents are never overwritten, since rotating the client
  * secret is a deliberate action and a bootstrap that silently changed it would lock the API out.
+ *
+ * The paths default to the development tree (`temp/`). A production install passes the absolute
+ * paths from its `.env` — the same files, under `/var/lib/seamnex/secrets` — and a random probe
+ * password instead of the development account's, because a production realm must not receive a
+ * credential that is written down in this repository.
+ *
+ * @param {string} root Repository root.
+ * @param {(message: string) => void} [log]
+ * @param {{ secretPath?: string, probePath?: string, probeContents?: string }} [overrides]
  */
-export function ensureKeycloakFiles(root, log = () => {}) {
-  const dir = join(root, 'temp');
-  ensureDir(dir);
-
-  const secretPath = join(dir, SECRET_FILE);
+export function ensureKeycloakFiles(root, log = () => {}, overrides = {}) {
+  const secretPath = overrides.secretPath ?? join(root, 'temp', SECRET_FILE);
   if (
     ensureSecretFile(secretPath, {
       contents: `${randomBytes(32).toString('base64url')}\n`,
-      label: `temp/${SECRET_FILE}`,
+      label: secretPath,
       log,
     })
   ) {
     log(`generated ${SECRET_FILE}`);
   }
 
-  const probePath = join(dir, PROBE_FILE);
+  const probePath = overrides.probePath ?? join(root, 'temp', PROBE_FILE);
   if (
     ensureSecretFile(probePath, {
-      contents: `${KC_PROBE_PASSWORD}\n`,
-      label: `temp/${PROBE_FILE}`,
+      contents: overrides.probeContents ?? `${KC_PROBE_PASSWORD}\n`,
+      label: probePath,
       log,
     })
   ) {

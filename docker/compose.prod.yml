@@ -1,0 +1,1007 @@
+# Production topology (ADR-BE-46, NFR-6.2, AC-19, S-9).
+#
+# This file is the deployment the repository ships, as distinct from `docker/compose.dev.yml`: the
+# development stack is loopback-only, starts Keycloak in `start-dev` with the `dev-*` accounts and
+# serves the console from Vite. Nothing here is a development affordance.
+#
+#   pnpm bootstrap:production           (scripts/bootstrap.mjs passes --env-file .env)
+#
+# Invoking `docker compose` directly means passing `--env-file .env` yourself: compose would otherwise
+# look for `docker/.env` and silently ignore every value in the root file. `pnpm prod:stack` does the
+# same bookkeeping for `up`/`down`/`logs`.
+#
+# Four properties are the point of the file:
+#
+#   1. Only 80 and 443 are published, on every interface, because ACME HTTP-01 has to be reachable
+#      from the internet. Everything else is reached on `seamnex-control`.
+#   2. `NODE_ENV=production` turns on the schema's guards (no stub provider, secure cookies, https
+#      product URLs, no published S3 defaults) and the API refuses to boot if one is violated.
+#   3. State lives under `/var/lib/seamnex` with the host path equal to the container path. A dump or
+#      archive helper is a sibling `docker run` whose bind source the daemon resolves on the *host*;
+#      equal spellings are what let `SEAMNEX_DOCKER_PATH_MAP` stay empty.
+#   4. Every service carries a resource limit and a probe. The API's probe is liveness
+#      (`/api/v1/healthz`, no dependency call); `/api/v1/readyz` is what the bootstrap waits on, so a
+#      database outage never restarts a healthy process.
+#
+# `docker/images.json` is the authority for every registry reference, and `pnpm check:compose` proves
+# the two stacks pin a shared service to the same reference.
+
+name: seamnex
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '20m'
+    max-file: '5'
+
+x-limits: &limits-api
+  deploy:
+    resources:
+      limits:
+        cpus: '2'
+        memory: 1g
+
+x-limits-role: &limits-role
+  deploy:
+    resources:
+      limits:
+        cpus: '1'
+        memory: 512m
+
+# One control plane, several roles. The anchor holds what every API-role service needs, so `api`,
+# `deploy-worker` and `backup-runner` cannot drift apart. YAML merges are shallow: a role overrides
+# exactly the keys it owns (`SEAMNEX_ROLE`).
+x-api-environment: &api-environment
+  NODE_ENV: production
+  PORT: '8080'
+  # Inside the network the database is `postgres`. The root `.env` names `127.0.0.1` instead, because
+  # the migration, seed and catalogue commands run on the host (see `.env.production.example`).
+  DATABASE_URL: postgres://${POSTGRES_USER:-seamnex}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-seamnex}
+  # Authenticated, not a bare `redis://redis:6379`: with the relay on this store holds a product's
+  # own session cookies, and the schema refuses a production boot that leaves it open (ADR-BE-22).
+  REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379
+  # The key is mounted, never baked in, and strict mode is on: a world-readable key is refused rather
+  # than accepted because the host is convenient.
+  SEAMNEX_ROOT_KEY_FILE: /run/seamnex/seamnex-root-key
+  SEAMNEX_ROOT_KEY_STRICT_MODE: '1'
+  # The browser is sent to the public issuer; this container reaches the same realm at `keycloak:8080`.
+  # Without the split every token fails with "Invalid token issuer" from inside the network.
+  AUTH_PROVIDER: oidc
+  AUTH_ISSUER_URL: https://${SEAMNEX_IDP_HOSTNAME:?set SEAMNEX_IDP_HOSTNAME}/realms/${SEAMNEX_KEYCLOAK_REALM:-seamnex}
+  AUTH_INTERNAL_URL: http://keycloak:8080/realms/${SEAMNEX_KEYCLOAK_REALM:-seamnex}
+  AUTH_CLIENT_ID: seamnex-platform-ui
+  AUTH_SCOPES: openid profile email groups
+  # Both browser surfaces share one origin, so the redirect registry needs both exact paths: the
+  # console at `/` and the portal under `/portal/`.
+  AUTH_REDIRECT_PATHS: /sign-in,/portal/sign-in
+  APP_ORIGINS: https://${SEAMNEX_PUBLIC_HOSTNAME:?set SEAMNEX_PUBLIC_HOSTNAME}
+  SESSION_COOKIE_SECURE: '1'
+  # The edge is the only way into these containers, so it is a trusted proxy and `request.ip` is the
+  # client's address, which is what the sign-in rate limit keys on. No `SESSION_COOKIE_DOMAIN`:
+  # products publish on `<slug>.<domain>` and must not receive the platform session cookie.
+  TRUST_PROXY: '1'
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  # Phase 4 adapters (ADR-BE-12).
+  SEAMNEX_ADAPTERS_MODE: real
+  DOCKER_HOST: tcp://docker-socket-proxy:2375
+  SEAMNEX_DOCKER_HOST: tcp://docker-socket-proxy:2375
+  # ADR-BE-40 §7: a build session is a hijacked connection the socket proxy refuses, so builds go to
+  # BuildKit, which speaks its own protocol and never sees the Engine socket.
+  SEAMNEX_BUILDKIT_ADDR: tcp://buildkit:1234
+  APK_MIRROR: ${APK_MIRROR:-}
+  APT_MIRROR: ${APT_MIRROR:-}
+  NPM_REGISTRY: ${NPM_REGISTRY:-}
+  SEAMNEX_PULL_MIRROR: ${SEAMNEX_PULL_MIRROR:-}
+  SEAMNEX_PULL_TIMEOUT_MS: ${SEAMNEX_PULL_TIMEOUT_MS:-3600000}
+  SEAMNEX_VERIFY_TIMEOUT_MS: ${SEAMNEX_VERIFY_TIMEOUT_MS:-300000}
+  # State. The host path and the container path are the same string on purpose (see the header).
+  SEAMNEX_INSTANCE_DATA_DIR: /var/lib/seamnex/instances
+  SEAMNEX_BACKUP_TMP_DIR: /var/lib/seamnex/backups
+  SEAMNEX_SCAN_TMP_DIR: /var/lib/seamnex/scans
+  SEAMNEX_SCAN_CACHE_DIR: /var/lib/seamnex/trivy-cache
+  SEAMNEX_CATALOG_REPO_PATH: /var/lib/seamnex/catalog-repo
+  SEAMNEX_PROMETHEUS_TARGETS_DIR: /var/lib/seamnex/prometheus-targets
+  SEAMNEX_TRAEFIK_DYNAMIC_DIR: /var/lib/seamnex/traefik-dynamic
+  SEAMNEX_DOCKER_PATH_MAP: ${SEAMNEX_DOCKER_PATH_MAP:-}
+  # The public product URL: https on 443, because the edge terminates TLS on the default port.
+  SEAMNEX_PRODUCT_URL_SCHEME: https
+  SEAMNEX_PRODUCT_URL_PORT: ''
+  SEAMNEX_EDGE_TLS_MODE: acme
+  SEAMNEX_INGRESS_DOMAIN: ${SEAMNEX_INGRESS_DOMAIN:?set SEAMNEX_INGRESS_DOMAIN}
+  # Container names are stable for this file, and both are used to join a container to an instance
+  # network: the edge for routing, the IdP for token calls made from a product's own network.
+  SEAMNEX_EDGE_CONTAINER: seamnex-traefik-1
+  SEAMNEX_IDP_CONTAINER: seamnex-keycloak-1
+  SEAMNEX_IDP_ALIAS: keycloak
+  SEAMNEX_PROMETHEUS_SCRAPE_TARGET: api:8080
+  SEAMNEX_PROMETHEUS_URL: ${SEAMNEX_PROMETHEUS_URL:-http://prometheus:9090}
+  SEAMNEX_LOKI_URL: ${SEAMNEX_LOKI_URL:-http://loki:3100}
+  SEAMNEX_BOOTSTRAP_URL: http://relay:8091
+  SEAMNEX_RELAY_ENABLED: ${SEAMNEX_RELAY_ENABLED:-true}
+  SEAMNEX_RELAY_PORT: ${SEAMNEX_RELAY_PORT:-8091}
+  SEAMNEX_RELAY_ENTRY_KEYS: ${SEAMNEX_RELAY_ENTRY_KEYS:-D09-01}
+  SEAMNEX_RELAY_HTTP_TIMEOUT_MS: ${SEAMNEX_RELAY_HTTP_TIMEOUT_MS:-8000}
+  SEAMNEX_RELAY_LOCK_SECONDS: ${SEAMNEX_RELAY_LOCK_SECONDS:-60}
+  SEAMNEX_RELAY_SESSION_TTL_SECONDS: ${SEAMNEX_RELAY_SESSION_TTL_SECONDS:-1800}
+  SEAMNEX_RELAY_ROTATION_DAYS: ${SEAMNEX_RELAY_ROTATION_DAYS:-30}
+  SEAMNEX_RELAY_SWEEP_INTERVAL_MS: ${SEAMNEX_RELAY_SWEEP_INTERVAL_MS:-300000}
+  SEAMNEX_RELAY_ADMIN_SECRET_NAME: ${SEAMNEX_RELAY_ADMIN_SECRET_NAME:-product_api_token}
+  SEAMNEX_RELAY_CONTAINER: ${SEAMNEX_RELAY_CONTAINER:-}
+  SEAMNEX_BROKER_URL: http://broker-proxy:8092
+  SEAMNEX_BROKER_PORT: ${SEAMNEX_BROKER_PORT:-8092}
+  SEAMNEX_CATALOG_SOURCE_URL: ${SEAMNEX_CATALOG_SOURCE_URL:-https://github.com/orbivort/seamnex-catalog}
+  SEAMNEX_CATALOG_SOURCE_REF: ${SEAMNEX_CATALOG_SOURCE_REF:-}
+  SEAMNEX_CATALOG_SYNC_COOLDOWN_MS: ${SEAMNEX_CATALOG_SYNC_COOLDOWN_MS:-60000}
+  SEAMNEX_SOURCE_MIRROR_DIR: ''
+  SEAMNEX_KEYCLOAK_ADMIN_URL: http://keycloak:8080
+  SEAMNEX_KEYCLOAK_REALM: ${SEAMNEX_KEYCLOAK_REALM:-seamnex}
+  SEAMNEX_KEYCLOAK_ADMIN_CLIENT_SECRET_FILE: /run/seamnex/kc-admin-client-secret
+  SEAMNEX_SSO_PROBE_USERNAME: ${SEAMNEX_SSO_PROBE_USERNAME:-}
+  SEAMNEX_SSO_PROBE_PASSWORD_FILE: /run/seamnex/sso-probe-password
+  # FR-1.35: the dump helper runs with `--network host` and the platform refuses a service name it
+  # cannot resolve from there, so both URLs name the loopback address and the published port.
+  SEAMNEX_PLATFORM_DB_URL: postgres://${POSTGRES_USER:-seamnex}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@127.0.0.1:${SEAMNEX_PG_HOST_PORT:-5432}/${POSTGRES_DB:-seamnex}
+  SEAMNEX_KEYCLOAK_DB_URL: postgres://keycloak:${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD}@127.0.0.1:${SEAMNEX_PG_HOST_PORT:-5432}/seamnex_keycloak
+  SEAMNEX_N8N_URL: http://n8n:5678
+  SEAMNEX_N8N_API_KEY: ${SEAMNEX_N8N_API_KEY:-}
+  # The notification transport is Mailpit's HTTP API (`POST /api/v1/send`), not SMTP; the service
+  # below is the sink and the runbook says so.
+  SEAMNEX_MAILPIT_URL: http://mailpit:8025
+  SEAMNEX_NOTIFY_FROM: ${SEAMNEX_NOTIFY_FROM:-platform@seamnex.local}
+  S3_ENDPOINT: http://s3:9000
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY}
+  S3_BUCKET: ${S3_BUCKET:-seamnex-backups}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  # NFR-4.6 / S-10: the advisory database is seeded on the host, the scanner keeps no route, and a
+  # missing database blocks a deployment rather than passing it.
+  SEAMNEX_SCAN_ENABLED: ${SEAMNEX_SCAN_ENABLED:-true}
+  SEAMNEX_SCANNER_IMAGE: ${SEAMNEX_SCANNER_IMAGE:-aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb}
+  SEAMNEX_SCAN_DB_MODE: ${SEAMNEX_SCAN_DB_MODE:-cached}
+  SEAMNEX_SCAN_DB_REPOSITORY: ${SEAMNEX_SCAN_DB_REPOSITORY:-ghcr.io/aquasec/trivy-db}
+  SEAMNEX_SCAN_DB_MAX_AGE_HOURS: ${SEAMNEX_SCAN_DB_MAX_AGE_HOURS:-168}
+  SEAMNEX_SCAN_NETWORK: ${SEAMNEX_SCAN_NETWORK:-}
+  SEAMNEX_SCAN_BLOCK_SEVERITIES: ${SEAMNEX_SCAN_BLOCK_SEVERITIES:-CRITICAL}
+  SEAMNEX_SCAN_FAIL_OPEN: ${SEAMNEX_SCAN_FAIL_OPEN:-false}
+  SEAMNEX_SCAN_TIMEOUT_MS: ${SEAMNEX_SCAN_TIMEOUT_MS:-300000}
+  SEAMNEX_SCAN_RETENTION_DAYS: ${SEAMNEX_SCAN_RETENTION_DAYS:-90}
+  SEAMNEX_AGE_RECIPIENT: ${SEAMNEX_AGE_RECIPIENT:?set SEAMNEX_AGE_RECIPIENT}
+  SEAMNEX_AGE_IDENTITY_FILE: /run/seamnex/age-identity
+
+x-api-volumes: &api-volumes
+  # The whole secret tree, read-only. A directory rather than four file mounts: Docker creates a
+  # directory at a missing bind source, which is how a root key once failed to load.
+  - /var/lib/seamnex/secrets:/run/seamnex:ro
+  - /var/lib/seamnex/instances:/var/lib/seamnex/instances
+  - /var/lib/seamnex/backups:/var/lib/seamnex/backups
+  - /var/lib/seamnex/scans:/var/lib/seamnex/scans
+  - /var/lib/seamnex/trivy-cache:/var/lib/seamnex/trivy-cache
+  - /var/lib/seamnex/catalog-repo:/var/lib/seamnex/catalog-repo
+  - /var/lib/seamnex/prometheus-targets:/var/lib/seamnex/prometheus-targets
+  # Read-write: the route projection is the only writer of generated router files (4D.2), and the
+  # edge reads the same directory.
+  - /var/lib/seamnex/traefik-dynamic:/var/lib/seamnex/traefik-dynamic
+
+networks:
+  seamnex-control:
+    name: seamnex-control
+    driver: bridge
+  seamnex-obs:
+    name: seamnex-obs
+    driver: bridge
+
+volumes:
+  pgdata:
+  redisdata:
+  s3data:
+  grafanadata:
+  lokidata:
+  promdata:
+  # The ACME store. Losing it forces re-issue rather than losing a route, but a re-issue during an
+  # outage can hit the CA's rate limit, so it belongs in the platform backup set (FR-1.35).
+  acmedata:
+
+services:
+  postgres:
+    image: postgres:18.7-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-seamnex}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-seamnex}
+      # `init-prod.sh` creates the Keycloak and n8n databases from these two, so the entrypoint has to
+      # receive them. Without them the script aborts, the official entrypoint starts the server
+      # regardless, and the volume is left half-initialised — which a restart never repairs, because
+      # init scripts only run against an empty data directory.
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD}
+      N8N_DB_PASSWORD: ${N8N_DB_PASSWORD:?set N8N_DB_PASSWORD}
+    ports:
+      # Loopback only, and not a convenience: the platform's dump and restore helper runs with
+      # `--network host` and refuses a service name it cannot resolve from there, so a backup needs a
+      # published port. Nothing off this host can reach it.
+      - '127.0.0.1:${SEAMNEX_PG_HOST_PORT:-5432}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql
+      # Production role passwords come from the environment; the development `.sql` hardcodes them.
+      - ./postgres/init-prod.sh:/docker-entrypoint-initdb.d/10-init-prod.sh:ro
+    networks: [seamnex-control]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-seamnex} -d ${POSTGRES_DB:-seamnex}']
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    stop_grace_period: 60s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2g
+
+  redis:
+    image: redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    # The password reaches `redis-server` through the shell, so neither this file nor the container's
+    # `Cmd` carries it; it lives in the environment, as the database password already does.
+    # `REDISCLI_AUTH` is what lets the healthcheck authenticate without repeating it.
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    command:
+      [
+        'sh',
+        '-c',
+        'exec redis-server --appendonly yes --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"',
+      ]
+    volumes:
+      - redisdata:/data
+    networks: [seamnex-control]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    stop_grace_period: 30s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512m
+
+  keycloak:
+    # `start`, not `start-dev`: production mode, a real hostname, forwarded headers from the edge, and
+    # no development cache or theme reloading.
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
+    command: ['start', '--http-port=8080']
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/seamnex_keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD}
+      KC_HEALTH_ENABLED: 'true'
+      KC_HTTP_ENABLED: 'true'
+      KC_PROXY_HEADERS: xforwarded
+      # One issuer, whatever host a request arrives on. The public name is what the browser is sent
+      # to and what lands in `iss`; the admin console is pinned to the published loopback port so it
+      # is not a public surface (design §14.3 — the operator reaches it through an SSH tunnel, and a
+      # browser must see the same origin the tunnel serves or Keycloak redirects it to a name it
+      # cannot resolve).
+      KC_HOSTNAME: https://${SEAMNEX_IDP_HOSTNAME:?set SEAMNEX_IDP_HOSTNAME}
+      KC_HOSTNAME_ADMIN: http://127.0.0.1:${SEAMNEX_KC_HOST_PORT:-8082}
+    ports:
+      # Loopback only, for the same reason postgres publishes one: `pnpm kc:admin` runs on the host
+      # and reconciles the platform's admin client through the Admin API. The admin console answers
+      # here too — design §14.3's SSH tunnel — and the edge never routes to this container.
+      - '127.0.0.1:${SEAMNEX_KC_HOST_PORT:-8082}:8080'
+    networks: [seamnex-control]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # 26.x serves health on the management port; probing 8080 only proves the socket is bound and
+      # answered while the schema was still migrating.
+      test: ['CMD-SHELL', 'exec 3<>/dev/tcp/127.0.0.1/9000']
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 90s
+    stop_grace_period: 30s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1g
+
+  keycloak-config-cli:
+    # Applies the *rendered* production realm, which the bootstrap writes from
+    # `platform/realm/realm.json` with the public origin substituted and the `dev-*` users omitted.
+    image: adorsys/keycloak-config-cli:6.6.0-26.8.1@sha256:1fafe0823820981c5d33d0e7682a27a817f4a178ab6933387a5c2fca366f92f2
+    environment:
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_USER: ${KEYCLOAK_ADMIN:-admin}
+      KEYCLOAK_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD}
+      KEYCLOAK_AVAILABILITYCHECK_ENABLED: 'true'
+      KEYCLOAK_AVAILABILITYCHECK_TIMEOUT: 120s
+      IMPORT_FILES_LOCATIONS: '/config/*'
+      IMPORT_VARSUBSTITUTION_ENABLED: 'false'
+    volumes:
+      - ../temp/realm/prod:/config:ro
+    networks: [seamnex-control]
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    # One-shot: a retry loop would hide a realm that fails to apply.
+    restart: 'no'
+
+  traefik:
+    image: traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28
+    command:
+      - --configFile=/etc/traefik/traefik.yml
+      - --certificatesresolvers.seamnex.acme.email=${SEAMNEX_TRAEFIK_ACME_EMAIL:?set SEAMNEX_TRAEFIK_ACME_EMAIL}
+      # The staging directory is the only way to drill a clean host without spending the production
+      # CA's issuance budget; the runbook names it.
+      - --certificatesresolvers.seamnex.acme.caserver=${SEAMNEX_TRAEFIK_ACME_CASERVER:-https://acme-v02.api.letsencrypt.org/directory}
+    ports:
+      # The only published ports in the deployment. 80 carries the ACME HTTP-01 challenge and the
+      # permanent redirect; 443 carries every user, API, product and webhook request.
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./traefik/traefik.prod.yml:/etc/traefik/traefik.yml:ro
+      # Rendered platform routers plus the API's projected instance routers, one directory.
+      - /var/lib/seamnex/traefik-dynamic:/etc/traefik/dynamic:ro
+      - acmedata:/acme
+    networks: [seamnex-control]
+    healthcheck:
+      test: ['CMD', 'traefik', 'healthcheck', '--ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    stop_grace_period: 30s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 256m
+
+  web:
+    # Console at `/`, portal at `/portal/`, same origin as the API (ADR-BE-46).
+    image: seamnex-web
+    pull_policy: never
+    build:
+      context: ..
+      dockerfile: docker/web/Dockerfile
+      args:
+        # Compiled into the console's "open the portal" link; a host-specific image on purpose.
+        # Compose has no nested interpolation, so this is a required variable rather than a default
+        # derived from `SEAMNEX_PUBLIC_HOSTNAME` (`.env.production.example` sets both together).
+        VITE_PORTAL_URL: ${VITE_PORTAL_URL:?set VITE_PORTAL_URL}
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
+        GIT_SHA: ${SEAMNEX_BUILD_REVISION:-unknown}
+        SEAMNEX_BUILD_VERSION: ${SEAMNEX_BUILD_VERSION:-0.0.0}
+    networks: [seamnex-control]
+    depends_on:
+      api:
+        condition: service_healthy
+    stop_grace_period: 15s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 128m
+
+  api:
+    image: seamnex-api
+    pull_policy: never
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+      args:
+        APK_MIRROR: ${APK_MIRROR:-}
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
+        GIT_SHA: ${SEAMNEX_BUILD_REVISION:-unknown}
+        SEAMNEX_BUILD_VERSION: ${SEAMNEX_BUILD_VERSION:-0.0.0}
+    environment:
+      <<: *api-environment
+      SEAMNEX_ROLE: api
+    volumes: *api-volumes
+    networks: [seamnex-control]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      docker-socket-proxy:
+        condition: service_healthy
+    healthcheck:
+      test:
+        ['CMD-SHELL', 'wget -qO- http://127.0.0.1:8080/api/v1/healthz >/dev/null 2>&1 || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+    stop_grace_period: 30s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    <<: *limits-api
+
+  # `POST /instances` answers 202 and enqueues; nothing is deployed until this role consumes the job.
+  deploy-worker:
+    image: seamnex-api
+    pull_policy: never
+    command: ['node', '--import', 'tsx', 'src/roles/start.ts']
+    environment:
+      <<: *api-environment
+      SEAMNEX_ROLE: deploy-worker
+    volumes: *api-volumes
+    networks: [seamnex-control]
+    depends_on:
+      api:
+        condition: service_healthy
+      docker-socket-proxy:
+        condition: service_healthy
+      buildkit:
+        condition: service_healthy
+    # A green status that cannot fail is worse than none: the job list and the role name in the log
+    # stream are the honest signals for a role with no HTTP surface.
+    healthcheck:
+      disable: true
+    stop_grace_period: 30s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    <<: *limits-role
+
+  # The only caller of `OutboxService.dispatchBatch`; without it an event is written and never read.
+  scheduler:
+    image: seamnex-api
+    pull_policy: never
+    command: ['node', '--import', 'tsx', 'src/roles/start.ts']
+    environment:
+      <<: *api-environment
+      SEAMNEX_ROLE: scheduler
+    volumes: *api-volumes
+    networks: [seamnex-control]
+    depends_on:
+      api:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    stop_grace_period: 30s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    <<: *limits-role
+
+  # Samples container state and readiness and records the capacity snapshot.
+  status-sampler:
+    image: seamnex-api
+    pull_policy: never
+    command: ['node', '--import', 'tsx', 'src/roles/start.ts']
+    environment:
+      <<: *api-environment
+      SEAMNEX_ROLE: status-sampler
+    volumes: *api-volumes
+    networks: [seamnex-control]
+    depends_on:
+      api:
+        condition: service_healthy
+      docker-socket-proxy:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    stop_grace_period: 20s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    <<: *limits-role
+
+  # Materialises entitlements from directory groups. Without it a deployment creates containers and a
+  # route but no membership, and the launcher shows an "Unavailable" product next to a healthy one.
+  sync-worker:
+    image: seamnex-api
+    pull_policy: never
+    command: ['node', '--import', 'tsx', 'src/roles/start.ts']
+    environment:
+      <<: *api-environment
+      SEAMNEX_ROLE: sync-worker
+    volumes: *api-volumes
+    networks: [seamnex-control]
+    depends_on:
+      api:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    stop_grace_period: 20s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    <<: *limits-role
+
+  # Runs instance and platform backup/restore jobs. The development stack omits this role, so a
+  # development install has a backup button that queues nothing; the production stack cannot.
+  backup-runner:
+    image: seamnex-api
+    pull_policy: never
+    command: ['node', '--import', 'tsx', 'src/roles/start.ts']
+    environment:
+      <<: *api-environment
+      SEAMNEX_ROLE: backup-runner
+    volumes: *api-volumes
+    networks: [seamnex-control]
+    depends_on:
+      api:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      s3:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    stop_grace_period: 60s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    <<: *limits-role
+
+  # The HMAC ingress a product's workflow webhook reaches. Without it a trigger route resolves to
+  # nothing and the edge answers 502.
+  trigger-ingress:
+    image: seamnex-api
+    pull_policy: never
+    command: ['node', '--import', 'tsx', 'src/roles/start.ts']
+    environment:
+      <<: *api-environment
+      SEAMNEX_ROLE: trigger-ingress
+    volumes: *api-volumes
+    networks: [seamnex-control]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    stop_grace_period: 20s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    <<: *limits-role
+
+  # The edge's forward-auth listener. `instance_route.auth_mode` projects
+  # `http://auth-gateway:8090/verify` into every gated router; with no container behind that name
+  # Traefik answers 500, which reads as a platform outage rather than "not signed in".
+  auth-gateway:
+    image: seamnex-api
+    pull_policy: never
+    command: ['node', '--import', 'tsx', 'src/roles/start.ts']
+    environment:
+      <<: *api-environment
+      SEAMNEX_ROLE: auth-gateway
+    volumes: *api-volumes
+    networks: [seamnex-control]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:8090/healthz >/dev/null 2>&1 || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    <<: *limits-role
+
+  # The sign-in relay (ADR-BE-22): answers `/__seamnex/session` for products that keep their own form.
+  relay:
+    image: seamnex-api
+    pull_policy: never
+    command: ['node', '--import', 'tsx', 'src/roles/start.ts']
+    environment:
+      <<: *api-environment
+      SEAMNEX_ROLE: relay
+    volumes: *api-volumes
+    networks: [seamnex-control]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'wget -qO- http://127.0.0.1:${SEAMNEX_RELAY_PORT:-8091}/healthz >/dev/null 2>&1 || exit 1',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    <<: *limits-role
+
+  # The broker's outbound hop (AD-10): every compiled node addresses this listener, never a product.
+  broker-proxy:
+    image: seamnex-api
+    pull_policy: never
+    command: ['node', '--import', 'tsx', 'src/roles/start.ts']
+    environment:
+      <<: *api-environment
+      SEAMNEX_ROLE: broker-proxy
+      SEAMNEX_RELAY_CONTAINER: ''
+    volumes: *api-volumes
+    networks: [seamnex-control]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'wget -qO- http://127.0.0.1:${SEAMNEX_BROKER_PORT:-8092}/healthz >/dev/null 2>&1 || exit 1',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    <<: *limits-role
+
+  n8n:
+    image: n8nio/n8n:1.123.87@sha256:624a1f10f37119a73eca34c0cbd358668aebf0068d320ad5eae584f9d35aa314
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: '5432'
+      DB_POSTGRESDB_DATABASE: seamnex_n8n
+      DB_POSTGRESDB_USER: n8n
+      DB_POSTGRESDB_PASSWORD: ${N8N_DB_PASSWORD:?set N8N_DB_PASSWORD}
+      EXECUTIONS_MODE: queue
+      QUEUE_BULL_REDIS_HOST: redis
+      QUEUE_BULL_REDIS_PORT: '6379'
+      QUEUE_BULL_REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+      QUEUE_HEALTH_CHECK_ACTIVE: 'true'
+      # A real key, or every stored workflow credential is decryptable by anyone who reads the image.
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?set N8N_ENCRYPTION_KEY}
+      N8N_DIAGNOSTICS_ENABLED: 'false'
+      N8N_USER_MANAGEMENT_DISABLED: 'true'
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: 'true'
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: 'false'
+    networks: [seamnex-control]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:5678/healthz >/dev/null 2>&1 || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 90s
+    stop_grace_period: 30s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1g
+
+  n8n-worker:
+    image: n8nio/n8n:1.123.87@sha256:624a1f10f37119a73eca34c0cbd358668aebf0068d320ad5eae584f9d35aa314
+    command: ['worker', '--concurrency=2']
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: '5432'
+      DB_POSTGRESDB_DATABASE: seamnex_n8n
+      DB_POSTGRESDB_USER: n8n
+      DB_POSTGRESDB_PASSWORD: ${N8N_DB_PASSWORD:?set N8N_DB_PASSWORD}
+      EXECUTIONS_MODE: queue
+      QUEUE_BULL_REDIS_HOST: redis
+      QUEUE_BULL_REDIS_PORT: '6379'
+      QUEUE_BULL_REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+      QUEUE_HEALTH_CHECK_ACTIVE: 'true'
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?set N8N_ENCRYPTION_KEY}
+      N8N_DIAGNOSTICS_ENABLED: 'false'
+      N8N_USER_MANAGEMENT_DISABLED: 'true'
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: 'true'
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: 'false'
+    networks: [seamnex-control]
+    depends_on:
+      n8n:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    stop_grace_period: 30s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    <<: *limits-role
+
+  # The backup target (FR-1.35). The bucket is created by the platform on first use
+  # (`object-store.ensureBucket`), so an empty volume is a working target.
+  s3:
+    image: versity/versitygw:v1.10.0@sha256:89cad13cc981986ee284cbafea4613f9533ce6fd5f37a2c96c4c4fb8adb3a316
+    command: ['--port', ':9000', 'posix', '/data']
+    environment:
+      ROOT_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY}
+      ROOT_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY}
+    volumes:
+      - s3data:/data
+    networks: [seamnex-control]
+    healthcheck:
+      # Liveness only; the protocol contract is `pnpm check:s3`.
+      test: ['CMD-SHELL', 'nc -z 127.0.0.1 9000']
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    stop_grace_period: 30s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512m
+
+  # The current notification sink. The platform speaks Mailpit's HTTP API (`POST /api/v1/send`), not
+  # SMTP, so this is the transport rather than a development convenience; it is bound to loopback and
+  # the runbook records that a real mail path is still a gap.
+  mailpit:
+    image: axllent/mailpit:v1.32.0@sha256:0790692be935ea4420d085694f7985b1f692ca6a8771ab0e0bd8ba75ac180498
+    ports:
+      - '127.0.0.1:8025:8025'
+    networks: [seamnex-control]
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:8025/readyz >/dev/null 2>&1 || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 128m
+
+  # The only container that sees the Docker socket (4A.1).
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:3.4@sha256:ce56048233667f37a67c5b5696782b513b14d3af22843db82bec9b2eb810b3c1
+    environment:
+      CONTAINERS: '1'
+      IMAGES: '1'
+      NETWORKS: '1'
+      VOLUMES: '1'
+      SERVICES: '0'
+      TASKS: '0'
+      EXEC: '0'
+      POST: '1'
+      BUILD: '1'
+      INFO: '1'
+      VERSION: '1'
+      PING: '1'
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [seamnex-control]
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:2375/_ping >/dev/null 2>&1 || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 64m
+
+  # ADR-BE-40 §7: the builder a deployment's `build` stage talks to. Reached only on
+  # `seamnex-control`, never given the Engine socket.
+  buildkit:
+    image: moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        : > /etc/buildkit/buildkitd.toml
+        if [ -n "$${SEAMNEX_REGISTRY_MIRROR}" ]; then
+          list=''
+          for mirror in $$(printf '%s' "$${SEAMNEX_REGISTRY_MIRROR}" | tr ',' ' '); do
+            if [ -z "$${list}" ]; then
+              list="\"$${mirror}\""
+            else
+              list="$${list}, \"$${mirror}\""
+            fi
+          done
+          printf '[registry."docker.io"]\n  mirrors = [%s]\n' "$${list}" \
+            > /etc/buildkit/buildkitd.toml
+        fi
+        exec buildkitd --addr tcp://0.0.0.0:1234 --config /etc/buildkit/buildkitd.toml
+    environment:
+      SEAMNEX_REGISTRY_MIRROR: ${SEAMNEX_REGISTRY_MIRROR:-}
+    privileged: true
+    networks: [seamnex-control]
+    healthcheck:
+      test: ['CMD', 'buildctl', '--addr', 'tcp://127.0.0.1:1234', 'debug', 'workers']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    logging: *default-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2g
+
+  # --- Observability (opt-in: --profile observability) -----------------------------------
+  #
+  # Alertmanager is deliberately absent: the development route points at Mailpit, and a production
+  # receiver is an operator decision this package does not invent. Prometheus evaluates
+  # `docker/observability/alerts.yml` and exposes the results; the runbook records the gap.
+  prometheus:
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    profiles: [observability]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=30d
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - /var/lib/seamnex/prometheus-targets:/etc/prometheus/targets:ro
+      - promdata:/prometheus
+    networks: [seamnex-control, seamnex-obs]
+    healthcheck:
+      test: ['CMD-SHELL', 'wget --spider -q http://127.0.0.1:9090/-/healthy || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    stop_grace_period: 30s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1g
+
+  node-exporter:
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
+    profiles: [observability]
+    command:
+      - --path.rootfs=/host
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    networks: [seamnex-obs]
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 128m
+
+  loki:
+    image: grafana/loki:3.7.10@sha256:b43c257ccfc925d4a50b8717cac61a3b51df8c48d01847936057e5c4075a24a7
+    profiles: [observability]
+    command: ['-config.file=/etc/loki/loki-config.yml']
+    volumes:
+      - ./observability/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - lokidata:/loki
+    networks: [seamnex-obs]
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3100/ready >/dev/null 2>&1 || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    stop_grace_period: 30s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1g
+
+  alloy:
+    image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
+    profiles: [observability]
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --server.http.listen-addr=0.0.0.0:12345
+    volumes:
+      - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [seamnex-obs]
+    depends_on:
+      loki:
+        condition: service_healthy
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256m
+
+  grafana:
+    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
+    profiles: [observability]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+    ports:
+      # Loopback only: an operator reaches it through a tunnel, never from the internet.
+      - '127.0.0.1:3000:3000'
+    volumes:
+      - grafanadata:/var/lib/grafana
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks: [seamnex-obs]
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      loki:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/api/health >/dev/null 2>&1 || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    stop_grace_period: 20s
+    security_opt: [no-new-privileges:true]
+    logging: *default-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512m
