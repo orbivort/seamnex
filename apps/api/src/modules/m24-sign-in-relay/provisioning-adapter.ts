@@ -8,6 +8,8 @@
  * its API accepts — a bearer token for OpenProject, an administrator's login pair for OrangeHRM.
  */
 
+import type { RelayFailure } from './relay.contract';
+
 /**
  * The admin credential, as the product's API accepts it.
  *
@@ -40,6 +42,41 @@ export type CreatedProductUser = { readonly id: string; readonly login: string }
  */
 export type FoundProductUser = { readonly id: string; readonly admin: boolean };
 
+/**
+ * Why an onboarding attempt produced no token.
+ *
+ * `admin_exists` is not a product failure: the product already has an administrator the platform
+ * did not create — a person finished its first-run wizard — so the platform refuses to take that
+ * instance over rather than guessing at a password. It is kept out of `RelayFailure` because no
+ * sign-in happened and nothing should count against the product's brute-force budget.
+ */
+export type AdminOnboardingFailure = {
+  readonly ok: false;
+  readonly reason: RelayFailure | 'admin_exists';
+  readonly detail: string;
+};
+
+export type AdminOnboardingInput = {
+  /** `http://<slug>:<httpPort>` on the instance network. */
+  readonly origin: string;
+  /** The product's public origin, so `Host` and any generated links match its route. */
+  readonly publicOrigin: string;
+  /** The administrator password to create the account with, or the one an earlier attempt stored. */
+  readonly adminPassword: string;
+  /**
+   * False when the password came from a stored secret, i.e. an earlier attempt already created the
+   * account. A product that reports an existing administrator is only taken over when this is
+   * false — a freshly generated password must never be submitted to someone else's account.
+   */
+  readonly adminPasswordIsNew: boolean;
+  /** The product's own site name, as the instance is displayed inside it. */
+  readonly siteName: string;
+};
+
+export type AdminOnboardingResult =
+  | { readonly ok: true; readonly token: string; readonly adminEmail: string }
+  | AdminOnboardingFailure;
+
 export interface ProductProvisioningAdapter {
   /** A stable label for logs; the catalogue entry alone cannot name the client that answered. */
   readonly name: string;
@@ -71,6 +108,29 @@ export interface ProductProvisioningAdapter {
     readonly login: string;
     /** The instance variable holding that account's password, as the entry's env schema names it. */
     readonly passwordVariable: string;
+  };
+  /**
+   * Present when the product ships with no administrator at all and the platform may create the
+   * first one.
+   *
+   * ADR-BE-22 §Onboarding. `adminBootstrap` assumes the deploy already seeded an administrator, so
+   * only a token has to be minted. Metabase has no such seed — its first run is a `/setup` wizard
+   * that exists only until somebody completes it — so the platform generates the password, stores it
+   * as an instance secret before the account exists, completes the product's own setup, and mints
+   * the API key through that account. The stored password is the break-glass credential and the way
+   * back in if the token is lost.
+   *
+   * The hook runs only while the product reports that it has no administrator. An instance a person
+   * already set up is refused (`admin_exists`), never taken over: the platform does not know that
+   * account's password and must not guess at it.
+   */
+  readonly adminOnboarding?: {
+    /** Instance secret the generated administrator password is written to, before the account exists. */
+    readonly passwordSecretName: string;
+    bootstrap(
+      input: AdminOnboardingInput,
+      options: { readonly timeoutMs: number },
+    ): Promise<AdminOnboardingResult>;
   };
   createUser(
     target: ProductProvisioningTarget,

@@ -59,8 +59,11 @@ export function AdminCredentialPanel({
 
   return (
     <Panel>
+      {/*
+        ADR-BE-22 §Credentials is cited here, not as a visible eyebrow: an ADR id tells the operator
+        nothing about what the panel does, and the header already carries the title.
+      */}
       <PanelHeader
-        eyebrow="ADR-BE-22"
         title="Product administrator token"
         description="The credential the sign-in relay provisions per-user product accounts with. Stored write-only in the platform secret store."
         actions={

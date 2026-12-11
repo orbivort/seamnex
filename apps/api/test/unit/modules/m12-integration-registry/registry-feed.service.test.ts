@@ -13,7 +13,7 @@ const STALE_DAYS = 30;
 
 function setup(routes: Parameters<typeof fakeDb>[0] = []) {
   const db = fakeDb(routes);
-  const outbox = { on: vi.fn(), dispatch: vi.fn() };
+  const outbox = { on: vi.fn(), dispatch: vi.fn(), emit: vi.fn(async () => undefined) };
   const config = { SEAMNEX_REGISTRY_STALE_DAYS: STALE_DAYS } as unknown as AppConfig;
   const service = new RegistryFeedService(db.pool, config, outbox as never);
   return { db, outbox, service };
@@ -32,6 +32,8 @@ function instanceRow(overrides: Record<string, unknown> = {}): Record<string, un
     guarantee_class: 'native',
     auth_method: 'oidc',
     credential_granularity: 'scoped',
+    // ADR-BE-45: `seamnex_granted_operations` per deployment. Empty unless a case grants one.
+    granted: [],
     operation_inventory: [{ name: 'contact.read' }],
     event_modes: ['webhook'],
     // Which facts onboarding actually verified. Without it the projection has no standing to prefer
@@ -69,6 +71,29 @@ describe('outbox wiring', () => {
   });
 });
 
+describe('refreshBestEffort', () => {
+  it('reports a rebuild that succeeded', async () => {
+    const { service } = setup([
+      ['FROM instance i\n         LEFT JOIN', [instanceRow()]],
+      ['INSERT INTO registry_snapshot', []],
+      ['DELETE FROM registry_snapshot', []],
+    ]);
+
+    await expect(service.refreshBestEffort()).resolves.toBe(true);
+  });
+
+  it('queues a durable repair when the projection cannot be rebuilt', async () => {
+    // No routes, so the first statement of `rebuild` throws: the grant is committed regardless.
+    const { service, outbox } = setup();
+
+    await expect(service.refreshBestEffort()).resolves.toBe(false);
+    expect(outbox.emit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ eventType: 'registry.rebuild' }),
+    );
+  });
+});
+
 describe('onApplicationBootstrap', () => {
   it('leaves a complete projection alone', async () => {
     const { service } = setup([['AS incomplete', [{ incomplete: false }]]]);
@@ -90,6 +115,25 @@ describe('onApplicationBootstrap', () => {
     await service.onApplicationBootstrap();
 
     expect(db.calls.some((call) => call.sql.includes('INSERT INTO registry_snapshot'))).toBe(true);
+  });
+
+  it('treats a snapshot built before the write verdict as incomplete', async () => {
+    const { db, service } = setup([
+      ['AS incomplete', [{ incomplete: true }]],
+      ['FROM instance i\n         LEFT JOIN', [instanceRow()]],
+      ['INSERT INTO registry_snapshot', []],
+      ['DELETE FROM registry_snapshot', []],
+    ]);
+
+    await service.onApplicationBootstrap();
+
+    /*
+     * ADR-BE-45: a payload without `writeMode` predates the per-operation verdict. Counting it as
+     * complete is what let an upgraded installation keep serving a snapshot the console's bounded
+     * badge could not read.
+     */
+    const probe = db.calls.find((call) => call.sql.includes('AS incomplete'));
+    expect(probe?.sql).toContain("payload->>'writeMode'");
   });
 
   it('keeps booting when the backfill fails', async () => {
@@ -182,6 +226,7 @@ describe('rebuild', () => {
       authMethod: 'oidc',
       guaranteeClass: 'native',
       credentialGranularity: 'scoped',
+      writeMode: 'scoped',
       writeEligible: true,
       workflowEligible: true,
       owner: 'team-crm',
@@ -277,13 +322,14 @@ describe('rebuild', () => {
       authMethod: 'oidc',
       guaranteeClass: 'native',
       credentialGranularity: 'none',
+      writeMode: 'none',
       writeEligible: false,
       workflowEligible: false,
       owner: 'platform',
       stale: true,
       // Never verified: the epoch is the honest timestamp.
       verifiedAt: '1970-01-01T00:00:00.000Z',
-      operations: [{ name: 'document.read' }],
+      operations: [{ name: 'document.read', writable: false }],
       eventModes: ['poll'],
     });
   });
@@ -337,9 +383,164 @@ describe('rebuild', () => {
 
     const insert = db.calls.find((call) => call.sql.includes('INSERT INTO registry_snapshot'));
     expect(JSON.parse(String(insert?.params[1]))).toMatchObject({
-      operations: [{ name: 'contact.read' }],
+      operations: [{ name: 'contact.read', writable: false }],
       eventModes: ['webhook'],
     });
+  });
+
+  it('reports W2 per operation: only the granted create is writable', async () => {
+    const inventory = [
+      { id: 'projects.read', label: 'Read projects', mode: 'read', description: 'Projects.' },
+      {
+        id: 'projects.write',
+        label: 'Create project',
+        mode: 'write',
+        description: 'Create a project.',
+        path: '/api/v3/projects',
+        method: 'POST',
+        write: {
+          fields: [{ name: 'name', type: 'string', required: true }],
+          naturalKey: {
+            lookupPath: '/api/v3/projects',
+            foundPath: 'elements.0.id',
+            field: 'name',
+          },
+          maxPerHour: 30,
+        },
+      },
+      {
+        id: 'time_entries.write',
+        label: 'Log time',
+        mode: 'write',
+        description: 'Record hours.',
+        path: '/api/v3/time_entries',
+        method: 'POST',
+        write: {
+          fields: [{ name: 'hours', type: 'number', required: true }],
+          naturalKey: {
+            lookupPath: '/api/v3/time_entries',
+            foundPath: 'elements.0.id',
+            field: 'hours',
+          },
+          maxPerHour: 60,
+        },
+      },
+    ];
+    const { db, service } = setup([
+      [
+        'FROM instance i\n         LEFT JOIN',
+        [
+          instanceRow({
+            entry_key: 'D09-01',
+            credential_granularity: 'account',
+            granted: ['projects.write'],
+            operation_inventory: inventory,
+          }),
+        ],
+      ],
+      ['INSERT INTO registry_snapshot', []],
+      ['DELETE FROM registry_snapshot', []],
+    ]);
+
+    await service.rebuild();
+
+    const insert = db.calls.find((call) => call.sql.includes('INSERT INTO registry_snapshot'));
+    const payload = JSON.parse(String(insert?.params[1])) as {
+      writeMode: string;
+      writeEligible: boolean;
+      operations: { id: string; writable?: boolean }[];
+    };
+    expect(payload.writeMode).toBe('bounded');
+    expect(payload.writeEligible).toBe(true);
+    expect(
+      Object.fromEntries(payload.operations.map((operation) => [operation.id, operation.writable])),
+    ).toEqual({
+      'projects.read': false,
+      'projects.write': true,
+      'time_entries.write': false,
+    });
+  });
+
+  it('reports W3 for an account deployment with no grant, even though it is deployed', async () => {
+    const { db, service } = setup([
+      [
+        'FROM instance i\n         LEFT JOIN',
+        [
+          instanceRow({
+            entry_key: 'D09-01',
+            credential_granularity: 'account',
+            granted: [],
+            operation_inventory: [
+              {
+                id: 'projects.write',
+                label: 'Create project',
+                mode: 'write',
+                description: 'Create.',
+              },
+            ],
+          }),
+        ],
+      ],
+      ['INSERT INTO registry_snapshot', []],
+      ['DELETE FROM registry_snapshot', []],
+    ]);
+
+    await service.rebuild();
+
+    const insert = db.calls.find((call) => call.sql.includes('INSERT INTO registry_snapshot'));
+    const payload = JSON.parse(String(insert?.params[1])) as {
+      writeMode: string;
+      writeEligible: boolean;
+      workflowEligible: boolean;
+    };
+    expect(payload).toMatchObject({
+      writeMode: 'none',
+      writeEligible: false,
+      // A read still gets a brokered credential: W3 is about writes, not about the product.
+      workflowEligible: true,
+    });
+  });
+
+  it('does not advertise a grant for an operation the catalogue no longer declares', async () => {
+    const { db, service } = setup([
+      [
+        'FROM instance i\n         LEFT JOIN',
+        [
+          instanceRow({
+            entry_key: 'D09-01',
+            credential_granularity: 'account',
+            /*
+             * The grant outlived a catalogue edit that removed the write descriptor. Counting the
+             * raw grant row kept the deployment in the picker with nothing it could bind.
+             */
+            granted: ['projects.write'],
+            operation_inventory: [
+              {
+                id: 'projects.write',
+                label: 'Create project',
+                mode: 'write',
+                description: 'Create.',
+                path: '/api/v3/projects',
+                method: 'POST',
+              },
+            ],
+          }),
+        ],
+      ],
+      ['INSERT INTO registry_snapshot', []],
+      ['DELETE FROM registry_snapshot', []],
+    ]);
+
+    await service.rebuild();
+
+    const insert = db.calls.find((call) => call.sql.includes('INSERT INTO registry_snapshot'));
+    const payload = JSON.parse(String(insert?.params[1])) as {
+      writeMode: string;
+      writeEligible: boolean;
+      operations: { id: string; writable?: boolean }[];
+    };
+    expect(payload).toMatchObject({ writeMode: 'none', writeEligible: false });
+    expect(payload.operations[0]?.writable).toBe(false);
   });
 
   it('reports zero when there are no live instances', async () => {

@@ -39,6 +39,7 @@ export * from './schemas/governance';
 export * from './schemas/security';
 export * from './schemas/capacity';
 export * from './schemas/registry';
+export * from './schemas/write-grant';
 export * from './schemas/observability';
 export * from './schemas/recovery';
 export * from './schemas/privacy';

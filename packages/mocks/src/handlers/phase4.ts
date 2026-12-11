@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { admissionVerdict, cronExpressionProblem } from '@seamnex/domain';
+import { admissionVerdict, cronExpressionProblem, writeMode } from '@seamnex/domain';
 import type {
   BreakGlassReveal,
   CredentialScopeMintResult,
@@ -10,6 +10,8 @@ import type {
   TriggerEndpoint,
   Workflow,
   WorkflowNode,
+  WriteGrant,
+  WriteGrantState,
 } from '@seamnex/domain';
 import { at, PLATFORM_DOMAIN } from '../fixtures/context';
 import { fieldFixture, sampleItemFor } from '../fixtures/field-snapshots';
@@ -40,6 +42,20 @@ function fileVersion(workflow: Workflow): void {
   workflow.state = workflow.state === 'active' ? 'disabled' : 'draft';
   workflow.validation = { valid: false, checkedAt: null, issues: [] };
   workflow.updatedAt = at(0);
+}
+
+/**
+ * ADR-BE-45: the mock registry is a projection too, so a grant change has to reach it or the
+ * workflow picker keeps showing the previous verdict until a page reload repopulates the store.
+ */
+function setRegistryWritable(instanceId: string, operation: string, writable: boolean): void {
+  const entry = getState().registry.find((item) => item.instanceId === instanceId);
+  if (!entry) return;
+  const target = entry.operations.find((item) => item.id === operation);
+  if (target !== undefined) target.writable = writable && target.mode === 'write';
+  const anyWritable = entry.operations.some((item) => item.writable === true);
+  entry.writeMode = writeMode(entry.credentialGranularity, anyWritable);
+  entry.writeEligible = entry.writeMode !== 'none';
 }
 
 export const phase4Handlers = [
@@ -265,6 +281,132 @@ export const phase4Handlers = [
   http.delete('*/api/v1/credential-scopes/:id', ({ request }) => {
     const guard = requireCapability(roleOf(request), 'workflow.credentials');
     if (guard) return guard;
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  /*
+   * ADR-BE-45 — the grant routes. The mock validates the same two things the API does before it
+   * records a grant: the deployment must be `account` (a scoped product needs none), and the
+   * operation must be a declared create with a `write` descriptor. The registry entry is updated in
+   * the same call so the workflow picker sees the new verdict without a reload.
+   */
+  http.get('*/api/v1/instances/:id/write-grants', ({ params, request }) => {
+    const guard = requireCapability(roleOf(request), 'workflow.credentials');
+    if (guard) return guard;
+    return HttpResponse.json(
+      getState().writeGrants.filter(
+        (grant) => grant.instanceId === String(params.id) && grant.revokedAt === null,
+      ),
+    );
+  }),
+
+  http.post('*/api/v1/instances/:id/write-grants', async ({ params, request }) => {
+    const guard = requireCapability(roleOf(request), 'workflow.credentials');
+    if (guard) return guard;
+    const instanceId = String(params.id);
+    const entry = getState().registry.find((item) => item.instanceId === instanceId);
+    if (!entry) {
+      return problem(
+        404,
+        'NOT_FOUND',
+        'No instance',
+        `No deployment ${instanceId} exists.`,
+        'Refresh the instance list.',
+      );
+    }
+    if (entry.credentialGranularity !== 'account') {
+      return problem(
+        422,
+        'VALIDATION_FAILED',
+        'No grant is needed',
+        `${entry.entryKey} does not issue account-wide credentials, so a write needs no grant.`,
+        'Bind the operation directly; the product bounds the write itself (W1).',
+      );
+    }
+    const body = await readBody<{
+      operation?: string;
+      justification?: string;
+      maxPerHour?: number;
+      reviewAt?: string;
+    }>(request);
+    const operation = body.operation ?? '';
+    const declared = entry.operations.find((item) => item.id === operation);
+    if (declared === undefined || declared.mode !== 'write' || declared.write === undefined) {
+      return problem(
+        422,
+        'VALIDATION_FAILED',
+        'Not a bounded write',
+        `${entry.entryKey} "${operation}" declares no write descriptor, so no grant can make it writable.`,
+        'Declare integration.operationInventory[].write for the operation, rebuild the registry, then grant it.',
+      );
+    }
+    if ((body.justification ?? '').trim().length < 20) {
+      return problem(
+        422,
+        'VALIDATION_FAILED',
+        'Justification required',
+        'A grant needs a written justification of at least 20 characters.',
+        'State why this operation, and what bounds the risk.',
+      );
+    }
+
+    const now = at(0);
+    const grant: WriteGrantState = {
+      instanceId,
+      entryKey: entry.entryKey,
+      operation,
+      grantedBy: 'Project Administrator',
+      justification: (body.justification ?? '').trim(),
+      // No canonical descriptor in the mock; the seed reports it as current and so does a new grant.
+      fieldsDigest: '0'.repeat(64),
+      maxPerHour: body.maxPerHour ?? declared.write.maxPerHour,
+      grantedAt: now,
+      reviewAt: body.reviewAt ?? null,
+      revokedAt: null,
+      digestCurrent: true,
+      declared: true,
+    };
+    const state = getState();
+    const existing = state.writeGrants.findIndex(
+      (item) => item.instanceId === instanceId && item.operation === operation,
+    );
+    if (existing === -1) state.writeGrants.push(grant);
+    else state.writeGrants[existing] = grant;
+    setRegistryWritable(instanceId, operation, true);
+    return HttpResponse.json({
+      instanceId,
+      entryKey: grant.entryKey,
+      operation,
+      grantedBy: grant.grantedBy,
+      justification: grant.justification,
+      fieldsDigest: grant.fieldsDigest,
+      maxPerHour: grant.maxPerHour,
+      grantedAt: grant.grantedAt,
+      reviewAt: grant.reviewAt,
+      revokedAt: null,
+    } satisfies WriteGrant);
+  }),
+
+  http.delete('*/api/v1/instances/:id/write-grants/:operation', ({ params, request }) => {
+    const guard = requireCapability(roleOf(request), 'workflow.credentials');
+    if (guard) return guard;
+    const instanceId = String(params.id);
+    const operation = decodeURIComponent(String(params.operation));
+    const state = getState();
+    const index = state.writeGrants.findIndex(
+      (item) => item.instanceId === instanceId && item.operation === operation,
+    );
+    if (index === -1) {
+      return problem(
+        404,
+        'NOT_FOUND',
+        'No live write grant',
+        `No live write grant for "${operation}" on ${instanceId}.`,
+        'Refresh the grant list.',
+      );
+    }
+    state.writeGrants.splice(index, 1);
+    setRegistryWritable(instanceId, operation, false);
     return new HttpResponse(null, { status: 204 });
   }),
 

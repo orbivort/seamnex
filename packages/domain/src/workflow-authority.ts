@@ -245,6 +245,56 @@ export function canAuthorWorkflows(grants: readonly WorkflowGrant[]): boolean {
   return grants.some((grant) => WRITING_ROLES.includes(grant.role));
 }
 
+/**
+ * What a screen may safely *offer* as a write target, from the facts it can see.
+ *
+ * This is not the gate. The API decides with the catalogue domain and the live elevation window,
+ * neither of which a screen necessarily holds; this answer only keeps a picker from offering a
+ * target the API is certain to refuse, and `unknown` keeps the target in front of the operator
+ * rather than hiding one the API would admit.
+ *
+ *  - `covered` — standing R4 authority over that instance (or platform scope), or a read-write
+ *    elevation the actor holds on it. Exact, because the screen has the instance id and the actor
+ *    id the elevation register is keyed on.
+ *  - `unknown` — an R3 domain grant, or an R4 domain grant: coverage turns on the target's
+ *    `catalog_entry.domain`, which the registry projection does not carry. The API answers it.
+ *  - `uncovered` — no grant and no elevation: no reading of the rule admits this target.
+ */
+export type WorkflowTargetCoverage = 'covered' | 'uncovered' | 'unknown';
+
+export function workflowTargetCoverage(input: {
+  readonly grants: readonly WorkflowGrant[];
+  readonly instanceId: string;
+  /** Active read-write elevation the requesting actor holds on `instanceId`. */
+  readonly elevated: boolean;
+}): WorkflowTargetCoverage {
+  const holds = (role: PlatformRole): boolean => input.grants.some((grant) => grant.role === role);
+
+  if (
+    input.grants.some(
+      (grant) =>
+        grant.role === 'R3' && (grant.scopeType === 'platform' || grant.scopeType === 'domain'),
+    )
+  ) {
+    return 'unknown';
+  }
+  if (input.grants.some((grant) => grant.role === 'R4' && grant.scopeType === 'domain')) {
+    return 'unknown';
+  }
+  if (
+    input.grants.some(
+      (grant) =>
+        grant.role === 'R4' &&
+        (grant.scopeType === 'platform' ||
+          (grant.scopeType === 'instance' && grant.scopeId === input.instanceId)),
+    )
+  ) {
+    return 'covered';
+  }
+  if (holds('R1') && input.elevated) return 'covered';
+  return 'uncovered';
+}
+
 /** The operator-facing name of a write target: product and entry key, never a bare UUID. */
 export function labelOf(target: Pick<WorkflowWriteTarget, 'entryKey' | 'product'>): string {
   return target.product === null || target.product.length === 0

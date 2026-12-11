@@ -37,7 +37,6 @@ export async function resolveEgressInstance(
   }
   const chosen = selectEgressInstance(
     result.rows.map((row) => ({ instanceId: row.id, granularity: row.granularity })),
-    mode,
   );
   if (chosen === undefined) {
     throw new AppError({
@@ -45,14 +44,14 @@ export async function resolveEgressInstance(
       status: 422,
       detail:
         mode === 'write'
-          ? `No deployed ${entryKey} instance can issue an operation-scoped credential.`
+          ? `No deployed ${entryKey} instance exposes a credential the platform can broker for a write.`
           : `No deployed ${entryKey} instance can issue a credential the platform can broker.`,
-      // FR-2.14 — the workflow-mode remediation used to end with "(FR-2.14)". Remediation text
-      // is rendered to operators, so the id stays here.
-      remediation:
-        mode === 'write'
-          ? 'Deploy the product, or make the writing node read-only (C-11).'
-          : 'Record a verified credential granularity for the product, or make the node read from a product that has one.',
+      /*
+       * Selection accepts `account` for both modes (ADR-BE-45) and the per-operation grant is judged
+       * afterwards, so reaching here means no deployment has a brokered credential at all — a grant
+       * could not fix it and the remediation must not suggest one.
+       */
+      remediation: 'Record a verified credential granularity for the product, then activate again.',
     });
   }
   return chosen.instanceId;

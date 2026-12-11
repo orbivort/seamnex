@@ -23,19 +23,51 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 
 ### Added
 
-- **Subpath deployments** — `VITE_BASE_PATH` mounts a built SPA under a prefix instead of the origin
-  root; the asset URLs, the router basename, the mock worker URL and the mock API prefix all follow
-  it, so the app is reachable at `/seamnex/` rather than only at the root. The new `pages` workflow
-  publishes the mock-driven console and portal to GitHub Pages on every push to `main`, with the
-  portal mounted under `/seamnex/portal/` and linked from the console.
+- **Bounded writes for account-wide products** — a workflow may create records in products once
+  the domain owner grants that declared operation. The broker validates the body against
+  the catalogue's writable fields, returns the existing record on a natural-key match,
+  and charges an hourly budget; the instance screen gains a _Write grants_ tab.
+- **Every installed product is a workflow source** — the broker now authenticates to the products
+  over HTTP Basic and minting a session, so a read node binds to any shipped entry;
+  a product without an egress registration is refused at validation.
+- **Subpath deployments** — `VITE_BASE_PATH` mounts a built SPA under a prefix, with assets, router
+  basename and mock URLs following it.
 
 ### Changed
 
-- **Product mark** — the "SN" monogram chip on the portal header, the console rail, the boot splash
-  and the browser tab is replaced by the seam mark the marketing site draws: a plate carrying the "S"
-  letterform, a thread leaving its top terminal and a node at the end of it. `BrandMark` owns the
-  drawing, and the brand-icon gate now compares the inlined tab icon and boot splash in both apps
-  against its path data, so a surface can no longer ship a near-miss of the mark.
+- **Product mark** — the "SN" monogram is replaced by the seam mark across the portal header, the
+  console rail, the boot splash and the tab icon; `BrandMark` owns the drawing and the brand-icon
+  gate compares every surface against its path data.
+- **Workflow canvas** — the operation list is searchable, covers every discovered operation and
+  prints descriptions; steps are labelled `Reads`/`Writes`, node cards name the product, one sentence
+  above the diagram states the definition in run order, and each issue offers `Show step`.
+- **The mapper lists the fields before a run has ever happened** — the source rail offers the read
+  operation's published fields without a sample, and the target pane names a bounded write's declared
+  fields, required marks and coverage when discovery is `unsupported`.
+- **The mapping drawer guides the first pass and explains every refusal** — the workbench shows the
+  five decisions in order and marks the current one, fills an empty ledger from the sample against
+  accepted names, narrows the rail to declared fields.
+- **Dev-stack images name the manifests their tags now publish** — upstream rebuilt
+  `postgres:18.7-alpine`, Keycloak `26.8.2` and `docker-socket-proxy:3.4`, so `docker/images.json`
+  and `docker/compose.dev.yml` carry the new digests and the image-pin gate resolves again
+  (`NFR-4.15`).
+
+### Fixed
+
+- **The source step's read operation is a control, not a caption** — the trigger inspector
+  now offers the product's read operations filtered to the step's mode and rewrites the step's label
+  and summary, so the card and the drawer cannot disagree about what the run reads.
+- **An R1 is told the elevation rule before drafting** the new-workflow
+  dialog offers only write targets the caller's live grants cover, naming the withheld products with
+  a link to the elevation register.
+- **A blocked workflow reads as blocked** — the issue list and node inspector now print errors before
+  warnings.
+- **An operation the deployment cannot call says so** — the discovery list and operation picker mark
+  an operation published without `path`/`method`, and the picker names the reason it is shut.
+- **Requirement ids stay out of the interface** — the image security panel header shows the title
+  alone, and `NFR-4.6` stays in the source comment.
+- **Navigation under a subpath** — the shell's sign-in redirects now carry `VITE_BASE_PATH`, so the
+  GitHub Pages build returns to `/seamnex/sign-in` and `/seamnex/` instead of a host 404.
 
 ## [0.2.0] - 2026-11-27
 

@@ -228,6 +228,11 @@ export const POLICY_KEYS: Readonly<Record<string, PolicyKey>> = {
   'DELETE /instances/:id/triggers/:triggerId': 'workflow.credentials',
   'POST /instances/:id/credential-scopes': 'workflow.credentials',
   'DELETE /credential-scopes/:id': 'workflow.credentials',
+  // ADR-BE-45: reading, taking and revoking a write grant is the same permission as minting the
+  // scope the granted operation will use.
+  'GET /instances/:id/write-grants': 'workflow.credentials',
+  'POST /instances/:id/write-grants': 'workflow.credentials',
+  'DELETE /instances/:id/write-grants/:operation': 'workflow.credentials',
 
   // Jobs
   'GET /jobs': 'instance.view_logs',

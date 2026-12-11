@@ -73,6 +73,54 @@ describe('workflow inventory', () => {
     expect(options(source).length).toBeGreaterThan(1);
   });
 
+  it('offers an R1 only the write targets they hold an elevation for', async () => {
+    // FR-5.9: R1 writes through a product under an elevation, never as standing authority. The
+    // dataset holds one active read-write elevation, for OpenProject, so that is the only product
+    // the picker may offer even though the registry reports others as write-eligible.
+    openAs('R1', '/workflows');
+    render(<App />);
+    await screen.findByText('Workflow inventory');
+
+    fireEvent.click(screen.getByRole('button', { name: 'New workflow' }));
+    const dialog = await screen.findByRole('dialog');
+    const target = within(dialog).getByLabelText(/^Write target/) as HTMLSelectElement;
+
+    await waitFor(() => expect(target.options).toHaveLength(2));
+    expect(
+      Array.from(target.options)
+        .map((option) => option.value)
+        .filter((value) => value !== ''),
+    ).toEqual(['inst-projects']);
+  });
+
+  it('explains the elevation requirement instead of offering a target the API would refuse', async () => {
+    // Without the elevation the draft would be refused with `WORKFLOW_WRITE_NOT_PERMITTED` only
+    // after the operator filled the form. The pre-flight says so first, names the withheld
+    // products, and links to the screen that can change the answer.
+    const elevation = getState().breakGlass.find((item) => item.id === 'bg-2290');
+    if (elevation === undefined) throw new Error('the R1 OpenProject elevation fixture is missing');
+    elevation.state = 'requested';
+
+    openAs('R1', '/workflows');
+    render(<App />);
+    await screen.findByText('Workflow inventory');
+
+    fireEvent.click(screen.getByRole('button', { name: 'New workflow' }));
+    const dialog = await screen.findByRole('dialog');
+    const target = within(dialog).getByLabelText(/^Write target/) as HTMLSelectElement;
+
+    await waitFor(() => expect(target.options).toHaveLength(1));
+    expect(
+      within(dialog).getByText('Write targets outside your authority are withheld'),
+    ).toBeDefined();
+    expect(within(dialog).getByText(/^Withheld:/)).toBeDefined();
+    expect(
+      within(dialog)
+        .getByRole('link', { name: /Request elevation/ })
+        .getAttribute('href'),
+    ).toBe('/governance/break-glass');
+  });
+
   it('sends the description and trigger the operator chose', async () => {
     // FR-5.1: the trigger type is part of the draft. Sending it silently as the default would
     // create a scheduled workflow for an operator who asked for a webhook.

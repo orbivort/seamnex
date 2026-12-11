@@ -13,6 +13,71 @@ import {
 import { EntryKeySchema, FieldErrorSchema, IdSchema, TimestampSchema } from './common';
 import { EnvVarRuleSchema, ruleIssues } from '../env-rules';
 
+/** The value types a declared write field may have. */
+export const WRITE_FIELD_TYPES = ['string', 'number', 'boolean'] as const;
+export type WriteFieldType = (typeof WRITE_FIELD_TYPES)[number];
+
+/**
+ * One field a bounded write may send.
+ *
+ * This is a declaration, not enforcement by the product: the broker validates the outgoing body
+ * against it (ADR-BE-45 guard 2), which is what turns an account-wide token into one request shape.
+ * `maxLength` and `pattern` exist because OpenProject and Mautic both reject on them, and a refusal
+ * at the product costs an operator a run to discover.
+ */
+export const WriteFieldSchema = z.object({
+  name: z.string().min(1),
+  type: z.enum(WRITE_FIELD_TYPES),
+  required: z.boolean().default(false),
+  maxLength: z.number().int().positive().optional(),
+  pattern: z.string().min(1).optional(),
+});
+
+/**
+ * The lookup that makes a create idempotent (ADR-BE-45 guard 3).
+ *
+ * `foundPath` is a dot path into the product's lookup answer (`elements.0.id`); the broker probes
+ * before posting, so an n8n retry returns the record the first attempt created instead of a
+ * duplicate. `{field}` in `lookupQuery` is the only substitution allowed, and it names a declared
+ * field — a template that references anything else is refused at load.
+ */
+export const NaturalKeySchema = z.object({
+  lookupPath: z
+    .string()
+    .min(1)
+    .refine((value) => value.startsWith('/'), 'lookupPath must start with "/"'),
+  lookupQuery: z.string().optional(),
+  foundPath: z.string().min(1),
+  field: z.string().min(1),
+});
+
+/** What a bounded write is allowed to send, and how much of it per hour. */
+export const OperationWriteSchema = z.object({
+  fields: z.array(WriteFieldSchema).min(1),
+  naturalKey: NaturalKeySchema,
+  /*
+   * One write per second is the ceiling (ADR-BE-45 §3), the same number the grant table's CHECK
+   * enforces. A descriptor above it would fail only when somebody took a grant, so it is refused
+   * here, where the catalogue author can still see it.
+   */
+  maxPerHour: z.number().int().positive().max(3_600).default(60),
+});
+
+/**
+ * A `{field}` placeholder in `naturalKey.lookupQuery`.
+ *
+ * The pattern requires an identifier after the brace, deliberately: a lookup query for OpenProject
+ * is JSON (`filters=[{"identifier":…}]`), so a naive `/\{([^}]*)\}/` captured `"identifier":{"…`
+ * instead of the token and refused the ADR's own example. Only an identifier-shaped token is a
+ * substitution; every other brace belongs to the product's query syntax and is sent as written.
+ */
+export const WRITE_TOKEN_PATTERN = /\{([A-Za-z_][A-Za-z0-9_.-]*)\}/g;
+
+/** The token names a template references, in order. Shared by the loader and the broker. */
+export function writeTokenNames(template: string): string[] {
+  return [...template.matchAll(WRITE_TOKEN_PATTERN)].map((match) => match[1] ?? '');
+}
+
 /**
  * A discovered operation, plus the address it is called at.
  *
@@ -21,8 +86,12 @@ import { EnvVarRuleSchema, ruleIssues } from '../env-rules';
  * `/api/v1/api/v1/Contact`. Both fields are optional because an inventory may describe an operation
  * before anyone has measured its endpoint — the compiler and the broker both refuse an operation
  * without them, so "discovered but not callable" is a stated state rather than a guessed URL.
+ *
+ * `write` is present only on an operation the platform may *bound*: a create (`POST`, static path)
+ * whose body and natural key are declared (ADR-BE-45). A `scoped` product does not need one — its
+ * own credential is the bound.
  */
-export const OperationSchema = z.object({
+export const OperationBaseSchema = z.object({
   id: z.string().min(1),
   label: z.string().min(1),
   mode: z.enum(OPERATION_MODES),
@@ -33,6 +102,105 @@ export const OperationSchema = z.object({
     .refine((value) => value.startsWith('/'), 'path must start with "/"')
     .optional(),
   method: z.enum(PRODUCT_HTTP_METHODS).optional(),
+  write: OperationWriteSchema.optional(),
+});
+
+/**
+ * The rules a write descriptor has to satisfy before anything is built on it.
+ *
+ * They are checked at catalogue load, where a human is still editing the file, rather than at the
+ * first refused run. The v1 envelope is deliberate: creates only, so `method` must be `POST` and the
+ * path may not carry a `{id}` template (ADR-BE-45 §2).
+ */
+export const OperationSchema = OperationBaseSchema.superRefine((operation, ctx) => {
+  const declared = operation.write;
+  if (declared === undefined) return;
+  const at = ['write'] as const;
+
+  if (operation.mode !== 'write') {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [...at],
+      message: 'Only a write operation may declare a write descriptor.',
+    });
+  }
+  if (operation.method !== 'POST') {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['method'],
+      message: 'A bounded write is a create: method must be "POST" (ADR-BE-45 §2).',
+    });
+  }
+  if (operation.path === undefined) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['path'],
+      message: 'A bounded write needs the collection endpoint it posts to.',
+    });
+  } else if (operation.path.includes('{')) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['path'],
+      message: 'v1 has no path templating: a bounded write posts to a static path, never /…/{id}.',
+    });
+  }
+
+  const seen = new Set<string>();
+  declared.fields.forEach((field, index) => {
+    if (seen.has(field.name)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [...at, 'fields', index, 'name'],
+        message: `Duplicate field "${field.name}".`,
+      });
+    }
+    seen.add(field.name);
+    if (field.type !== 'string' && (field.maxLength !== undefined || field.pattern !== undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [...at, 'fields', index],
+        message: 'maxLength and pattern apply to a string field only.',
+      });
+    }
+  });
+
+  const key = declared.naturalKey;
+  if (!seen.has(key.field)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [...at, 'naturalKey', 'field'],
+      message: `The natural key names "${key.field}", which is not a declared field.`,
+    });
+  } else if (declared.fields.find((field) => field.name === key.field)?.required !== true) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [...at, 'naturalKey', 'field'],
+      message:
+        'The natural key must be a required field, or a missing value would defeat the lookup.',
+    });
+  }
+
+  for (const token of writeTokenNames(key.lookupQuery ?? '')) {
+    const referenced = declared.fields.find((field) => field.name === token);
+    if (referenced === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [...at, 'naturalKey', 'lookupQuery'],
+        message: `"{${token}}" is not a declared field; the lookup may only substitute declared values.`,
+      });
+    } else if (referenced.required !== true) {
+      /*
+       * A token on an optional field makes the probe conditional: a record without that value would
+       * silently skip the lookup and create a duplicate. The lookup is the platform's only
+       * idempotency guarantee, so every part of it must be present on every write.
+       */
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [...at, 'naturalKey', 'lookupQuery'],
+        message: `"{${token}}" must name a required field, or the lookup could silently skip.`,
+      });
+    }
+  }
 });
 
 export const EventModeSchema = z.object({
@@ -588,6 +756,9 @@ export type EnvImportResult = z.infer<typeof EnvImportResultSchema>;
 export type CatalogReloadResult = z.infer<typeof CatalogReloadResultSchema>;
 export type IntegrationMetadata = z.infer<typeof IntegrationMetadataSchema>;
 export type Operation = z.infer<typeof OperationSchema>;
+export type WriteField = z.infer<typeof WriteFieldSchema>;
+export type NaturalKey = z.infer<typeof NaturalKeySchema>;
+export type OperationWrite = z.infer<typeof OperationWriteSchema>;
 export type EventMode = z.infer<typeof EventModeSchema>;
 export type EnvSchemaVar = z.infer<typeof EnvSchemaVarSchema>;
 export type EnvPlanValue = z.infer<typeof EnvPlanValueSchema>;

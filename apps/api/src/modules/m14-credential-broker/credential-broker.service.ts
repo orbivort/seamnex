@@ -5,14 +5,25 @@ import {
   writeIneligibilityReason,
   type CredentialGranularity,
   type CredentialScope,
+  type WriteGrant,
+  type WriteGrantState,
 } from '@seamnex/domain';
 import type { Pool } from 'pg';
 import { withTransaction } from '@seamnex/db';
 import { PG_POOL } from '../../database/database.module';
 import { AppError } from '../../common/problem/app-error';
+import { egressAuthKind, egressAuthMissing } from '../../common/workflow/egress-auth';
+import {
+  parseWriteDescriptor,
+  writeDescriptorDigest,
+} from '../../common/workflow/write-descriptor';
 import { AUDIT_SERVICE, type AuditService } from '../m17-audit/audit.contract';
 import { SECRETS_SERVICE, type SecretsService } from '../m15-secrets/secrets.contract';
-import type { CredentialBrokerService, VerifiedScope } from './credential-broker.contract';
+import type {
+  CredentialBrokerService,
+  VerifiedScope,
+  WriteGrantLookup,
+} from './credential-broker.contract';
 
 const NINETY_DAYS = 90 * 24 * 60 * 60;
 
@@ -91,12 +102,21 @@ export class BrokeredCredentialService implements CredentialBrokerService {
     }
 
     const granularity = await this.granularity(input.instanceId);
-    // FR-5.3: "where a product cannot issue scoped credentials, the workflow shall be limited to
-    // read operations". `account` is refused for writes for the same reason `none` is — an
-    // account-wide credential cannot be bounded to the operation the node claims to perform.
+    /*
+     * ADR-BE-45: an `account` product carries a write only where **every** operation the scope names
+     * has a live grant. `scoped` needs none (W1); `none` and an undeclared granularity are refused
+     * outright (W3). The database restates the same rule (invariant 4, migration 0043), so a writer
+     * that never reaches this path still cannot create a scope the broker would not honour.
+     */
+    const granted =
+      input.mode === 'write' && granularity === 'account'
+        ? new Set(await this.grantedOperations(input.instanceId))
+        : new Set<string>();
+    const covered =
+      input.mode === 'write' && input.operations.every((operation) => granted.has(operation));
     const refusal =
       input.mode === 'write'
-        ? writeIneligibilityReason(granularity)
+        ? writeIneligibilityReason(granularity, covered)
         : workflowIneligibilityReason(granularity);
     if (refusal !== null) {
       throw new AppError({
@@ -107,7 +127,7 @@ export class BrokeredCredentialService implements CredentialBrokerService {
         // is rendered to operators, so the id stays here.
         remediation:
           input.mode === 'write' && granularity === 'account'
-            ? 'Use a read-only operation, or ask the product owner to expose per-operation credentials.'
+            ? 'Ask the domain owner to grant this operation for the deployment (ADR-BE-45), or use a read-only operation.'
             : 'Target a product that exposes an API credential, or record a verified granularity for this one.',
       });
     }
@@ -378,6 +398,322 @@ export class BrokeredCredentialService implements CredentialBrokerService {
       revokedAt: row.revoked_at?.toISOString() ?? null,
       brokered: true,
     }));
+  }
+
+  // ---- bounded-write grants (ADR-BE-45) -------------------------------------------------------
+
+  /** The operations a deployment has a live grant for. */
+  private async grantedOperations(instanceId: string): Promise<string[]> {
+    const result = await this.pool.query<{ operations: string[] | null }>(
+      `SELECT seamnex_granted_operations($1) AS operations`,
+      [instanceId],
+    );
+    return result.rows[0]?.operations ?? [];
+  }
+
+  async findWriteGrant(instanceId: string, operation: string): Promise<WriteGrantLookup | null> {
+    const result = await this.pool.query<{
+      fields_digest: string;
+      max_per_hour: number;
+    }>(
+      `SELECT fields_digest, max_per_hour
+         FROM operation_write_grant
+        WHERE instance_id = $1 AND operation = $2 AND revoked_at IS NULL`,
+      [instanceId, operation],
+    );
+    const row = result.rows[0];
+    if (row === undefined) return null;
+    return {
+      instanceId,
+      operation,
+      fieldsDigest: row.fields_digest,
+      maxPerHour: row.max_per_hour,
+    };
+  }
+
+  async listWriteGrants(instanceId: string): Promise<WriteGrantState[]> {
+    const instance = await this.pool.query<{ entry_key: string }>(
+      `SELECT entry_key FROM instance WHERE id = $1 AND deleted_at IS NULL`,
+      [instanceId],
+    );
+    const entryKey = instance.rows[0]?.entry_key;
+    if (entryKey === undefined) {
+      throw new AppError({
+        code: 'NOT_FOUND',
+        detail: `No instance ${instanceId}.`,
+        remediation: 'Refresh the instance list.',
+      });
+    }
+
+    const [grants, snapshot] = await Promise.all([
+      this.pool.query<{
+        operation: string;
+        granted_by: string;
+        justification: string;
+        fields_digest: string;
+        max_per_hour: number;
+        granted_at: Date;
+        review_at: Date | null;
+      }>(
+        `SELECT operation, granted_by, justification, fields_digest, max_per_hour, granted_at, review_at
+           FROM operation_write_grant
+          WHERE instance_id = $1 AND revoked_at IS NULL
+          ORDER BY operation`,
+        [instanceId],
+      ),
+      this.pool.query<{ operations: unknown }>(
+        `SELECT payload->'operations' AS operations FROM registry_snapshot WHERE instance_id = $1`,
+        [instanceId],
+      ),
+    ]);
+
+    const declared = new Map<string, unknown>();
+    const rawOperations = Array.isArray(snapshot.rows[0]?.operations)
+      ? (snapshot.rows[0]?.operations as unknown[])
+      : [];
+    for (const entry of rawOperations) {
+      if (typeof entry === 'object' && entry !== null) {
+        const record = entry as { id?: unknown; mode?: unknown; write?: unknown };
+        if (typeof record.id === 'string') declared.set(record.id, record);
+      }
+    }
+
+    return grants.rows.map((row) => {
+      const operation = declared.get(row.operation) as
+        { mode?: unknown; write?: unknown } | undefined;
+      const write =
+        operation !== undefined && operation.mode === 'write'
+          ? parseWriteDescriptor(operation.write)
+          : null;
+      return {
+        instanceId,
+        entryKey,
+        operation: row.operation,
+        grantedBy: row.granted_by,
+        justification: row.justification,
+        fieldsDigest: row.fields_digest,
+        maxPerHour: row.max_per_hour,
+        grantedAt: row.granted_at.toISOString(),
+        reviewAt: row.review_at?.toISOString() ?? null,
+        revokedAt: null,
+        digestCurrent: write !== null && writeDescriptorDigest(write) === row.fields_digest,
+        declared: write !== null,
+      };
+    });
+  }
+
+  async createWriteGrant(
+    input: {
+      instanceId: string;
+      operation: string;
+      justification: string;
+      maxPerHour?: number;
+      reviewAt?: string;
+    },
+    actorId: string,
+  ): Promise<WriteGrant> {
+    const instance = await this.pool.query<{
+      entry_key: string;
+      granularity: string | null;
+    }>(
+      `SELECT i.entry_key, seamnex_effective_granularity(i.id) AS granularity
+         FROM instance i WHERE i.id = $1 AND i.deleted_at IS NULL`,
+      [input.instanceId],
+    );
+    const row = instance.rows[0];
+    if (row === undefined) {
+      throw new AppError({
+        code: 'NOT_FOUND',
+        detail: `No instance ${input.instanceId}.`,
+        remediation: 'Refresh the instance list.',
+      });
+    }
+
+    const granularity: CredentialGranularity =
+      row.granularity === 'scoped' || row.granularity === 'account' || row.granularity === 'none'
+        ? row.granularity
+        : 'none';
+    if (granularity !== 'account') {
+      throw new AppError({
+        code: 'VALIDATION_FAILED',
+        status: 422,
+        detail:
+          granularity === 'scoped'
+            ? `${row.entry_key} issues operation-scoped credentials, so it needs no grant (W1).`
+            : `${row.entry_key} exposes no brokered credential, so no grant can make it writable (W3).`,
+        remediation:
+          granularity === 'scoped'
+            ? 'Bind the operation directly; the product bounds the write itself.'
+            : 'Record a verified credential granularity for the product first (FR-2.14).',
+      });
+    }
+    if (egressAuthMissing(row.entry_key)) {
+      throw new AppError({
+        code: 'VALIDATION_FAILED',
+        status: 422,
+        detail: `${row.entry_key} has no egress credential registered, so the broker could not perform the write.`,
+        remediation: 'Register the product in apps/api/src/common/workflow/egress-auth.ts first.',
+      });
+    }
+    if (egressAuthKind(row.entry_key) === 'session') {
+      throw new AppError({
+        code: 'VALIDATION_FAILED',
+        status: 422,
+        detail: `${row.entry_key} is authenticated by an interactive session, which is not a machine credential (ADR-BE-45 guard 5).`,
+        remediation:
+          'The broker would be acting as a person. Read-only operations remain available; a write needs a product-issued token.',
+      });
+    }
+
+    const snapshot = await this.pool.query<{ operations: unknown }>(
+      `SELECT payload->'operations' AS operations FROM registry_snapshot WHERE instance_id = $1`,
+      [input.instanceId],
+    );
+    const operations = Array.isArray(snapshot.rows[0]?.operations)
+      ? snapshot.rows[0]?.operations
+      : [];
+    const operation = (operations as unknown[]).find(
+      (entry): entry is { id: string; mode?: unknown; write?: unknown } =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        (entry as { id?: unknown }).id === input.operation,
+    );
+    const write =
+      operation !== undefined && operation.mode === 'write'
+        ? parseWriteDescriptor(operation.write)
+        : null;
+    if (write === null) {
+      throw new AppError({
+        code: 'VALIDATION_FAILED',
+        status: 422,
+        detail: `${row.entry_key} "${input.operation}" is not a bounded write operation: the catalogue declares no write descriptor for it.`,
+        remediation:
+          'Declare integration.operationInventory[].write for the operation, rebuild the registry, then grant it (ADR-BE-45).',
+      });
+    }
+
+    const digest = writeDescriptorDigest(write);
+    const existing = await this.findWriteGrant(input.instanceId, input.operation);
+    const maxPerHour = input.maxPerHour ?? write.maxPerHour;
+
+    const created = await withTransaction(this.pool, async (tx) => {
+      await this.audit.lockChain(tx);
+      const upserted = await tx.query<{
+        granted_at: Date;
+        review_at: Date | null;
+        granted_by: string;
+        justification: string;
+        fields_digest: string;
+        max_per_hour: number;
+      }>(
+        /*
+         * One live row per operation. Re-granting updates it rather than adding a second one, which
+         * is what re-verification after a catalogue change needs: the grant never disappears.
+         */
+        `INSERT INTO operation_write_grant
+           (instance_id, operation, granted_by, justification, fields_digest, max_per_hour, review_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz)
+         ON CONFLICT (instance_id, operation) WHERE revoked_at IS NULL
+         DO UPDATE SET granted_by = EXCLUDED.granted_by,
+                       justification = EXCLUDED.justification,
+                       fields_digest = EXCLUDED.fields_digest,
+                       max_per_hour = EXCLUDED.max_per_hour,
+                       review_at = EXCLUDED.review_at,
+                       granted_at = now()
+         RETURNING granted_at, review_at, granted_by, justification, fields_digest, max_per_hour`,
+        [
+          input.instanceId,
+          input.operation,
+          actorId,
+          input.justification,
+          digest,
+          maxPerHour,
+          input.reviewAt ?? null,
+        ],
+      );
+      const settled = upserted.rows[0];
+      if (settled === undefined) {
+        throw new AppError({ code: 'INTERNAL_ERROR', detail: 'The write grant was not recorded.' });
+      }
+      await this.audit.append(
+        {
+          action:
+            existing === null
+              ? 'credential.write_grant.created'
+              : 'credential.write_grant.reverified',
+          actorType: 'user',
+          actorId,
+          targetType: 'instance',
+          targetId: input.instanceId,
+          outcome: 'success',
+          detail: {
+            entryKey: row.entry_key,
+            operation: input.operation,
+            fieldsDigest: digest,
+            maxPerHour: settled.max_per_hour,
+            reviewAt: settled.review_at?.toISOString() ?? null,
+            justification: settled.justification,
+          },
+        },
+        tx,
+      );
+      return settled;
+    });
+
+    return {
+      instanceId: input.instanceId,
+      entryKey: row.entry_key,
+      operation: input.operation,
+      grantedBy: created.granted_by,
+      justification: created.justification,
+      fieldsDigest: created.fields_digest,
+      maxPerHour: created.max_per_hour,
+      grantedAt: created.granted_at.toISOString(),
+      reviewAt: created.review_at?.toISOString() ?? null,
+      revokedAt: null,
+    };
+  }
+
+  async revokeWriteGrant(instanceId: string, operation: string, actorId: string): Promise<void> {
+    await withTransaction(this.pool, async (tx) => {
+      await this.audit.lockChain(tx);
+      const revoked = await tx.query(
+        `UPDATE operation_write_grant SET revoked_at = now()
+          WHERE instance_id = $1 AND operation = $2 AND revoked_at IS NULL`,
+        [instanceId, operation],
+      );
+      if (revoked.rowCount === 0) {
+        throw new AppError({
+          code: 'NOT_FOUND',
+          detail: `No live write grant for "${operation}" on ${instanceId}.`,
+          remediation: 'Refresh the grant list.',
+        });
+      }
+      /*
+       * A scope that named the operation is no longer bounded by anything, so it is revoked in the
+       * same statement. The broker would refuse the write on its own (the grant is gone), but a
+       * token that cannot be used should not stay live: revocation is the state change, and the
+       * refusal is the backstop.
+       */
+      const scopes = await tx.query(
+        `UPDATE credential_scope SET revoked_at = now()
+          WHERE instance_id = $1 AND mode = 'write' AND revoked_at IS NULL
+            AND operations @> ARRAY[$2]::text[]`,
+        [instanceId, operation],
+      );
+      await this.audit.append(
+        {
+          action: 'credential.write_grant.revoked',
+          actorType: 'user',
+          actorId,
+          targetType: 'instance',
+          targetId: instanceId,
+          outcome: 'success',
+          detail: { operation, scopesRevoked: scopes.rowCount ?? 0 },
+        },
+        tx,
+      );
+    });
   }
 
   /**

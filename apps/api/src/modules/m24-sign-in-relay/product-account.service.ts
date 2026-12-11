@@ -68,11 +68,20 @@ const BOOTSTRAP_UNREACHABLE_QUIET_MS = 60 * 1_000;
  * `session_unconfirmed` keeps the long period: it is the product answering about its own session,
  * which a retry does not change.
  */
-function bootstrapHoldMs(reason: RelayFailure): number {
+function bootstrapHoldMs(reason: RelayFailure | 'admin_exists'): number {
   return reason === 'product_unavailable'
     ? BOOTSTRAP_UNREACHABLE_QUIET_MS
     : ADMIN_BOOTSTRAP_QUIET_MS;
 }
+
+/**
+ * How long one onboarding attempt holds the bootstrap row.
+ *
+ * The claim has to outlast the attempt it guards — four HTTP calls, each bounded by
+ * `SEAMNEX_RELAY_HTTP_TIMEOUT_MS` — and nothing longer, because a process that dies mid-attempt must
+ * not lock the instance out of its own setup. Two minutes is that bound with room to spare.
+ */
+const ONBOARDING_CLAIM_MS = 2 * 60 * 1_000;
 
 /**
  * The window's `reason` for the administrator bootstrap.
@@ -475,8 +484,11 @@ export class PostgresProductAccountService implements ProductAccountService {
        * login the platform just minted, so it is unique per person, reveals nothing the login does
        * not already reveal, and names a mailbox nobody reads — which is the honest outcome for an
        * account the platform owns and the person never asked the product to mail.
+       *
+       * A login that already carries an address is used as-is. Metabase's login *is* an email, and
+       * appending a host to `jane@example.test` would produce a string no product accepts.
        */
-      email: `${login}@${bareHost(candidate.host ?? candidate.slug)}`,
+      email: login.includes('@') ? login : `${login}@${bareHost(candidate.host ?? candidate.slug)}`,
     });
 
     if (!created.ok) {
@@ -889,8 +901,12 @@ export class PostgresProductAccountService implements ProductAccountService {
       host: string | null;
     },
   ): Promise<boolean> {
+    if (adapter.credentialKind !== 'bearer') return false;
+    if (adapter.adminOnboarding !== undefined) {
+      return this.onboardAdminCredential(instance, adapter.adminOnboarding);
+    }
     const recipe = adapter.adminBootstrap;
-    if (adapter.credentialKind !== 'bearer' || recipe === undefined) return false;
+    if (recipe === undefined) return false;
     if (await this.bootstrapDeferred(instance.instance_id)) return false;
 
     const origin = internalOriginFor(instance.slug, instance.payload);
@@ -983,6 +999,186 @@ export class PostgresProductAccountService implements ProductAccountService {
     // The attempt happened: the caller re-reads the target once so a successful store is used in
     // this pass rather than the next one.
     return true;
+  }
+
+  /**
+   * ADR-BE-22 §Onboarding — create the product's first administrator and mint the token from it.
+   *
+   * A product that ships with no administrator (Metabase) has nothing to derive a token from until
+   * somebody completes its first-run wizard, so the platform takes that step: generate a password,
+   * store it, run the product's own setup, and mint an API key through the resulting session.
+   *
+   * The claim is the same atomic upsert the failure window uses, so the deploy event, the sweep and
+   * a person's click cannot all run setup at once on one instance. The attempt holds the window for
+   * a couple of minutes; success clears it and failure replaces it with `bootstrapHoldMs`.
+   *
+   * The password is written *before* the product is touched. A process that dies between the two
+   * leaves the platform holding a password for an account that may or may not exist; the next pass
+   * opens it and either signs in (setup landed) or completes setup with it. The reverse order would
+   * create an administrator nobody can sign in as.
+   */
+  private async onboardAdminCredential(
+    instance: {
+      instance_id: string;
+      entry_key: string;
+      slug: string;
+      payload: Record<string, unknown>;
+      host: string | null;
+    },
+    onboarding: NonNullable<ProductProvisioningAdapter['adminOnboarding']>,
+  ): Promise<boolean> {
+    const claimed = await this.claimWindow(
+      instance.instance_id,
+      '',
+      ADMIN_BOOTSTRAP_REASON,
+      ONBOARDING_CLAIM_MS,
+    ).catch((error: unknown) => {
+      this.logger.warn(
+        `the onboarding claim for ${instance.instance_id} could not be taken: ${messageOf(error)}`,
+      );
+      return false;
+    });
+    if (!claimed) return false;
+
+    const origin = internalOriginFor(instance.slug, instance.payload);
+    if (origin === null) return false;
+
+    const existing = await this.secrets
+      .find('instance', instance.instance_id, onboarding.passwordSecretName)
+      .catch(() => null);
+
+    let password: string;
+    let passwordSecretId: string | null = null;
+    if (existing === null) {
+      password = generatePassword();
+      try {
+        const stored = await this.secrets.put(
+          'instance',
+          instance.instance_id,
+          onboarding.passwordSecretName,
+          password,
+        );
+        passwordSecretId = stored.id;
+      } catch (error) {
+        /*
+         * Nothing was sent to the product, so this is the store failing rather than a verdict about
+         * the product: a short deferral, not the six hours a refused credential earns.
+         */
+        this.logger.error(
+          `the onboarding password for ${instance.instance_id} could not be stored: ${messageOf(error)}`,
+        );
+        await this.deferBootstrap(instance.instance_id, BOOTSTRAP_UNREACHABLE_QUIET_MS);
+        return false;
+      }
+    } else {
+      const opened = await this.secrets
+        .open(existing.id, `relay onboarding on ${instance.instance_id}`, {
+          scope: 'instance',
+          ownerId: instance.instance_id,
+        })
+        .catch(() => null);
+      if (opened === null) {
+        await this.deferBootstrap(instance.instance_id, ADMIN_BOOTSTRAP_QUIET_MS);
+        await this.recordOnboardingFailure(
+          instance,
+          'credential_unavailable',
+          'the stored administrator password could not be opened',
+        );
+        return false;
+      }
+      password = opened;
+    }
+
+    await ensureInstanceJoined(this.docker, this.config, this.logger, this.joined, instance.slug);
+    const routeHost = instance.host ?? `${instance.slug}.${this.config.SEAMNEX_INGRESS_DOMAIN}`;
+    const result = await onboarding.bootstrap(
+      {
+        origin,
+        publicOrigin: publicOriginFor(this.config, routeHost),
+        adminPassword: password,
+        adminPasswordIsNew: existing === null,
+        siteName: instance.slug,
+      },
+      { timeoutMs: this.config.SEAMNEX_RELAY_HTTP_TIMEOUT_MS },
+    );
+
+    if (result.ok) {
+      await this.clearBootstrapWindow(instance.instance_id);
+      // The same writer an operator's paste goes through: one secret name, one audit shape, and the
+      // actor type says the platform produced this version.
+      await this.adminCredentials
+        .store(instance.instance_id, result.token, {
+          type: 'service',
+          id: this.config.SEAMNEX_ROLE,
+        })
+        .catch((error: unknown) => {
+          this.logger.error(
+            `the onboarded administrator token could not be stored: ${messageOf(error)}`,
+          );
+        });
+      await this.audit
+        .append({
+          action: 'relay.admin_credential.onboarded',
+          actorType: 'service',
+          actorId: this.config.SEAMNEX_ROLE,
+          targetType: 'instance',
+          targetId: instance.instance_id,
+          outcome: 'success',
+          // Address and entry only: the password and the key never enter the chain.
+          detail: { entryKey: instance.entry_key, adminEmail: result.adminEmail },
+        })
+        .catch(() => undefined);
+      this.logger.log(
+        { instanceId: instance.instance_id, entryKey: instance.entry_key },
+        'the product administrator was created and its token derived',
+      );
+      return true;
+    }
+
+    if (result.reason === 'admin_exists' && existing === null && passwordSecretId !== null) {
+      /*
+       * The instance already had an administrator, so the password this pass generated belongs to
+       * no account. Leaving it would describe an administrator the platform does not have, and the
+       * operator may later mistake it for a break-glass credential that works.
+       */
+      await this.secrets
+        .remove(passwordSecretId, 'the product already had an administrator', {
+          scope: 'instance',
+          ownerId: instance.instance_id,
+        })
+        .catch((error: unknown) => {
+          this.logger.warn(
+            `the unused onboarding password for ${instance.instance_id} could not be removed: ${messageOf(error)}`,
+          );
+        });
+    }
+
+    await this.deferBootstrap(instance.instance_id, bootstrapHoldMs(result.reason));
+    await this.recordOnboardingFailure(instance, result.reason, result.detail);
+    return true;
+  }
+
+  private async recordOnboardingFailure(
+    instance: { instance_id: string; entry_key: string },
+    reason: string,
+    detail: string,
+  ): Promise<void> {
+    await this.audit
+      .append({
+        action: 'relay.admin_credential.onboarding_failed',
+        actorType: 'service',
+        actorId: this.config.SEAMNEX_ROLE,
+        targetType: 'instance',
+        targetId: instance.instance_id,
+        outcome: 'failure',
+        // No password and no token: the reason and the product's own short message only.
+        detail: { entryKey: instance.entry_key, reason, detail },
+      })
+      .catch(() => undefined);
+    this.logger.warn(
+      { instanceId: instance.instance_id, entryKey: instance.entry_key, reason },
+      'the product administrator could not be onboarded',
+    );
   }
 
   /**

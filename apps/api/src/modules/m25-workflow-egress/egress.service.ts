@@ -1,16 +1,29 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { Redis } from 'ioredis';
 import type { Pool } from 'pg';
 import { APP_CONFIG } from '../../config/config.module';
 import type { AppConfig } from '../../config/config';
 import { PG_POOL } from '../../database/database.module';
+import { REDIS } from '../../redis/redis.module';
 import { DockerEngineClient } from '../../common/docker/docker.client';
+import {
+  createRateLimiter,
+  type RateLimitDecision,
+  type RateLimiter,
+} from '../../common/http/rate-limit';
 import { AppError } from '../../common/problem/app-error';
+import { EGRESS_AUTH, egressAuthKind } from '../../common/workflow/egress-auth';
+import {
+  parseWriteDescriptor,
+  writeDescriptorDigest,
+} from '../../common/workflow/write-descriptor';
 import { AUDIT_SERVICE, type AuditService } from '../m17-audit/audit.contract';
 import { SECRETS_SERVICE, type SecretsService } from '../m15-secrets/secrets.contract';
 import {
   CREDENTIAL_BROKER_SERVICE,
   type CredentialBrokerService,
 } from '../m14-credential-broker/credential-broker.contract';
+import { bodyDigest, resolveFoundPath, substituteLookup, validateWriteBody } from './bounded-write';
 import { orangeHrmLogin } from '../m24-sign-in-relay/adapters/orangehrm-login';
 import { productFetch } from '../m24-sign-in-relay/product-http';
 import {
@@ -33,6 +46,8 @@ type OperationSpec = {
   readonly mode?: unknown;
   readonly path?: unknown;
   readonly method?: unknown;
+  /** The bounded-write descriptor, present only on an operation the platform may bound. */
+  readonly write?: unknown;
 };
 
 type Target = {
@@ -54,36 +69,11 @@ type Target = {
 };
 
 /**
- * How the platform authenticates to one product on a workflow's behalf.
+ * The request-scoping guards for an `account` write (ADR-BE-45 guards 1–6).
  *
- * This is product knowledge (which header the product honours, which variable holds the login), and
- * it lives here for the same reason the OIDC tables live in M07: the catalog declares the *policy*
- * ("can this product be written to?"), never a wire format. A product with no entry here is refused
- * rather than called anonymously — an unauthenticated POST would be a silent, misleading `401` in the
- * run panel instead of an operator-facing statement.
+ * `EGRESS_AUTH` itself lives in `common/workflow/egress-auth.ts`, because authoring has to refuse a
+ * bounded write against a product whose only credential is a session before a scope is ever minted.
  */
-const EGRESS_AUTH: Readonly<Record<string, EgressAuth>> = {
-  // EspoCRM answers `200` to `Authorization: Basic` for its administrator (measured on the running
-  // instance); it has no API-key equivalent on a fresh install.
-  'D01-01': { kind: 'basic', username: 'admin', passwordSecret: 'ESPOCRM_ADMIN_PASSWORD' },
-  // OrangeHRM's API takes the same session cookie the UI does. There is no token to hold, so the
-  // broker signs in as the administrator the installer already created.
-  'D07-01': {
-    kind: 'session',
-    usernameVariable: 'ORANGEHRM_ADMIN_USERNAME',
-    passwordSecret: 'ORANGEHRM_ADMIN_PASSWORD',
-  },
-  'D09-01': { kind: 'bearer', tokenSecret: 'product_api_token' },
-};
-
-type EgressAuth =
-  | { readonly kind: 'basic'; readonly username: string; readonly passwordSecret: string }
-  | {
-      readonly kind: 'session';
-      readonly usernameVariable: string;
-      readonly passwordSecret: string;
-    }
-  | { readonly kind: 'bearer'; readonly tokenSecret: string };
 
 /** How long an administrator session is reused before the broker signs in again. */
 const SESSION_TTL_MS = 10 * 60 * 1_000;
@@ -98,6 +88,10 @@ export class BrokerEgressService implements WorkflowEgressService {
   private readonly joined = new Map<string, number>();
   /** Keyed by internal origin: one product's administrator session never answers for another. */
   private readonly sessions = new Map<string, { cookie: string; expiresAt: number }>();
+  /** Metabase's session tokens, kept apart because they travel in their own header, not a cookie. */
+  private readonly metabaseSessions = new Map<string, { id: string; expiresAt: number }>();
+  /** Built once per process: the limiter owns no state, the Redis key does. */
+  private writeBudget: RateLimiter | null = null;
 
   constructor(
     @Inject(PG_POOL) private readonly pool: Pool,
@@ -106,6 +100,7 @@ export class BrokerEgressService implements WorkflowEgressService {
     @Inject(SECRETS_SERVICE) private readonly secrets: SecretsService,
     @Inject(CREDENTIAL_BROKER_SERVICE) private readonly broker: CredentialBrokerService,
     @Inject(DockerEngineClient) private readonly docker: DockerEngineClient,
+    @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
   async forward(input: EgressRequest): Promise<EgressResponse> {
@@ -192,6 +187,74 @@ export class BrokerEgressService implements WorkflowEgressService {
       );
     }
 
+    /*
+     * ADR-BE-45 — a write to an `account` product is a **bounded** write. The product cannot narrow
+     * its credential, so the platform narrows everything the credential may be used for: the
+     * operation (already pinned by the path), the body (declared fields), the natural key (so a retry
+     * returns the record it created), the grant (a recorded owner decision bound by digest) and the
+     * hourly budget. All of it is decided before the product is called.
+     */
+    let bounded: {
+      readonly write: NonNullable<ReturnType<typeof parseWriteDescriptor>>;
+      readonly maxPerHour: number;
+      readonly body: Buffer;
+    } | null = null;
+
+    if (operation.mode === 'write' && scope.mode === 'write') {
+      const granularity = await this.granularity(scope.instanceId);
+      if (granularity === 'account') {
+        if (egressAuthKind(target.entryKey) === 'session') {
+          return refuse(
+            403,
+            'WRITE_NOT_GRANTED',
+            `${target.entryKey} is authenticated by an interactive session, which is not a machine credential (ADR-BE-45 guard 5).`,
+            'Read-only operations remain available. A write needs a product-issued token.',
+          );
+        }
+
+        const write = parseWriteDescriptor(operation.write);
+        const grant = await this.broker.findWriteGrant(scope.instanceId, input.operation);
+        if (write === null || grant === null) {
+          return refuse(
+            403,
+            'WRITE_NOT_GRANTED',
+            `${target.entryKey} "${input.operation}" has no live write grant or no declared write descriptor.`,
+            'Ask the domain owner to grant this operation for the deployment (ADR-BE-45).',
+          );
+        }
+        /*
+         * A catalogue change re-computes the digest, so the stored one stops matching and the write
+         * fails closed until somebody re-verifies the grant. That is the intended behaviour: the
+         * owner approved a field schema, not an operation id.
+         */
+        if (writeDescriptorDigest(write) !== grant.fieldsDigest) {
+          return refuse(
+            403,
+            'WRITE_NOT_GRANTED',
+            `The catalogue descriptor for ${target.entryKey} "${input.operation}" changed after it was granted.`,
+            'Re-verify the grant on the instance: the granted field schema no longer matches (ADR-BE-45).',
+          );
+        }
+
+        const validated = validateWriteBody(write, input.body);
+        if (!validated.ok) {
+          return refuse(
+            422,
+            validated.problem.code,
+            validated.problem.detail,
+            validated.problem.remediation,
+          );
+        }
+        bounded = {
+          write,
+          maxPerHour: grant.maxPerHour,
+          // Re-serialised from the declared fields, so the product receives exactly the granted
+          // shape: an undeclared key is refused above, never forwarded.
+          body: Buffer.from(JSON.stringify(validated.body), 'utf8'),
+        };
+      }
+    }
+
     await ensureInstanceJoined(this.docker, this.config, this.logger, this.joined, target.slug);
 
     let auth: Record<string, string>;
@@ -207,8 +270,49 @@ export class BrokerEgressService implements WorkflowEgressService {
       );
     }
 
+    if (bounded !== null) {
+      const existing = await this.lookupExisting(target, bounded.write, bounded.body, auth);
+      if (existing.kind === 'unavailable') {
+        return refuse(
+          502,
+          'PRODUCT_UNREACHABLE',
+          existing.detail,
+          'The write is refused rather than created blind: without the lookup a retry could duplicate it.',
+        );
+      }
+      if (existing.kind === 'found') {
+        await this.record(input, 200, null, Date.now() - started, bodyDigest(bounded.body));
+        await this.reused(input, target.entryKey, scope.instanceId, existing.id, bounded.body);
+        return json(200, { id: existing.id, reused: true });
+      }
+
+      /*
+       * Consumed after the lookup, not before: a retry that reuses a record is not a write, and
+       * charging it would let a timeout storm exhaust a budget without creating anything.
+       */
+      const budget = await this.consumeWriteBudget(
+        scope.workflowId,
+        scope.instanceId,
+        input.operation,
+        bounded.maxPerHour,
+      );
+      if (!budget.allowed) {
+        return refuse(
+          budget.degraded ? 503 : 429,
+          budget.degraded ? 'UNAVAILABLE' : 'WRITE_BUDGET_EXHAUSTED',
+          budget.degraded
+            ? 'The write budget cannot be checked, so the write is refused (ADR-BE-45 guard 6).'
+            : `${target.entryKey} "${input.operation}" has spent its ${bounded.maxPerHour}-an-hour budget.`,
+          budget.degraded
+            ? 'The Redis store is unreachable; writes fail closed.'
+            : `Retry in ${budget.retryAfterSeconds}s, or raise the budget on the grant.`,
+        );
+      }
+    }
+
     let response: Response;
     try {
+      const sent = bounded?.body ?? input.body;
       response = await productFetch(`${target.origin}${path}${input.query}`, {
         method,
         redirect: 'manual',
@@ -221,7 +325,7 @@ export class BrokerEgressService implements WorkflowEgressService {
           ...(input.contentType === null ? {} : { 'content-type': input.contentType }),
           ...auth,
         },
-        ...(input.body === null ? {} : { body: input.body }),
+        ...(sent === null ? {} : { body: sent }),
         signal: AbortSignal.timeout(this.config.SEAMNEX_EGRESS_TIMEOUT_MS),
       });
     } catch (error) {
@@ -257,6 +361,7 @@ export class BrokerEgressService implements WorkflowEgressService {
       response.status,
       response.ok ? null : 'PRODUCT_REJECTED',
       Date.now() - started,
+      bodyDigest(bounded?.body ?? input.body),
     );
     return { status: response.status, headers, body: body.length === 0 ? null : body };
   }
@@ -363,6 +468,143 @@ export class BrokerEgressService implements WorkflowEgressService {
   }
 
   /**
+   * ADR-BE-45 guard 3 — ask the product whether this write already happened.
+   *
+   * Three answers, and the third is the one that matters: `unavailable` is a refusal, never a
+   * fall-through. A lookup that cannot answer must not become a create, because the retry this guard
+   * exists for would then duplicate the record it was meant to find.
+   */
+  private async lookupExisting(
+    target: Target,
+    write: NonNullable<ReturnType<typeof parseWriteDescriptor>>,
+    body: Buffer,
+    auth: Record<string, string>,
+  ): Promise<
+    | { readonly kind: 'absent' }
+    | { readonly kind: 'found'; readonly id: string | number }
+    | { readonly kind: 'unavailable'; readonly detail: string }
+  > {
+    const parsed = JSON.parse(body.toString('utf8')) as Record<string, unknown>;
+    const query = substituteLookup(write.naturalKey, parsed);
+    if (query === null) {
+      return {
+        kind: 'unavailable',
+        detail: `${target.entryKey} declares a natural key that references a field this write does not carry.`,
+      };
+    }
+
+    let response: Response;
+    try {
+      response = await productFetch(
+        `${target.origin}${write.naturalKey.lookupPath}${query === '' ? '' : `?${query}`}`,
+        {
+          method: 'GET',
+          redirect: 'manual',
+          headers: {
+            host: target.publicHost,
+            'x-forwarded-proto': target.forwardedProto,
+            accept: 'application/json',
+            ...auth,
+          },
+          signal: AbortSignal.timeout(this.config.SEAMNEX_EGRESS_TIMEOUT_MS),
+        },
+      );
+    } catch (error) {
+      return {
+        kind: 'unavailable',
+        detail: `${target.entryKey} could not be asked whether the record exists: ${messageOf(error)}`,
+      };
+    }
+    if (!response.ok) {
+      return {
+        kind: 'unavailable',
+        detail: `${target.entryKey} answered ${response.status} to the natural-key lookup.`,
+      };
+    }
+
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      return {
+        kind: 'unavailable',
+        detail: `${target.entryKey} answered the natural-key lookup with a body that is not JSON.`,
+      };
+    }
+    const found = resolveFoundPath(payload, write.naturalKey.foundPath);
+    // A lookup that answers `null`/`[]` is an absence; anything non-scalar is a shape the descriptor
+    // did not describe, and treating it as an id would write nonsense into the downstream item.
+    if (typeof found === 'string' || typeof found === 'number') return { kind: 'found', id: found };
+    return { kind: 'absent' };
+  }
+
+  /**
+   * ADR-BE-45 guard 6 — the hourly ceiling, on the store that already holds every other counter.
+   *
+   * The identity is `workflow:instance:operation`, so one workflow cannot spend another's budget and
+   * a loop bug becomes a bounded number of records rather than an outage. Fail closed: an unreadable
+   * counter is not permission to write.
+   */
+  private async consumeWriteBudget(
+    workflowId: string,
+    instanceId: string,
+    operation: string,
+    limit: number,
+  ): Promise<RateLimitDecision> {
+    this.writeBudget ??= createRateLimiter(
+      this.redis,
+      (error) => this.logger.warn(`write budget counter failed: ${messageOf(error)}`),
+      { failClosed: true },
+    );
+    return this.writeBudget.consume(
+      'workflow-write',
+      `${workflowId}:${instanceId}:${operation}`,
+      limit,
+      3_600,
+    );
+  }
+
+  /** Why a create was not repeated: the product already held the record this workflow made. */
+  private async reused(
+    input: EgressRequest,
+    entryKey: string,
+    instanceId: string,
+    id: string | number,
+    body: Buffer,
+  ): Promise<void> {
+    try {
+      await this.audit.append({
+        action: 'workflow.write.reused',
+        actorType: 'service',
+        actorId: 'broker-proxy',
+        targetType: 'instance',
+        targetId: entryKey,
+        outcome: 'success',
+        detail: {
+          operation: input.operation,
+          entryKey,
+          instanceId,
+          id: String(id),
+          bodyHash: bodyDigest(body),
+        },
+      });
+    } catch (error) {
+      // The write already settled; failing it now would report the audit as the product's answer.
+      this.logger.warn(`workflow.write.reused could not be audited: ${messageOf(error)}`);
+    }
+  }
+
+  /** The product's recorded granularity, from the same resolver invariant 4 uses. */
+  private async granularity(instanceId: string): Promise<'scoped' | 'account' | 'none'> {
+    const result = await this.pool.query<{ granularity: string | null }>(
+      `SELECT seamnex_effective_granularity($1) AS granularity`,
+      [instanceId],
+    );
+    const value = result.rows[0]?.granularity;
+    return value === 'scoped' || value === 'account' ? value : 'none';
+  }
+
+  /**
    * The product behind a token's instance, by the address the broker can actually dial.
    *
    * `internalOriginFor` is the instance-network alias (`http://orangehrm:80`); the published route is
@@ -420,12 +662,24 @@ export class BrokerEgressService implements WorkflowEgressService {
         return { authorization: `Bearer ${token}` };
       }
       case 'basic': {
+        /*
+         * A product whose administrator login name is fixed (`admin`, `Administrator`) declares it
+         * here; one whose login name is per-instance configuration (Mautic) names the variable, so a
+         * deployment that changed it does not fail with a bare `401` the run panel cannot explain.
+         */
+        const username =
+          'username' in strategy
+            ? strategy.username
+            : await this.instanceVariable(target.instanceId, strategy.usernameVariable);
         const password = await this.instanceSecret(target.instanceId, strategy.passwordSecret);
         return {
-          authorization: `Basic ${Buffer.from(`${strategy.username}:${password}`, 'utf8').toString('base64')}`,
+          authorization: `Basic ${Buffer.from(`${username}:${password}`, 'utf8').toString('base64')}`,
         };
       }
       case 'session': {
+        if (strategy.login === 'metabase') {
+          return this.metabaseSession(target, strategy.usernameSecret, strategy.passwordSecret);
+        }
         const username = await this.instanceVariable(target.instanceId, strategy.usernameVariable);
         const password = await this.instanceSecret(target.instanceId, strategy.passwordSecret);
         const cookie = await this.orangeHrmSession(
@@ -473,6 +727,75 @@ export class BrokerEgressService implements WorkflowEgressService {
       .join('; ');
     this.sessions.set(origin, { cookie, expiresAt: Date.now() + SESSION_TTL_MS });
     return cookie;
+  }
+
+  /**
+   * The Metabase session the API accepts, minted from the administrator login pair.
+   *
+   * `POST /api/session` answers `{"id":"…"}` and that id travels in `X-Metabase-Session` on every
+   * later call. The open-source edition issues no API keys — they are a Pro/Enterprise feature — so
+   * a session is the only credential shape it has, and the administrator that mints it is created
+   * through the product's `/setup` after the deployment, never by an environment variable.
+   *
+   * Cached for `SESSION_TTL_MS` like the OrangeHRM cookie: a restart or a password change
+   * invalidates it, and the sign-in is retried on the next call rather than failing the run.
+   */
+  private async metabaseSession(
+    target: Target,
+    usernameSecret: string,
+    passwordSecret: string,
+  ): Promise<Record<string, string>> {
+    const cached = this.metabaseSessions.get(target.origin);
+    if (cached !== undefined && cached.expiresAt > Date.now()) {
+      return { 'x-metabase-session': cached.id };
+    }
+
+    const username = await this.instanceSecret(target.instanceId, usernameSecret);
+    const password = await this.instanceSecret(target.instanceId, passwordSecret);
+
+    let response: Response;
+    try {
+      response = await productFetch(`${target.origin}/api/session`, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: {
+          host: target.publicHost,
+          'x-forwarded-proto': target.forwardedProto,
+          accept: 'application/json',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ username, password }),
+        signal: AbortSignal.timeout(this.config.SEAMNEX_RELAY_HTTP_TIMEOUT_MS),
+      });
+    } catch (error) {
+      throw new AppError({
+        code: 'VALIDATION_FAILED',
+        status: 502,
+        detail: `Metabase could not be reached to sign the platform in: ${messageOf(error)}`,
+        remediation: 'Check that the product is running and that the instance network is attached.',
+      });
+    }
+    if (!response.ok) {
+      throw new AppError({
+        code: 'VALIDATION_FAILED',
+        status: 502,
+        detail: `Metabase refused the platform's administrator sign-in (${response.status}).`,
+        remediation: `Check ${usernameSecret} / ${passwordSecret} for this instance.`,
+      });
+    }
+
+    const body = (await response.json().catch(() => null)) as { id?: unknown } | null;
+    const id = typeof body?.id === 'string' ? body.id : null;
+    if (id === null) {
+      throw new AppError({
+        code: 'VALIDATION_FAILED',
+        status: 502,
+        detail: 'Metabase answered the sign-in without a session id.',
+        remediation: 'Confirm the deployment finished its schema migration, then re-run.',
+      });
+    }
+    this.metabaseSessions.set(target.origin, { id, expiresAt: Date.now() + SESSION_TTL_MS });
+    return { 'x-metabase-session': id };
   }
 
   private async instanceSecret(instanceId: string, name: string): Promise<string> {
@@ -528,6 +851,7 @@ export class BrokerEgressService implements WorkflowEgressService {
     status: number,
     code: string | null,
     durationMs: number,
+    bodyHash: string | null = bodyDigest(input.body),
   ): Promise<void> {
     try {
       await this.audit.append({
@@ -542,6 +866,7 @@ export class BrokerEgressService implements WorkflowEgressService {
           method: input.method.toUpperCase(),
           status,
           ...(code === null ? {} : { code }),
+          ...(bodyHash === null ? {} : { bodyHash }),
           durationMs,
         },
       });
@@ -566,6 +891,15 @@ function problem(
     status,
     headers: { 'content-type': 'application/problem+json' },
     body,
+  };
+}
+
+/** A successful answer the platform produced itself, not one relayed from the product. */
+function json(status: number, payload: unknown): EgressResponse {
+  return {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8' },
+    body: Buffer.from(JSON.stringify(payload), 'utf8'),
   };
 }
 

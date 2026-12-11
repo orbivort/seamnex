@@ -313,9 +313,9 @@ describe('RelaySignInService', () => {
   });
 
   it('reports an allow-listed entry that has no login adapter instead of guessing', async () => {
-    const { service } = setup({ entryKey: 'D11-01', entryKeys: 'D09-01,D11-01' });
+    const { service } = setup({ entryKey: 'D06-01', entryKeys: 'D09-01,D06-01' });
 
-    // Metabase-style: gated and consented, but nothing registered to drive its form.
+    // ERPNext-style: gated and consented, but nothing registered to drive its form.
     expect(await service.attempt(input)).toEqual({ kind: 'skipped', reason: 'no_adapter' });
   });
 

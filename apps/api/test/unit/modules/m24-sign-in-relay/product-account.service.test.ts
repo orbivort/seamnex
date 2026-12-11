@@ -208,6 +208,22 @@ describe('PostgresProductAccountService.sweep', () => {
     );
   });
 
+  it('keeps a login that already carries an address instead of appending a host', async () => {
+    // Metabase signs in on the account's email, so a login the platform minted as an address is the
+    // address the account must be created under — appending the host would produce a string no
+    // product accepts. The directory address is still not the one forwarded (NFR-4.13).
+    const { service, product } = build({
+      candidates: [{ ...CANDIDATE, entry_key: 'D11-01', username: 'jane.doe@corp.example' }],
+      entryKeys: 'D11-01',
+    });
+
+    await service.sweep();
+
+    const created = product.createUser.mock.calls[0]?.[1] as { login: string; email: string };
+    expect(created.email).toBe('jane.doe@corp.example');
+    expect(created.email).not.toBe(CANDIDATE.email);
+  });
+
   it('records a missing admin token instead of inventing one', async () => {
     const { service, product, audit } = build({ adminToken: null });
 

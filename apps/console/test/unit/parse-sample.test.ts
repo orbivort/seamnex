@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   parseSample,
+  sampleTypeOf,
   targetGuessFor,
   type ParsedSample,
   type SampleField,
@@ -76,6 +77,14 @@ describe('parseSample shapes', () => {
     expect(parsed.ok && parsed.truncated).toBe(true);
   });
 
+  it('reads a one-row array without claiming anything was dropped', () => {
+    const text = JSON.stringify({ rows: [{ email: 'a@example.com' }] });
+    const parsed = parseSample(text);
+
+    expect(pathsOf(text)).toEqual(['rows[0].email']);
+    expect(parsed.ok && parsed.truncated).toBe(false);
+  });
+
   it('writes an empty array and an empty object as their own field', () => {
     expect(fieldsOf(parseSample(JSON.stringify({ tags: [], meta: {} })))).toEqual([
       { path: 'tags[0]', value: '[]', type: 'array' },
@@ -123,6 +132,18 @@ describe('parseSample limits', () => {
 
     expect(fields[0]?.value).toBe('a b');
     expect(fields[1]?.value).toBe(`${'x'.repeat(72)}…`);
+  });
+});
+
+describe('sampleTypeOf', () => {
+  it('shows a discovered date as text, because a JSON date arrives as a string', () => {
+    expect(sampleTypeOf('date')).toBe('string');
+  });
+
+  it('keeps every other discovered type under its own name', () => {
+    expect(sampleTypeOf('number')).toBe('number');
+    expect(sampleTypeOf('boolean')).toBe('boolean');
+    expect(sampleTypeOf('unknown')).toBe('unknown');
   });
 });
 

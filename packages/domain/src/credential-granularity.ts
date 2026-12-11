@@ -1,17 +1,20 @@
-import { CREDENTIAL_GRANULARITIES, type CredentialGranularity } from './enums';
+import { CREDENTIAL_GRANULARITIES, type CredentialGranularity, type WriteMode } from './enums';
 
 /**
  * Credential granularity (FR-2.14) and what it permits.
  *
- * C-11 is the constraint this file encodes: the platform's guarantee covers **brokered, scoped
- * credentials**, so a product that cannot issue a credential narrow enough to be bounded by an
- * operation cannot be written to by a workflow. FR-5.3 says the same thing from the workflow side
- * ("the workflow shall be limited to read operations"), and FR-2.14 from the catalog side ("flagged
- * write-workflow-ineligible").
+ * C-11 says the platform's guarantee covers brokered credentials bounded to an **operation**. A
+ * product's granularity is a fact about what the product issues; it is not, on its own, the write
+ * verdict (ADR-BE-45):
  *
- * The rule is therefore deliberately one-sided: **only `scoped` writes**, and only `scoped` and
- * `account` may be used at all — `none` declares that the product exposes no API credential, so
- * even a read scope would be a credential the platform cannot honestly broker.
+ *   - `scoped` — W1, the product bounds the credential itself. No grant is needed.
+ *   - `account` — W2, allowed for a write **only** where the domain owner has granted the specific
+ *     operation; the platform then bounds the request (declared fields, natural key, budget, audit).
+ *   - `none` — W3, no API credential at all, so not even a read scope can be brokered.
+ *
+ * `isWriteEligible` therefore keeps its narrow meaning: "the product's own credential is scoped".
+ * `writeMode` is the verdict that includes a grant, and every gate that shows or refuses a write
+ * calls it with the grant state it just read.
  *
  * Everything that needs a verdict calls these functions: the registry projection, the mock
  * simulator, the console and the credential broker. Four independent `!== 'none'` expressions used
@@ -19,6 +22,27 @@ import { CREDENTIAL_GRANULARITIES, type CredentialGranularity } from './enums';
  * predicate prevents.
  */
 export const WRITE_ELIGIBLE_GRANULARITIES: readonly CredentialGranularity[] = ['scoped'];
+
+/** W1 / W2 / W3 — re-exported so a module that only imports the policy file still sees the type. */
+export type { WriteMode };
+
+/**
+ * The write verdict for one operation.
+ *
+ * `granted` means "a live grant exists for **this** operation on **this** deployment" — not "the
+ * product has a grant somewhere". Callers pass the answer for the operation they are about to bind,
+ * which is what keeps a grant from leaking to a sibling operation.
+ */
+export function writeMode(granularity: CredentialGranularity, granted: boolean): WriteMode {
+  if (granularity === 'scoped') return 'scoped';
+  if (granularity === 'account' && granted) return 'bounded';
+  return 'none';
+}
+
+/** Whether any write may use this deployment for this operation. */
+export function isOperationWritable(granularity: CredentialGranularity, granted: boolean): boolean {
+  return writeMode(granularity, granted) !== 'none';
+}
 
 export const WORKFLOW_ELIGIBLE_GRANULARITIES: readonly CredentialGranularity[] = [
   'scoped',
@@ -31,7 +55,7 @@ export function isCredentialGranularity(value: unknown): value is CredentialGran
   );
 }
 
-/** C-11 / FR-5.3: a write workflow may target only a product that issues per-operation credentials. */
+/** C-11 / FR-5.3: whether the product's own credential is bounded to an operation (W1). */
 export function isWriteEligible(granularity: CredentialGranularity): boolean {
   return WRITE_ELIGIBLE_GRANULARITIES.includes(granularity);
 }
@@ -42,15 +66,28 @@ export function isWorkflowEligible(granularity: CredentialGranularity): boolean 
 }
 
 /**
- * The one sentence each surface shows for a refused write. `none` and `account` are refused for
- * different reasons, and telling an operator to "request a scope" for a product with no API at all
- * is what made the old error misleading.
+ * The one sentence each surface shows for a refused write. `none` and an ungranted `account` are
+ * refused for different reasons, and telling an operator to "request a scope" for a product with no
+ * API at all is what made the old error misleading.
+ *
+ * `granted` defaults to `false` so a caller that has not read a grant keeps today's stricter answer
+ * rather than accidentally admitting an account-wide write.
  */
-export function writeIneligibilityReason(granularity: CredentialGranularity): string | null {
-  if (isWriteEligible(granularity)) return null;
-  return granularity === 'none'
-    ? 'The product exposes no API credential at all, so no workflow may write to it (C-11).'
-    : 'The product issues only account-wide credentials, so a write workflow cannot be bounded to an operation (C-11).';
+export function writeIneligibilityReason(
+  granularity: CredentialGranularity,
+  granted = false,
+): string | null {
+  const mode = writeMode(granularity, granted);
+  if (mode !== 'none') return null;
+  if (granularity === 'none') {
+    return 'The product exposes no API credential at all, so no workflow may write to it (C-11).';
+  }
+  if (granularity === 'account') {
+    // Reached only when no grant made the mode `bounded`; a granted account operation has already
+    // returned above, so this always describes the ungranted case.
+    return 'The product issues only account-wide credentials, so a write must be granted per operation before a workflow may use it (C-11, ADR-BE-45).';
+  }
+  return 'The product declares no credential granularity, so no write may target it (C-11).';
 }
 
 /** The complement for reads: `none` has nothing to broker, so it is refused too. */
@@ -59,7 +96,7 @@ export function workflowIneligibilityReason(granularity: CredentialGranularity):
   return 'The product exposes no API credential, so the platform cannot broker any workflow access to it.';
 }
 
-/** What a node is going to do with the credential, which decides which granularity is usable. */
+/** What a node is going to do with the credential. */
 export type EgressMode = 'read' | 'write';
 
 /** One deployment of a product, ranked by the credential it can issue. */
@@ -69,11 +106,17 @@ export type EgressCandidate = {
   readonly granularity: string | null;
 };
 
-function usable(granularity: string | null, mode: EgressMode): boolean {
+/**
+ * Whether a deployment can carry a brokered call at all.
+ *
+ * Both modes need the same thing: a credential the platform can present. Which *operations* may be
+ * written is a separate question, answered per operation by `writeMode` with the grant, so selection
+ * does not read grants and does not take a mode. That is deliberate — it is what keeps the
+ * authorization gate on exactly the deployment the compiler picked.
+ */
+function usable(granularity: string | null): boolean {
   const known: CredentialGranularity = isCredentialGranularity(granularity) ? granularity : 'none';
-  // A write needs an operation-scoped credential (C-11); a read needs any credential the platform
-  // can broker, because a product with `none` has nothing to authenticate with.
-  return mode === 'write' ? isWriteEligible(known) : isWorkflowEligible(known);
+  return isWorkflowEligible(known);
 }
 
 /**
@@ -87,13 +130,16 @@ function usable(granularity: string | null, mode: EgressMode): boolean {
  * ("which instance will this run write to") and authorization ("which instance is the caller
  * authorised against", FR-5.9). Two implementations would let a caller be authorised against one
  * product and read — or write — another.
+ *
+ * The scoped-first preference predates bounded writes and is kept: a product whose own credential is
+ * narrowed is a better target than one the platform has to bound, and a grant on the other deployment
+ * does not move the choice (documented as a v1 limitation in ADR-BE-45).
  */
 export function selectEgressInstance<T extends EgressCandidate>(
   candidates: readonly T[],
-  mode: EgressMode,
 ): T | undefined {
   return (
-    candidates.find((candidate) => candidate.granularity === 'scoped' && usable('scoped', mode)) ??
-    candidates.find((candidate) => usable(candidate.granularity, mode))
+    candidates.find((candidate) => candidate.granularity === 'scoped' && usable('scoped')) ??
+    candidates.find((candidate) => usable(candidate.granularity))
   );
 }

@@ -347,6 +347,27 @@ describe('createSessionKit', () => {
     );
   });
 
+  it('keeps the deployment base in the sign-in redirect', () => {
+    vi.stubEnv('BASE_URL', '/seamnex/');
+    try {
+      stubLocation('/dashboard?role=R3&tab=2');
+      const { kit } = buildKit();
+      render(
+        <kit.SessionProvider>
+          <Probe kit={kit} />
+        </kit.SessionProvider>,
+      );
+
+      act(() => screen.getByRole('button', { name: 'set role' }).click());
+
+      expect(window.location.assign).toHaveBeenCalledWith(
+        `/seamnex/sign-in?role=R1&next=${encodeURIComponent('/dashboard?tab=2')}`,
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('reloads with the chosen scenario and keeps the rest of the URL', () => {
     stubLocation('/dashboard?role=R3&latency=0');
     const { kit } = buildKit();

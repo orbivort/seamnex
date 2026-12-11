@@ -88,6 +88,19 @@ const PER_ENTRY: Readonly<Record<string, Partial<Record<SignInShape, SignInPath>
       clicks: 2,
     },
   },
+  /*
+   * Metabase — the fourth relayed product. Its login is an email address rather than a username, so
+   * the platform creates a product-local account and signs in with that address. The account is
+   * non-administrative, the password is rotated on the same schedule as the others, and offboarding
+   * deactivates it rather than deleting the row: Metabase keeps the person's history, and a
+   * deactivated account stops accepting the credential.
+   */
+  D11: {
+    local: {
+      note: 'The platform signs you in and gates the route, then signs you in to Metabase with an account it created for you, so Metabase does not ask for a second password. The account is non-administrative and one per person; the platform rotates its password monthly and deactivates it when your access ends. It is not your single sign-on password and it grants nothing outside this product.',
+      clicks: 2,
+    },
+  },
   D9: {
     local: {
       note: 'The platform signs you in and gates the route, then signs you in to OpenProject with an account it created for you, so OpenProject does not ask for a second password. That credential belongs to the platform — one per person, rotated monthly and deleted when your access ends. It is not your single sign-on password and it grants nothing outside this product.',

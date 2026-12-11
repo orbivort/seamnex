@@ -219,9 +219,11 @@ describe('development seed under the stub provider', () => {
     expect(grants.map((params) => [params[0], params[1], params[2], params[3]])).toEqual([
       ['stub:dev-admin', 'R1', 'platform', null],
       ['stub:dev-auditor', 'R2', 'platform', null],
-      // A catalog domain, not the cluster that groups D1-D4: `PdpService` and FR-5.9 compare the
-      // scope with `catalog_entry.domain`, so a cluster name resolved to no product at all.
+      // Catalog domains, not the cluster that groups D1-D4: `PdpService` and FR-5.9 compare the
+      // scope with `catalog_entry.domain`, so a cluster name resolved to no product at all. The
+      // second domain is D09-01's, which is what the default deployment writes to.
       ['stub:dev-owner', 'R3', 'domain', 'CRM & Sales Pipeline'],
+      ['stub:dev-owner', 'R3', 'domain', 'Project & Work Management'],
       ['stub:dev-user', 'R5', 'platform', null],
     ]);
   });
@@ -249,12 +251,13 @@ describe('development seed under the stub provider', () => {
 
     // R3 used to be seeded against the cluster "Revenue & Customer", which matches no
     // `catalog_entry.domain`. A re-seed has to remove that row, otherwise the operator keeps a grant
-    // that resolves to nothing and gains a second one beside it.
+    // that resolves to nothing and gains a second one beside it. The desired set travels as pairs so
+    // the two domains the account does own are not confused for each other.
     expect(paramsFor('DELETE FROM role_binding')).toContainEqual([
       'stub:dev-owner',
       'R3',
-      'domain',
-      'CRM & Sales Pipeline',
+      ['domain', 'domain'],
+      ['CRM & Sales Pipeline', 'Project & Work Management'],
     ]);
   });
 

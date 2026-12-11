@@ -124,18 +124,37 @@ afterAll(async () => {
 });
 
 /**
- * A catalogue entry whose credential granularity is `scoped`, because a write target must be
- * write-eligible before FR-5.9 is even reached (C-11) — and a domain, because that is the string the
- * rule compares.
+ * A catalogue entry whose credential granularity is `scoped` **and** which declares a write
+ * operation: ADR-BE-45 makes the write verdict a property of the operation, so a target that
+ * publishes no write operation is refused before FR-5.9 is reached. The domain is the string the
+ * authority rule compares.
  */
 async function instanceFor(key: string, domain: string, product: string): Promise<string> {
   // The display name the platform reads is `payload->>'product'` (both `related()` and the authority
-  // gate use it), so the fixture writes it there rather than only in the column.
+  // gate use it), so the fixture writes it there rather than only in the column. The registry
+  // projection falls back to the document's inventory when no verified metadata row exists, so the
+  // operations declared here are the ones `create()` binds.
   await pool.query(
     `INSERT INTO catalog_entry (key, domain, product, guarantee_class, packaging, payload)
      VALUES ($1, $2, $3::text, 'native', 'compose', jsonb_build_object(
                'product', $3::text,
-               'integration', jsonb_build_object('credentialGranularity', 'scoped')))
+               'integration', jsonb_build_object(
+                 'credentialGranularity', 'scoped',
+                 'operationInventory', jsonb_build_array(
+                   jsonb_build_object(
+                     'id', 'records.read',
+                     'label', 'List records',
+                     'mode', 'read',
+                     'description', 'Read the records this workflow watches.',
+                     'path', '/api/v1/records',
+                     'method', 'GET'),
+                   jsonb_build_object(
+                     'id', 'records.write',
+                     'label', 'Create record',
+                     'mode', 'write',
+                     'description', 'Create a record from the workflow.',
+                     'path', '/api/v1/records',
+                     'method', 'POST')))))
      ON CONFLICT (key) DO UPDATE SET domain = EXCLUDED.domain, payload = EXCLUDED.payload`,
     [key, domain, product],
   );

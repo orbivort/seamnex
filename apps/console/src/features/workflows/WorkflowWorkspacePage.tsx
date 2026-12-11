@@ -52,7 +52,7 @@ import { downloadJson, formatDateTime } from '@seamnex/utils';
 import { useSession } from '../../session';
 import { usePageCrumb } from '../../page-crumb';
 import { QueryError } from '@seamnex/shell';
-import { WorkflowCanvas } from './WorkflowCanvas';
+import { WorkflowCanvas, sortIssuesBySeverity } from './WorkflowCanvas';
 import { RUN_POLL_INTERVAL_MS, WorkflowRunsPanel } from './WorkflowRuns';
 import { WorkflowTriggerPanel } from './WorkflowTriggerPanel';
 
@@ -144,6 +144,11 @@ export function WorkflowWorkspacePage() {
   const data = workflow.data;
   const state = WORKFLOW_STATE_LABELS[data.state];
   const errors = data.validation.issues.filter((issue) => issue.severity === 'error');
+  /**
+   * The list is read top-down and the inspector is scroll-clipped, so a warning printed above the
+   * errors it accompanies makes a blocked activation look like advice.
+   */
+  const listedIssues = sortIssuesBySeverity(data.validation.issues);
   /** `checkedAt: null` means no validation pass has produced these issues — not "zero errors". */
   const neverValidated = !data.validation.valid && data.validation.checkedAt === null;
 
@@ -578,17 +583,37 @@ export function WorkflowWorkspacePage() {
               : `Activation is available, with ${data.validation.issues.length} warning${data.validation.issues.length === 1 ? '' : 's'}`}
           </p>
           <ul className="mt-2 space-y-1.5">
-            {data.validation.issues.map((issue) => (
-              <li key={issue.id} className="flex flex-wrap items-start gap-2 text-meta">
-                <Badge tone={issue.severity === 'error' ? 'danger' : 'caution'} size="sm">
-                  {issue.severity}
-                </Badge>
-                <span className="min-w-0 flex-1 text-muted">
-                  <span className="font-medium text-text">{issue.message}</span>
-                  <span className="mt-0.5 block text-link">{issue.remediation}</span>
-                </span>
-              </li>
-            ))}
+            {listedIssues.map((issue) => {
+              /*
+               * An issue names a node in its message, but the count on that node's card and the
+               * sentence beside it gave the reader no way back: they had to find the step by reading
+               * the labels. This is the shortest path from a refusal to the thing that caused it.
+               */
+              const nodeId = issue.nodeId;
+              return (
+                <li key={issue.id} className="flex flex-wrap items-start gap-2 text-meta">
+                  <Badge tone={issue.severity === 'error' ? 'danger' : 'caution'} size="sm">
+                    {issue.severity}
+                  </Badge>
+                  <span className="min-w-0 flex-1 text-muted">
+                    <span className="font-medium text-text">{issue.message}</span>
+                    <span className="mt-0.5 block text-link">{issue.remediation}</span>
+                  </span>
+                  {nodeId === null ? null : (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setSelectedNode(nodeId);
+                        setTab('canvas');
+                      }}
+                    >
+                      Show step
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}

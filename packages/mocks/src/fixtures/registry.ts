@@ -1,7 +1,13 @@
-import { VERIFIED_FACT_KEYS, isWorkflowEligible, isWriteEligible } from '@seamnex/domain';
+import {
+  VERIFIED_FACT_KEYS,
+  isOperationWritable,
+  isWorkflowEligible,
+  writeMode,
+} from '@seamnex/domain';
 import type { RegistryEntry, VerifiedFactKey } from '@seamnex/domain';
 import { CATALOG_BY_KEY } from './catalog';
 import { INSTANCES } from './instances';
+import { WRITE_GRANTS } from './write-grants';
 
 /**
  * Entries whose integration facts are still catalogue assumptions.
@@ -13,15 +19,22 @@ import { INSTANCES } from './instances';
 const CATALOG_ASSUMED_ENTRIES = new Set<string>();
 
 /**
- * The registry is a projection of each instance's verified facts, so the eligibility flags are
- * derived from the granularity by the same domain helpers the API uses. `!== 'none'` used to treat
- * an account-wide credential as write-capable, which contradicted C-11 and the option text on the
- * catalog screen.
+ * The registry is a projection of each instance's verified facts and its live write grants, so the
+ * eligibility flags come from the same domain helpers the API uses (ADR-BE-45). Deriving
+ * `writeEligible` from granularity alone made a granted `account` deployment unreachable from the
+ * workflow picker in dev mode.
  */
 export const REGISTRY: RegistryEntry[] = INSTANCES.flatMap((instance) => {
   const entry = CATALOG_BY_KEY[instance.entryKey];
   if (!entry) return [];
   const assumed = CATALOG_ASSUMED_ENTRIES.has(entry.key);
+  const granted = new Set(
+    WRITE_GRANTS.filter((grant) => grant.instanceId === instance.id).map(
+      (grant) => grant.operation,
+    ),
+  );
+  const granularity = entry.integration.credentialGranularity;
+  const mode = writeMode(granularity, granted.size > 0);
   return [
     {
       instanceId: instance.id,
@@ -33,13 +46,18 @@ export const REGISTRY: RegistryEntry[] = INSTANCES.flatMap((instance) => {
       apiBaseUrl: entry.integration.apiBaseUrl,
       authMethod: entry.integration.authMethod,
       guaranteeClass: entry.guaranteeClass,
-      operations: entry.integration.operationInventory,
+      operations: entry.integration.operationInventory.map((operation) => ({
+        ...operation,
+        writable:
+          operation.mode === 'write' && isOperationWritable(granularity, granted.has(operation.id)),
+      })),
       eventModes: entry.integration.eventModes,
-      credentialGranularity: entry.integration.credentialGranularity,
+      credentialGranularity: granularity,
+      writeMode: mode,
       sloSupported: entry.integration.sloSupported,
       verifiedFacts: assumed ? [] : ([...VERIFIED_FACT_KEYS] as VerifiedFactKey[]),
-      writeEligible: isWriteEligible(entry.integration.credentialGranularity),
-      workflowEligible: isWorkflowEligible(entry.integration.credentialGranularity),
+      writeEligible: mode !== 'none',
+      workflowEligible: isWorkflowEligible(granularity),
       owner: entry.owner.name,
       verifiedAt: entry.integration.verifiedAt,
       nextReviewAt: entry.integration.nextReviewAt,

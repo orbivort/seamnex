@@ -3,6 +3,7 @@ import type { FieldDescriptor, FieldMapping } from '@seamnex/domain';
 import {
   bodyPreview,
   requiredCoverage,
+  reviewRows,
   validateRows,
 } from '../../src/features/workflows/field-mapping/use-mapping-draft';
 
@@ -33,10 +34,12 @@ describe('validateRows', () => {
   it('names the missing side instead of one generic "invalid row"', () => {
     const issues = validateRows([mapping('', 'emailAddress'), mapping('lead.email', '')], null);
 
-    expect(issues[0]?.from).toBe('Source path is required.');
+    expect(issues[0]?.from).toBe(
+      'Source path is required. Pick a field from the left, or type its path.',
+    );
     expect(issues[0]?.to).toBeNull();
     expect(issues[1]?.from).toBeNull();
-    expect(issues[1]?.to).toBe('Target field is required.');
+    expect(issues[1]?.to).toBe('Target field is required. Pick a name this operation accepts.');
   });
 
   it('refuses two rows that read the same path or write the same field', () => {
@@ -45,14 +48,20 @@ describe('validateRows', () => {
       null,
     );
 
-    expect(issues[0]?.from).toBe('Another row already uses this source path.');
-    expect(issues[1]?.from).toBe('Another row already uses this source path.');
+    expect(issues[0]?.from).toBe(
+      'This path is already mapped by another row. Each source path can be mapped once.',
+    );
+    expect(issues[1]?.from).toBe(
+      'This path is already mapped by another row. Each source path can be mapped once.',
+    );
 
     const targets = validateRows(
       [mapping('lead.email', 'emailAddress'), mapping('lead.workEmail', 'emailAddress')],
       null,
     );
-    expect(targets[0]?.to).toBe('Another row already writes this field.');
+    expect(targets[0]?.to).toBe(
+      'Another row already writes this field. The product takes one value per field.',
+    );
   });
 
   it('compares the trimmed value, because that is what the save sends', () => {
@@ -63,8 +72,12 @@ describe('validateRows', () => {
       null,
     );
 
-    expect(issues[0]?.from).toBe('Another row already uses this source path.');
-    expect(issues[1]?.from).toBe('Another row already uses this source path.');
+    expect(issues[0]?.from).toBe(
+      'This path is already mapped by another row. Each source path can be mapped once.',
+    );
+    expect(issues[1]?.from).toBe(
+      'This path is already mapped by another row. Each source path can be mapped once.',
+    );
   });
 
   it('reports a target the product does not accept when the schema is known', () => {
@@ -73,12 +86,131 @@ describe('validateRows', () => {
       new Set(['emailAddress']),
     );
 
-    expect(issues[0]?.to).toBe('Not a field this operation accepts.');
+    expect(issues[0]?.to).toContain('Not a field this operation accepts.');
+  });
+
+  /**
+   * A refused name is a dead end unless the nearest accepted name is named: the author is otherwise
+   * comparing the typo with a list of thirty names by eye.
+   */
+  it('names the closest accepted field for a misspelled target', () => {
+    const issues = validateRows(
+      [mapping('lead.email', 'emailAdress')],
+      new Set(['emailAddress', 'lastName']),
+    );
+
+    expect(issues[0]?.to).toContain('The closest accepted name is “emailAddress”.');
   });
 
   it('accepts any target when no schema was published', () => {
     // `null` is "the product told us nothing", which is not the author's mistake.
     expect(validateRows([mapping('lead.email', 'whatever')], null)).toEqual([null]);
+  });
+
+  it('keeps the first of two equally close names, so the advice does not flip about', () => {
+    const issues = validateRows(
+      [mapping('lead.email', 'emailAdres')],
+      new Set(['emailAddress', 'emailAds']),
+    );
+
+    expect(issues[0]?.to).toContain('The closest accepted name is “emailAddress”.');
+  });
+});
+
+describe('reviewRows hints', () => {
+  const BUDGET: readonly FieldDescriptor[] = [
+    { name: 'budget', label: 'Budget', type: 'number', required: false },
+  ];
+
+  it('advises the conversion when the sample carries text and the target expects a number', () => {
+    const { issues, hints } = reviewRows([mapping('lead.amount', 'budget')], new Set(['budget']), {
+      accepted: BUDGET,
+      sourceTypes: new Map([['lead.amount', 'string']]),
+    });
+
+    expect(issues).toEqual([null]);
+    // A hint is not an error: an imperfect conversion is still a row the product may accept.
+    expect(hints[0]?.to).toBe(
+      '“budget” expects a number, but this path sends text. Add the Number conversion under the target field.',
+    );
+  });
+
+  it('stops advising once the row already carries the conversion', () => {
+    const { hints } = reviewRows(
+      [{ from: 'lead.amount', to: 'budget', transform: 'number' }],
+      new Set(['budget']),
+      { accepted: BUDGET, sourceTypes: new Map([['lead.amount', 'string']]) },
+    );
+
+    expect(hints).toEqual([null]);
+  });
+
+  it('names a conversion with the wrong output rather than the same advice again', () => {
+    const { hints } = reviewRows(
+      [{ from: 'lead.amount', to: 'budget', transform: 'lower' }],
+      new Set(['budget']),
+      { accepted: BUDGET, sourceTypes: new Map([['lead.amount', 'string']]) },
+    );
+
+    expect(hints[0]?.to).toContain('The “Lowercase” conversion produces text');
+  });
+
+  it('says nothing about types when no schema or no sample type is known', () => {
+    expect(reviewRows([mapping('lead.amount', 'budget')], new Set(['budget'])).hints).toEqual([
+      null,
+    ]);
+    expect(
+      reviewRows([mapping('lead.amount', 'budget')], new Set(['budget']), { accepted: BUDGET })
+        .hints,
+    ).toEqual([null]);
+  });
+
+  it('does not stack a hint on a row that already cannot be saved', () => {
+    const { issues, hints } = reviewRows([mapping('lead.amount', '')], new Set(['budget']), {
+      accepted: BUDGET,
+      sourceTypes: new Map([['lead.amount', 'string']]),
+    });
+
+    expect(issues[0]?.to).toBe('Target field is required. Pick a name this operation accepts.');
+    expect(hints).toEqual([null]);
+  });
+
+  it('says nothing when the product declared no type for the target', () => {
+    // `unknown` is the descriptor saying it does not know, so there is nothing to advise against.
+    const OPAQUE: readonly FieldDescriptor[] = [
+      { name: 'payload', label: null, type: 'unknown', required: false },
+    ];
+    const { hints } = reviewRows([mapping('lead.payload', 'payload')], new Set(['payload']), {
+      accepted: OPAQUE,
+      sourceTypes: new Map([['lead.payload', 'string']]),
+    });
+
+    expect(hints).toEqual([null]);
+  });
+
+  it('says nothing about a sampled null or a value the sample did not type', () => {
+    const withNull = reviewRows([mapping('lead.amount', 'budget')], new Set(['budget']), {
+      accepted: BUDGET,
+      sourceTypes: new Map([['lead.amount', 'null']]),
+    });
+    const withUnknown = reviewRows([mapping('lead.amount', 'budget')], new Set(['budget']), {
+      accepted: BUDGET,
+      sourceTypes: new Map([['lead.amount', 'unknown']]),
+    });
+
+    expect(withNull.hints).toEqual([null]);
+    expect(withUnknown.hints).toEqual([null]);
+  });
+
+  it('names the dead end when no conversion bridges the two types', () => {
+    const { hints } = reviewRows([mapping('lead.tags', 'description')], new Set(['description']), {
+      accepted: ESPO,
+      sourceTypes: new Map([['lead.tags', 'array']]),
+    });
+
+    expect(hints[0]?.to).toBe(
+      '“description” expects text, but this path sends a list, and no conversion bridges the two. Map a different source field.',
+    );
   });
 });
 

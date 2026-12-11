@@ -302,6 +302,113 @@ describe('mapping workbench aids', () => {
   });
 });
 
+describe('suggestions and corrections', () => {
+  it('fills an empty ledger from the sample’s field names and says the rows are suggestions', async () => {
+    writeNode('wf-lead-capture', 'lead-create').mappings = [];
+    const drawer = await openDrawer(
+      '/workflows/wf-lead-capture',
+      'Lead captured → CRM contact',
+      /Create contact/,
+    );
+
+    fireEvent.change(within(drawer).getByLabelText('Sample item JSON'), {
+      target: { value: SAMPLE },
+    });
+
+    expect(
+      await within(drawer).findByText(/2 mappings were filled in from the field names/),
+    ).toBeDefined();
+    expect(within(drawer).getByDisplayValue('lead.emailAddress')).toBeDefined();
+    expect(within(drawer).getByDisplayValue('lead.lastName')).toBeDefined();
+    // The field the product does not accept is left for the author, not invented.
+    expect(within(drawer).queryByDisplayValue('country')).toBeNull();
+
+    // The rows are a draft: nothing has been written until Save is pressed.
+    expect(writeNode('wf-lead-capture', 'lead-create').mappings).toEqual([]);
+  });
+
+  it('offers the rest of the sample as suggestions and applies them on request', async () => {
+    const drawer = await openDrawer(
+      '/workflows/wf-lead-capture',
+      'Lead captured → CRM contact',
+      /Create contact/,
+    );
+
+    fireEvent.change(within(drawer).getByLabelText('Sample item JSON'), {
+      target: { value: SAMPLE },
+    });
+
+    expect(await within(drawer).findByText('2 suggested mappings')).toBeDefined();
+    expect(within(drawer).getByText(/lead\.emailAddress → emailAddress/)).toBeDefined();
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Apply all 2' }));
+    // One stored row plus the two suggestions.
+    expect(within(drawer).getByText(/^3 mapped/)).toBeDefined();
+  });
+
+  it('explains a type mismatch in the row and applies the conversion that fixes it', async () => {
+    server.use(
+      http.get('/api/v1/workflows/:id/nodes/:nodeId/fields', ({ params }) =>
+        HttpResponse.json({
+          nodeId: String(params.nodeId),
+          entryKey: 'D01-01',
+          operation: 'contacts.write',
+          status: 'available',
+          fields: [
+            { name: 'consentSource', label: 'Consent source', type: 'string', required: false },
+            { name: 'rank', label: 'Rank', type: 'number', required: false },
+          ],
+          fetchedAt: new Date().toISOString(),
+          detail: null,
+        }),
+      ),
+    );
+    const drawer = await openDrawer(
+      '/workflows/wf-lead-capture',
+      'Lead captured → CRM contact',
+      /Create contact/,
+    );
+
+    fireEvent.change(within(drawer).getByLabelText('Sample item JSON'), {
+      target: { value: JSON.stringify({ lead: { score: 'high' } }) },
+    });
+    fireEvent.click(await within(drawer).findByRole('checkbox', { name: /lead\.score/ }));
+    fireEvent.change(within(drawer).getByLabelText('Target field 2'), {
+      target: { value: 'rank' },
+    });
+
+    expect(
+      await within(drawer).findByText(/expects a number, but this path sends text/),
+    ).toBeDefined();
+    // Advice does not block the save; the correction is offered in the row it concerns.
+    expect(within(drawer).getByRole('button', { name: 'Save mapping' })).not.toHaveProperty(
+      'disabled',
+      true,
+    );
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Add Number conversion' }));
+    expect(within(drawer).queryByText(/expects a number, but this path sends text/)).toBeNull();
+    expect(within(drawer).getByText(/converts with/)).toBeDefined();
+
+    fireEvent.click(
+      within(drawer).getByRole('button', { name: 'Remove conversion from mapping 2' }),
+    );
+    expect(
+      await within(drawer).findByText(/expects a number, but this path sends text/),
+    ).toBeDefined();
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Add Number conversion' }));
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Save mapping' }));
+
+    await waitFor(() =>
+      expect(
+        writeNode('wf-lead-capture', 'lead-create').mappings.find((row) => row.to === 'rank')
+          ?.transform,
+      ).toBe('number'),
+    );
+  });
+});
+
 describe('read-only mapping without rows', () => {
   it('shows an empty ledger and an empty body to a reviewer', async () => {
     openAs('R2', '/workflows/wf-won-to-project');

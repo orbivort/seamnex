@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canAuthorWorkflows,
+  workflowTargetCoverage,
   workflowWriteAuthority,
   type WorkflowGrant,
   type WorkflowWriteTarget,
@@ -204,5 +205,49 @@ describe('canAuthorWorkflows', () => {
     expect(canAuthorWorkflows([R4_CRM])).toBe(true);
     expect(canAuthorWorkflows([R5])).toBe(false);
     expect(canAuthorWorkflows([])).toBe(false);
+  });
+});
+
+/**
+ * The screen's pre-flight, not the gate. These cases pin the one property that matters to a picker:
+ * a target may be hidden only when no reading of the rule admits it, and an R1 target without an
+ * elevation is exactly that case.
+ */
+describe('workflowTargetCoverage', () => {
+  const coverage = (grants: readonly WorkflowGrant[], elevated = false) =>
+    workflowTargetCoverage({ grants, instanceId: 'inst-crm', elevated });
+
+  it('hides a write target from an R1 with no elevation', () => {
+    expect(coverage([R1])).toBe('uncovered');
+  });
+
+  it('offers it to the same R1 once they hold an active read-write elevation', () => {
+    expect(coverage([R1], true)).toBe('covered');
+  });
+
+  it('covers an instance the actor administers, and hides another one', () => {
+    expect(coverage([R4_CRM])).toBe('covered');
+    expect(coverage([{ role: 'R4', scopeType: 'instance', scopeId: 'inst-docs' }])).toBe(
+      'uncovered',
+    );
+  });
+
+  it('covers everything for a platform-scoped R4', () => {
+    expect(coverage([{ role: 'R4', scopeType: 'platform', scopeId: null }])).toBe('covered');
+  });
+
+  it('keeps a domain owner’s target, because the registry carries no domain to compare', () => {
+    expect(coverage([R3_CUSTOMERS])).toBe('unknown');
+    expect(coverage([{ role: 'R4', scopeType: 'domain', scopeId: 'CRM & Sales Pipeline' }])).toBe(
+      'unknown',
+    );
+  });
+
+  it('keeps an R1’s domain authority ahead of the elevation, as the rule does', () => {
+    expect(coverage([R1, R3_CUSTOMERS])).toBe('unknown');
+  });
+
+  it('hides every target from a role that may not author workflows', () => {
+    expect(coverage([R5])).toBe('uncovered');
   });
 });

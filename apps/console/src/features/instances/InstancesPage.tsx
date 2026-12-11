@@ -305,7 +305,7 @@ export function InstancesPage() {
         <PanelHeader
           eyebrow="Fleet"
           title="Deployment inventory"
-          description="One row per deployment; entries that share a deployment (D05-01 and D06-01 on ERPNext) appear once."
+          description="One row per deployment; entries that share a deployment appear once."
         />
         <FilterBar
           search={query}

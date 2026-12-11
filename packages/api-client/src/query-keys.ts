@@ -39,6 +39,8 @@ export const queryKeys = {
   instanceStatus: (id: string) => ['instances', id, 'status'] as const,
   containers: (id: string) => ['instances', id, 'containers'] as const,
   instanceEnv: (id: string) => ['instances', id, 'env'] as const,
+  /** ADR-BE-45: the per-operation write grants, and what the catalogue currently says about them. */
+  writeGrants: (id: string) => ['instances', id, 'write-grants'] as const,
   adminCredential: (id: string) => ['instances', id, 'admin-credential'] as const,
   drift: (id: string) => ['instances', id, 'drift'] as const,
   instanceBackups: (id: string) => ['instances', id, 'backups'] as const,

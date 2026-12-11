@@ -8,6 +8,8 @@ type RegistryOperation = {
   readonly label: string;
   readonly mode: 'read' | 'write';
   readonly description: string;
+  /** Whether the deployment publishes the endpoint the compiler needs to call it. */
+  readonly callable: boolean;
 };
 
 type RunSample = {
@@ -34,12 +36,15 @@ export function SamplePanel({
   sourceStep,
   onOperation,
   operationBusy,
+  operationsPending,
   source,
   onSource,
   sampleText,
   onSampleText,
   parseError,
   parsed,
+  published,
+  publishedPending = false,
   truncated,
   run,
   mapped,
@@ -56,12 +61,25 @@ export function SamplePanel({
   sourceStep: { label: string; entryKey: string | null; operation: string | null } | null;
   onOperation: (id: string) => void;
   operationBusy: boolean;
+  /** The registry has not answered yet: the picker is shut, and this is the reason it gives. */
+  operationsPending: boolean;
   source: 'paste' | 'run';
   onSource: (source: 'paste' | 'run') => void;
   sampleText: string;
   onSampleText: (text: string) => void;
   parseError: string | null;
   parsed: readonly SampleField[];
+  /**
+   * The fields the source step's read operation publishes, with no value attached. They are offered
+   * by name so a workflow that has never run still has paths to pick — which is every workflow at
+   * the moment it is drafted.
+   */
+  published: readonly SampleField[];
+  /**
+   * The source step's field list is still being read. The rail must not call that "published
+   * nothing" — the two states look identical in the props and mean opposite things to the author.
+   */
+  publishedPending?: boolean;
   truncated: boolean;
   run: RunSample;
   mapped: ReadonlySet<string>;
@@ -70,14 +88,33 @@ export function SamplePanel({
   canAuthor: boolean;
 }) {
   const [filter, setFilter] = useState('');
+  /*
+   * The read operation's declared names are a filter, never a deletion. A sample is what the step
+   * actually returned, so a path the operation's field list omits can still be the right one — but
+   * when the two lists disagree the rail says so, and the author can narrow it to the declared
+   * names in one press instead of scanning a sample of two hundred paths.
+   */
+  const [declaredOnly, setDeclaredOnly] = useState(false);
   const needle = filter.trim().toLowerCase();
-  const visible = parsed.filter(
+  /*
+   * The sample decides the type and the preview; a published field only adds a name. Deduplicating
+   * on the path keeps one row per field, and the sample's row wins wherever both know it.
+   */
+  const samplePaths = new Set(parsed.map((field) => field.path));
+  const unpublished = published.filter((field) => !samplePaths.has(field.path));
+  const publishedPaths = new Set(unpublished.map((field) => field.path));
+  const declared = new Set(published.map((field) => field.path));
+  const fields = [...parsed, ...unpublished];
+  const outside = fields.filter((field) => !declared.has(field.path));
+  const scoped = declaredOnly ? fields.filter((field) => declared.has(field.path)) : fields;
+  const visible = scoped.filter(
     (field) =>
       needle.length === 0 ||
       field.path.toLowerCase().includes(needle) ||
       field.value.toLowerCase().includes(needle),
   );
   const pickable = visible.filter((field) => !mapped.has(field.path));
+  const pickableSampled = pickable.filter((field) => !publishedPaths.has(field.path));
 
   return (
     <section
@@ -100,19 +137,51 @@ export function SamplePanel({
             disabled={operationBusy || operations.length === 0}
             onChange={(event) => onOperation(event.target.value)}
           >
-            {operation === null ? <option value="">Choose an operation…</option> : null}
             {operations.length === 0 ? (
-              <option value={operation ?? ''}>{operation ?? 'No operations published'}</option>
+              /*
+               * With no list to choose from, the control still names what this step runs — blanking
+               * it while the registry answers made a bound node look unbound. The *reason* the list
+               * is empty is the paragraph below, not the value.
+               */
+              <option value={operation ?? ''}>
+                {operation ??
+                  (operationsPending ? 'Loading operations…' : 'No operations published')}
+              </option>
+            ) : operation === null ? (
+              <option value="">Choose an operation…</option>
             ) : null}
             {operations.map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.label} · {entry.mode}
+                {entry.callable ? '' : ' · no endpoint'}
               </option>
             ))}
           </Select>
         ) : (
           <p className="font-mono text-micro text-text">{operation ?? 'No operation bound'}</p>
         )}
+        {operations.length === 0 && operationsPending ? (
+          <p className="text-micro leading-snug text-faint">
+            Reading the operations this product publishes. The picker opens when they arrive.
+          </p>
+        ) : null}
+        {operations.length === 0 && !operationsPending ? (
+          <p className="text-micro leading-snug text-warning-strong">
+            {product} publishes no operation this step can run. Pick another step, or ask an
+            administrator to verify the registry entry for {entryKey ?? 'this product'}.
+          </p>
+        ) : null}
+        {/*
+          A deployment can publish an operation without the endpoint the compiler builds a request
+          from. It is selectable and it validates as bound, but the run cannot call it — so the
+          picker says so here instead of letting the author discover it two saves later.
+        */}
+        {operations.find((entry) => entry.id === operation)?.callable === false ? (
+          <p className="text-micro leading-snug text-warning-strong">
+            No endpoint is published for this operation, so a run cannot call it. Validation refuses
+            the workflow until the registry entry carries a path and a method.
+          </p>
+        ) : null}
         <p className="text-micro leading-snug text-faint">
           {operations.find((entry) => entry.id === operation)?.description ??
             `${entryKey ?? 'Platform'} · ${product} — ${mode === 'write' ? 'sends the request body built here.' : 'reads from the product.'}`}
@@ -168,7 +237,7 @@ export function SamplePanel({
             </p>
           </>
         ) : (
-          <RunSampleBlock run={run} pickable={pickable} onPickMany={onPickMany} />
+          <RunSampleBlock run={run} pickable={pickableSampled} onPickMany={onPickMany} />
         )}
       </div>
 
@@ -182,9 +251,9 @@ export function SamplePanel({
               "4 of 1 mapped": a ratio that cannot exist, on the one screen where "mapped" was the
               thing that turned out to be wrong.
             */}
-            {parsed.length === 0
+            {scoped.length === 0
               ? 'none'
-              : `${parsed.filter((field) => mapped.has(field.path)).length} of ${parsed.length} used`}
+              : `${scoped.filter((field) => mapped.has(field.path)).length} of ${scoped.length} used`}
           </span>
         </div>
         <Input
@@ -194,9 +263,41 @@ export function SamplePanel({
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
         />
-        {parsed.length === 0 ? (
+        {published.length === 0 || parsed.length === 0 ? null : (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              aria-pressed={declaredOnly}
+              onClick={() => setDeclaredOnly((current) => !current)}
+              className={cn(
+                'rounded-xs border px-1.5 py-0.5 text-micro font-medium transition-colors',
+                declaredOnly
+                  ? 'border-primary-border bg-primary-soft text-link'
+                  : 'border-line bg-panel text-muted hover:border-control-border-strong',
+              )}
+            >
+              Declared fields only
+            </button>
+            <span className="text-micro leading-snug text-faint">
+              {outside.length === 0
+                ? 'Every sampled path is in the read operation’s list.'
+                : declaredOnly
+                  ? `${outside.length} sample path${outside.length === 1 ? '' : 's'} hidden.`
+                  : `${outside.length} sample path${outside.length === 1 ? '' : 's'} not in the read operation’s list.`}
+            </span>
+          </div>
+        )}
+        {fields.length === 0 ? (
           <p className="text-micro leading-snug text-faint">
-            Fields appear here once a sample is available.
+            {/*
+              A product step either publishes a field list or does not; a platform step has no
+              product to ask, so the older sentence stays the accurate one there.
+            */}
+            {sourceStep !== null && sourceStep.entryKey !== null
+              ? publishedPending
+                ? `Reading the fields ${sourceStep.label} publishes…`
+                : `No fields to list: ${sourceStep.label} published no field list, and no sample has been pasted or captured.`
+              : 'Fields appear here once a sample is available.'}
           </p>
         ) : (
           <ul className="scroll-slim -mx-1 flex max-h-[340px] flex-col gap-0.5 overflow-y-auto px-1">
@@ -212,7 +313,15 @@ export function SamplePanel({
                     <span className="flex min-w-0 flex-col gap-0.5">
                       <span className="truncate font-mono text-micro text-text">{field.path}</span>
                       <span className="flex items-center gap-1 text-micro text-faint">
-                        <span className="truncate">{field.value}</span>
+                        {/*
+                          A published field has no value — nothing has been read yet — so the row
+                          says so instead of printing an empty preview that reads like a null.
+                        */}
+                        <span className="truncate">
+                          {publishedPaths.has(field.path)
+                            ? 'published · not read yet'
+                            : field.value}
+                        </span>
                         <span className="shrink-0 rounded-xs border border-line px-1">
                           {field.type}
                         </span>
@@ -233,6 +342,13 @@ export function SamplePanel({
             Add all {pickable.length} unmapped fields
           </button>
         ) : null}
+        {publishedPaths.size === 0 ? null : (
+          <InlineNote>
+            {`Fields marked “not read yet” are published by the source operation${
+              sourceStep?.operation ? ` (${sourceStep.operation})` : ''
+            }, not read from an item. They are offered by name only; a run resolves them against the record the step returns.`}
+          </InlineNote>
+        )}
         {truncated ? (
           <InlineNote>
             The sample is long; only its first entries are listed. Paths beyond this list can still

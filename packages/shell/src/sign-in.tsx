@@ -10,6 +10,7 @@ import {
 } from '@seamnex/api-client';
 import type { AuthProviderConfig, AuthSession, PlatformRole } from '@seamnex/domain';
 import { Alert, BrandLockup, Button, Panel } from '@seamnex/ui';
+import { appPath } from './app-path';
 import { StubSignInForm, readInitialRole } from './sign-in-stub';
 
 /**
@@ -44,7 +45,13 @@ type ScreenState =
 
 export function SignInPage({ appName }: { appName: string }) {
   const params = new URLSearchParams(window.location.search);
-  const next = safeNextPath(params.get('next'));
+  const requestedNext = safeNextPath(params.get('next'));
+  /*
+   * `safeNextPath` answers `/` for an absent or rejected return path, which is the origin root.
+   * Under a deployment base the application's root is the base itself, so a visitor who lands on
+   * the sign-in screen directly is returned inside the application instead of to the host's 404.
+   */
+  const next = requestedNext === '/' ? appPath('/') : requestedNext;
   const initialRole = readInitialRole(params.get('role'));
   const signedOut = params.get('signed-out') === '1';
 

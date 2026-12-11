@@ -165,6 +165,7 @@ beforeEach(async () => {
     ...(await import('../../../src/hooks/privacy')),
     ...(await import('../../../src/hooks/recovery')),
     ...(await import('../../../src/hooks/workflows')),
+    ...(await import('../../../src/hooks/write-grants')),
   } as unknown as Record<string, (...args: unknown[]) => unknown>;
 });
 
@@ -754,6 +755,69 @@ describe('instance observability and logs', () => {
       '/instances/inst-crm/logs?since=900&limit=200',
       { schema: InstanceLogsSchema, signal: undefined },
     );
+  });
+});
+
+describe('write grant hooks', () => {
+  /**
+   * ADR-BE-45 — taking a grant changes what the registry publishes, so the verdict the picker reads
+   * has to be refetched with the grant. A hook that only invalidated its own list would leave every
+   * other screen showing the previous "not granted".
+   */
+  it('reads one deployment’s grants, and does not fetch for an empty id', async () => {
+    hooks['useWriteGrants']?.('inst-projects');
+    hooks['useWriteGrants']?.('');
+
+    expect(recorded.queries.map((query) => query.enabled)).toEqual([true, false]);
+
+    await recorded.queries[0]?.queryFn?.({ signal: undefined });
+    expect(recorded.request).toHaveBeenCalledWith('/instances/inst-projects/write-grants', {
+      schema: expect.anything(),
+      signal: undefined,
+    });
+  });
+
+  it('records a grant with a POST and refreshes the list, the registry and the chain', async () => {
+    hooks['useCreateWriteGrant']?.('inst-projects');
+    const mutation = recorded.mutations[0];
+    const input = {
+      operation: 'projects.write',
+      justification: 'Create a delivery project from a qualified opportunity.',
+    };
+
+    await mutation?.mutationFn?.(input);
+
+    expect(recorded.request).toHaveBeenCalledWith('/instances/inst-projects/write-grants', {
+      schema: expect.anything(),
+      method: 'POST',
+      body: input,
+    });
+
+    mutation?.onSuccess?.({}, input);
+    expect(recorded.invalidations).toEqual([
+      { queryKey: queryKeys.writeGrants('inst-projects') },
+      { queryKey: queryKeys.registry },
+      { queryKey: queryKeys.audit },
+    ]);
+  });
+
+  it('revokes by operation, encoded into the path, and refreshes the same three caches', async () => {
+    hooks['useRevokeWriteGrant']?.('inst-projects');
+    const mutation = recorded.mutations[0];
+
+    await mutation?.mutationFn?.('time_entries.write');
+
+    expect(recorded.request).toHaveBeenCalledWith(
+      '/instances/inst-projects/write-grants/time_entries.write',
+      { method: 'DELETE' },
+    );
+
+    mutation?.onSuccess?.({}, 'time_entries.write');
+    expect(recorded.invalidations).toEqual([
+      { queryKey: queryKeys.writeGrants('inst-projects') },
+      { queryKey: queryKeys.registry },
+      { queryKey: queryKeys.audit },
+    ]);
   });
 });
 

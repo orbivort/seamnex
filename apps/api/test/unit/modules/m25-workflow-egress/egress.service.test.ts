@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { fakeRedis } from '../../../support/fakes';
 import { BrokerEgressService } from '../../../../src/modules/m25-workflow-egress/egress.service';
 
 /**
@@ -76,6 +77,7 @@ function setup(
     { find: vi.fn(), open: vi.fn() } as never,
     broker as never,
     docker as never,
+    fakeRedis() as never,
   );
   return { service, broker, pool, audit, docker };
 }
@@ -214,5 +216,23 @@ describe('broker egress', () => {
       .find((sql) => sql.includes('instance_env_value'));
     expect(lookup).toContain('var_name');
     expect(lookup).toContain('value_enc');
+  });
+
+  it('answers 404 when the deploy record names no dialable port', async () => {
+    const { service } = setup({ target: { ...TARGET, payload: {} } });
+
+    const result = await service.forward(READ);
+
+    expect(result.status).toBe(404);
+    expect(result.body?.toString()).toContain('is gone');
+  });
+
+  it('falls back to the slug and an empty operation list for a sparse registry row', async () => {
+    const { service } = setup({ target: { ...TARGET, host: null, operations: undefined } });
+
+    const result = await service.forward(READ);
+
+    expect(result.status).toBe(409);
+    expect(result.body?.toString()).toContain('declares no path and method');
   });
 });

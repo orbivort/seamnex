@@ -1,15 +1,22 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ArrowRight, CircleAlert, Plus, Workflow as WorkflowIcon } from 'lucide-react';
 import {
   toProblem,
+  useBreakGlassSessions,
   useCreateWorkflow,
   useImportWorkflow,
+  useMe,
   useRegistry,
   useWorkflows,
 } from '@seamnex/api-client';
 import type { Workflow, WorkflowExport } from '@seamnex/domain';
-import { can, TRIGGER_LABELS, WORKFLOW_STATE_LABELS } from '@seamnex/domain';
+import {
+  can,
+  TRIGGER_LABELS,
+  WORKFLOW_STATE_LABELS,
+  workflowTargetCoverage,
+} from '@seamnex/domain';
 import {
   Badge,
   Button,
@@ -250,11 +257,70 @@ export function WorkflowsPage() {
    *    left both roles with an empty select and no way to compose the cross-product workflow FR-5.9
    *    grants them. `GET /registry/instances` is `registry.view`, which both hold in full.
    */
-  const registryEntries = registry.data ?? [];
+  const registryEntries = useMemo(() => registry.data ?? [], [registry.data]);
+
+  /*
+   * FR-5.9 pre-flight: authority follows the write targets, so the picker may not offer a product
+   * the caller cannot write through. `/me` answers with the same grants the API gate reads, and the
+   * register is where an R1's elevation lives — both are already loaded for the chrome and for
+   * governance, so this costs no extra round trip for the roles that do not need them.
+   */
+  const me = useMe();
+  const mayElevate = can(session.role, 'breakglass.request');
+  const elevations = useBreakGlassSessions({ enabled: mayElevate });
+  const coverage = useMemo(() => {
+    // Until both answers are in, offer everything: the API still refuses, and filtering on a
+    // pending query would empty the picker on every load.
+    if (me.data === undefined) return null;
+    if (mayElevate && !elevations.isSuccess) return null;
+    const elevated = new Set(
+      (elevations.data ?? [])
+        .filter(
+          (row) =>
+            row.accessMode === 'read_write' &&
+            row.state === 'active' &&
+            row.requester.id === me.data.id,
+        )
+        .map((row) => row.instanceId),
+    );
+    return new Map(
+      registryEntries.map((entry) => [
+        entry.instanceId,
+        workflowTargetCoverage({
+          grants: me.data.roles,
+          instanceId: entry.instanceId,
+          elevated: elevated.has(entry.instanceId),
+        }),
+      ]),
+    );
+  }, [registryEntries, me.data, mayElevate, elevations.isSuccess, elevations.data]);
+
   const sourceOptions = registryEntries.filter((entry) => entry.workflowEligible);
-  const targetOptions = registryEntries.filter((entry) => entry.writeEligible);
+  const targetOptions = useMemo(
+    () =>
+      registryEntries.filter(
+        (entry) => entry.writeEligible && coverage?.get(entry.instanceId) !== 'uncovered',
+      ),
+    [registryEntries, coverage],
+  );
+  const withheldTargets = useMemo(
+    () =>
+      registryEntries.filter(
+        (entry) => entry.writeEligible && coverage?.get(entry.instanceId) === 'uncovered',
+      ),
+    [registryEntries, coverage],
+  );
   const notWriteEligible = registryEntries.filter((entry) => !entry.writeEligible);
   const notSourceEligible = registryEntries.filter((entry) => !entry.workflowEligible);
+
+  /*
+   * A target picked before the pre-flight answered can drop out of the list. Treat it as unchosen
+   * rather than clearing state in an effect: the footer then disables on the same render the option
+   * disappears, and the operator reads the rule instead of a stale selection.
+   */
+  const selectedTargetId = targetOptions.some((entry) => entry.instanceId === targetId)
+    ? targetId
+    : '';
 
   return (
     <Page>
@@ -343,7 +409,7 @@ export function WorkflowsPage() {
 
       <Panel>
         <PanelHeader
-          eyebrow={`${rows.length} definitions`}
+          eyebrow={`${rows.length} definition${rows.length === 1 ? '' : 's'}`}
           title="Workflow inventory"
           description="Every write to a system of record needs a named owner, an idempotency key, retry limits and failure alerting."
         />
@@ -371,7 +437,7 @@ export function WorkflowsPage() {
                 <EmptyState
                   icon={<WorkflowIcon className="size-5" />}
                   title="No workflows yet"
-                  description="Compose one from the operations discovered in the registry. A write target must expose operation-scoped credentials (C-11)."
+                  description="Compose one from the operations discovered in the registry. A write target needs an operation-scoped credential, or a granted operation the platform can bound (C-11, ADR-BE-45)."
                 />
               }
             />
@@ -397,7 +463,9 @@ export function WorkflowsPage() {
             </Button>
             <Button
               variant="primary"
-              disabled={create.isPending || name.trim().length < 3 || !sourceId || !targetId}
+              disabled={
+                create.isPending || name.trim().length < 3 || !sourceId || !selectedTargetId
+              }
               onClick={() =>
                 create.mutate(
                   {
@@ -407,7 +475,7 @@ export function WorkflowsPage() {
                     ...(description.trim().length === 0 ? {} : { description: description.trim() }),
                     triggerType,
                     sourceInstanceId: sourceId,
-                    targetInstanceId: targetId,
+                    targetInstanceId: selectedTargetId,
                   },
                   {
                     onSuccess: (workflow) => {
@@ -505,31 +573,55 @@ export function WorkflowsPage() {
               label="Write target"
               required
               htmlFor="wf-target"
-              hint="Only products with an operation-scoped write credential."
+              hint="Scoped credentials write directly (W1); an account-wide product appears once an operation is granted for it (W2)."
               {...(fieldError('targetInstanceId') ? { error: fieldError('targetInstanceId') } : {})}
             >
               <Select
                 id="wf-target"
-                value={targetId}
+                value={selectedTargetId}
                 onChange={(event) => setTargetId(event.target.value)}
               >
                 <option value="">Choose a product…</option>
                 {targetOptions.map((entry) => (
                   <option key={entry.instanceId} value={entry.instanceId}>
                     {entry.entryKey} · {entry.product}
+                    {entry.writeMode === 'bounded' ? ' (bounded write)' : ''}
                   </option>
                 ))}
               </Select>
             </Field>
           </Grid>
+          {withheldTargets.length > 0 ? (
+            <Callout
+              tone="caution"
+              title="Write targets outside your authority are withheld"
+              action={
+                mayElevate ? (
+                  <Link
+                    to="/governance/break-glass"
+                    className="inline-flex items-center gap-1 whitespace-nowrap text-meta font-semibold text-link"
+                  >
+                    Request elevation <ArrowRight className="size-3" aria-hidden />
+                  </Link>
+                ) : undefined
+              }
+            >
+              Withheld:{' '}
+              {withheldTargets.map((entry) => `${entry.entryKey} ${entry.product}`).join(', ')}.
+              {mayElevate
+                ? ' R1 holds standing authority over the platform only, so writing through a product needs a read-write elevation, approved by a second party and time-boxed. Request one for the product you need, then create the draft.'
+                : ' Ask the platform administrator for authority over that product.'}
+            </Callout>
+          ) : null}
           {notWriteEligible.length > 0 ? (
             <InlineNote>
               Not offered as a write target:{' '}
               {notWriteEligible
                 .map((instance) => `${instance.entryKey} ${instance.product}`)
                 .join(', ')}{' '}
-              — they issue no operation-scoped credential, so a write cannot be bounded to an
-              operation (C-11).
+              — either they expose no brokered credential at all, or they issue only account-wide
+              credentials and no operation has been granted. Grant an operation on the
+              instance&apos;s Write grants tab (ADR-BE-45), or keep the node read-only.
             </InlineNote>
           ) : null}
           {notSourceEligible.length > 0 ? (

@@ -11,6 +11,7 @@ import {
 } from 'react';
 import type { PlatformRole, Scenario } from '@seamnex/domain';
 import { PLATFORM_ROLES, SCENARIOS } from '@seamnex/domain';
+import { appPath } from './app-path';
 
 /**
  * Role, scenario and latency are prototype controls, but the plumbing is shared:
@@ -261,7 +262,9 @@ export function createSessionKit(options: SessionKitOptions): SessionKit {
       const url = new URL(window.location.href);
       url.searchParams.delete('role');
       const next = `${url.pathname}${url.search}`;
-      window.location.assign(`/sign-in?role=${role}&next=${encodeURIComponent(next)}`);
+      window.location.assign(
+        `${appPath('/sign-in')}?role=${role}&next=${encodeURIComponent(next)}`,
+      );
     }, []);
 
     const setScenario = useCallback((scenario: Scenario) => {

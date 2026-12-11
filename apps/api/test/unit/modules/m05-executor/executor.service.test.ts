@@ -1048,22 +1048,24 @@ describe('drift', () => {
 });
 
 describe('images', () => {
-  it('marks the newest artefact current and the rest previous', async () => {
+  it('marks the newest recorded digest current and the rest previous', async () => {
     const { db, service } = setup([
       [
         'FROM image_artefact',
         [
           {
-            image_digest: 'sha256:new',
+            digest: 'sha256:new',
             source_revision: 'r2',
             object_key: 'k2',
-            created_at: new Date('2026-01-05T00:00:00Z'),
+            image_ref: 'repo/crm:7.4@sha256:new',
+            recorded_at: new Date('2026-01-05T00:00:00Z'),
           },
           {
-            image_digest: 'sha256:old',
+            digest: 'sha256:old',
             source_revision: null,
             object_key: 'k1',
-            created_at: new Date('2026-01-01T00:00:00Z'),
+            image_ref: null,
+            recorded_at: new Date('2026-01-01T00:00:00Z'),
           },
         ],
       ],
@@ -1072,6 +1074,7 @@ describe('images', () => {
     await expect(service.images(INSTANCE_ID)).resolves.toEqual([
       {
         digest: 'sha256:new',
+        // A retained build records the revision it came from; the tag is the fallback.
         version: 'r2',
         state: 'current',
         builtAt: '2026-01-05T00:00:00.000Z',
@@ -1089,6 +1092,49 @@ describe('images', () => {
       },
     ]);
     expect(db.calls[0]?.params).toEqual([INSTANCE_ID]);
+  });
+
+  /*
+   * The defect this guards: a pulled image is never archived (§10.6), so listing `image_artefact`
+   * alone hid the digest that was running and scanned. The row now comes from `instance_service` /
+   * `image_scan_result`, and its `version` is the registry tag rather than "unversioned".
+   */
+  it('lists a digest that is running and scanned but was never archived', async () => {
+    const { service, scans } = setup([
+      [
+        'FROM image_artefact',
+        [
+          {
+            digest: 'sha256:abc',
+            source_revision: null,
+            object_key: null,
+            image_ref: 'espocrm/espocrm:10.1.4@sha256:abc',
+            recorded_at: new Date('2026-01-05T00:00:00Z'),
+          },
+        ],
+      ],
+    ]);
+    const summary = {
+      verdict: 'blocked' as const,
+      scanner: 'trivy',
+      scannerVersion: '0.57.1',
+      scannedAt: '2026-01-05T00:00:00.000Z',
+      severityCounts: { critical: 1, high: 168, medium: 671, low: 918, unknown: 38 },
+      blockingSeverities: ['critical' as const],
+    };
+    scans.summaries.mockResolvedValue(new Map([['sha256:abc', summary]]));
+
+    await expect(service.images(INSTANCE_ID)).resolves.toEqual([
+      {
+        digest: 'sha256:abc',
+        version: '10.1.4',
+        state: 'current',
+        builtAt: '2026-01-05T00:00:00.000Z',
+        // No object key: a pulled image's artefact is the reference a rollback re-pulls.
+        artefact: 'espocrm/espocrm:10.1.4@sha256:abc',
+        scan: summary,
+      },
+    ]);
   });
 
   it('answers 404 for an id that is not a UUID', async () => {
