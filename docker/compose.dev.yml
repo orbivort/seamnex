@@ -327,7 +327,7 @@ services:
     # The tag names the version for a reader; the digest is what compose obeys, so both move in the
     # same commit. Re-check the pair with `docker buildx imagetools inspect postgres:18.7-alpine`
     # before a bump: a digest from a different patch would run that patch under this tag.
-    image: postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    image: postgres:18.7-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-seamnex}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-seamnex_dev_password}
@@ -404,7 +404,7 @@ services:
     #   - `realm-dev-users.json` sorted *before* `realm.json`, so users referencing `/seamnex-admins`
     #     were applied before the group existed and the whole import aborted. The users file is now
     #     `users-dev.json`, which sorts after the realm.
-    image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
     command: ['start-dev', '--http-port=8080']
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
@@ -701,7 +701,7 @@ services:
     # (`:vX.Y.Z`, `:edge`), `lts` will move to 3.6, and the retired `0.3.0` ran HAProxy 2.2, which
     # upstream stopped maintaining in 2025-Q2. The digest is the pin; a rebuild of the tag needs a
     # deliberate bump.
-    image: tecnativa/docker-socket-proxy:3.4@sha256:027f9fa5ee70be5836eeaa10ce889d7a83f34a8db16a7f412818b92997e0beab
+    image: tecnativa/docker-socket-proxy:3.4@sha256:ce56048233667f37a67c5b5696782b513b14d3af22843db82bec9b2eb810b3c1
     environment:
       CONTAINERS: '1'
       IMAGES: '1'

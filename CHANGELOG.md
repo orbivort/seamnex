@@ -47,6 +47,10 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 - **The mapping drawer guides the first pass and explains every refusal** — the workbench shows the
   five decisions in order and marks the current one, fills an empty ledger from the sample against
   accepted names, narrows the rail to declared fields.
+- **Dev-stack images name the manifests their tags now publish** — upstream rebuilt
+  `postgres:18.7-alpine`, Keycloak `26.8.2` and `docker-socket-proxy:3.4`, so `docker/images.json`
+  and `docker/compose.dev.yml` carry the new digests and the image-pin gate resolves again
+  (`NFR-4.15`).
 
 ### Fixed
 
