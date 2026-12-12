@@ -223,6 +223,22 @@ Then the four facts the command cannot see:
 | Observability             | `pnpm prod:stack --profile observability` (Grafana on `127.0.0.1:3000`)    |
 | Update                    | `git fetch --tags && git checkout <tag> && sudo pnpm bootstrap:production` |
 
+A release also publishes both images to `ghcr.io/orbivort/seamnex`, tagged with the version and, on a
+stable release, `latest` and the minor line (ADR-BE-47). The stack keeps its local image names, so
+consuming one is a pull and a re-tag:
+
+```bash
+docker pull ghcr.io/orbivort/seamnex/seamnex-api:<version>
+docker tag  ghcr.io/orbivort/seamnex/seamnex-api:<version> seamnex-api
+```
+
+`pull_policy: never` and the local `image:` name are unchanged, so the re-tag is what makes compose run
+the pulled image; `GET /api/v1/healthz` then reports the version it was built from. Deploy by digest
+(`seamnex-api@sha256:…`) when the number is not enough — the release run's summary prints it. The
+packages are private until made public once, and the published `seamnex-web` image carries the portal
+URL it was built with (`VITE_PORTAL_URL` is compiled into the console), so a host answering at another
+name still builds its own web image. The API image is the portable one.
+
 Certificates renew themselves: the edge stores them in the `acmedata` volume and renews before expiry.
 Losing that volume forces a re-issue, which is why it is in the platform backup set. A drill against
 the staging directory is one line in `.env` (`SEAMNEX_TRAEFIK_ACME_CASERVER`) — staging certificates
@@ -241,7 +257,7 @@ makes every stored credential unreadable until it is re-entered).
 | No alert receiver         | Prometheus evaluates `docker/observability/alerts.yml`, but no Alertmanager is configured: add a receiver.    |
 | Single host               | The stack assumes one host and one Docker daemon; there is no scheduler or multi-node story.                  |
 | Off-host restore          | Recovery is a console procedure; the bootstrap does not restore a platform set.                               |
-| No registry publication   | `seamnex-api` and `seamnex-web` are built on the host, tagged locally and never pushed.                       |
+| Registry publication      | A release publishes both images to GHCR (ADR-BE-47), but this runbook still builds on the host.               |
 | Firewall and OS hardening | The host's responsibility; this install assumes a dedicated machine.                                          |
 
 ## Troubleshooting

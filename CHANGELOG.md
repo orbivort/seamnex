@@ -31,6 +31,13 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
   prepares `/var/lib/seamnex`, renders the realm and the edge routers from the tracked sources, refuses
   an `.env` that still holds a placeholder, and verifies the public URL (`NFR-6.2`, `NFR-5.2`, `AC-19`,
   `S-9`, ADR-BE-46).
+- **Released container images** — a release builds both production images, scans the digest it pushed,
+  and publishes them to GitHub Container Registry as `ghcr.io/orbivort/seamnex/seamnex-api` and
+  `…/seamnex-web`, tagged with the version plus the minor line and `latest` on a stable release, for
+  `linux/amd64` and `linux/arm64`, with provenance and an SBOM. A host can pull a version instead of
+  building it, and the release page names both images. The published web image and the console tarball
+  carry the one portal URL the release was built with, and a `README.md` is published beside the
+  archives to say what each asset is (`NFR-6.2`, `S-9`, ADR-BE-47).
 - **Bounded writes for account-wide products** — a workflow may create records in products once
   the domain owner grants that declared operation. The broker validates the body against
   the catalogue's writable fields, returns the existing record on a natural-key match,

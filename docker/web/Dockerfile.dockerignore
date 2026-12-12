@@ -39,6 +39,13 @@
 **/*.test.ts
 **/*.test.tsx
 
+# The mock service worker is written by `pnpm mocks:init` into `public/` and is untracked, so whether
+# it exists depends on whether the build host ever ran a development command. Vite copies `public/`
+# verbatim, which put it at `/mockServiceWorker.js` and `/portal/mockServiceWorker.js` in the image
+# even though the production bundle is forbidden to reference it. Excluding it here makes the image
+# depend on the checkout only, and keeps a development affordance off the public origin.
+**/public/mockServiceWorker.js
+
 .git
 .github
 .svn
