@@ -73,6 +73,13 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 
 ### Fixed
 
+- **Every filesystem setting resolves from the repository root** — the root-key, Keycloak
+  admin-secret, SSO-probe password and stub-directory settings join the paths that
+  `apps/api/src/config/config.ts` already normalised, so the documented `./temp/…` values in
+  `.env.example` name the checkout under `pnpm dev` instead of `apps/api/temp/…`. The production
+  template states the absolute `/var/lib/seamnex` spelling for a Linux host and keeps
+  `SEAMNEX_DOCKER_PATH_MAP` empty, with the development-only `./temp/…` and container paths called
+  out as such.
 - **The source step's read operation is a control, not a caption** — the trigger inspector
   now offers the product's read operations filtered to the step's mode and rewrites the step's label
   and summary, so the card and the drawer cannot disagree about what the run reads.

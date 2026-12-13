@@ -1,3 +1,4 @@
+import { isAbsolute, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   aggregateConnections,
@@ -429,6 +430,37 @@ describe('configuration', () => {
       expect(() => loadConfig({ ...BASE, SEAMNEX_CATALOG_SYNC_COOLDOWN_MS: 'a minute' })).toThrow(
         ConfigError,
       );
+    });
+  });
+
+  describe('filesystem paths', () => {
+    it('resolves the credential and stub paths against the repository root, not the package', () => {
+      // `turbo run dev` starts the API from `apps/api`, while `.env.example` writes `./temp/...` for
+      // the checkout's `temp/` — the directory the dev bootstrap creates the key files in.
+      const config = loadConfig({
+        ...BASE,
+        SEAMNEX_ROOT_KEY_FILE: './temp/seamnex-root-key',
+        SEAMNEX_KEYCLOAK_ADMIN_CLIENT_SECRET_FILE: './temp/kc-admin-client-secret',
+        SEAMNEX_SSO_PROBE_PASSWORD_FILE: './temp/sso-probe-password',
+        AUTH_STUB_DIRECTORY: './temp/stub-identity.json',
+      });
+
+      for (const [resolved, name] of [
+        [config.SEAMNEX_ROOT_KEY_FILE, 'seamnex-root-key'],
+        [config.SEAMNEX_KEYCLOAK_ADMIN_CLIENT_SECRET_FILE, 'kc-admin-client-secret'],
+        [config.SEAMNEX_SSO_PROBE_PASSWORD_FILE, 'sso-probe-password'],
+        [config.AUTH_STUB_DIRECTORY, 'stub-identity.json'],
+      ] as const) {
+        expect(isAbsolute(resolved)).toBe(true);
+        expect(resolved.endsWith(join('temp', name))).toBe(true);
+      }
+    });
+
+    it('keeps an empty optional secret path empty, which is "not configured"', () => {
+      const config = loadConfig({ ...BASE });
+
+      expect(config.SEAMNEX_KEYCLOAK_ADMIN_CLIENT_SECRET_FILE).toBe('');
+      expect(config.SEAMNEX_SSO_PROBE_PASSWORD_FILE).toBe('');
     });
   });
 });

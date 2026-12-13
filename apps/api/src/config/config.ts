@@ -1071,10 +1071,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
      * `turbo run dev` starts this package from `apps/api`, so the documented `./temp/catalog-repo`
      * resolved to `apps/api/temp/catalog-repo`: a directory nothing creates, which the loader reports
      * as `absent` and a reload reconciles by deleting every projection. The same base applies to the
-     * instance data, the route projection, the vendored-source mirror and the backup scratch: an
-     * operator who reasons about `./temp/…` means the repository's own `temp/`, and the seed
-     * (`packages/db/src/seed/default-catalog.ts`) resolves the catalogue path the same way. Absolute
-     * values — the container's `/var/lib/seamnex/…` — are used verbatim.
+     * instance data, the route projection, the vendored-source mirror, the backup scratch, and the
+     * files the API reads directly — the root key, the Keycloak admin secret, the SSO probe password
+     * and the stub directory. An operator who reasons about `./temp/…` means the repository's own
+     * `temp/`, and the seed (`packages/db/src/seed/default-catalog.ts`) resolves the catalogue path
+     * the same way. Absolute values — the container's `/var/lib/seamnex/…` — are used verbatim.
      */
     SEAMNEX_CATALOG_REPO_PATH: resolveFromRepoRoot(parsed.data.SEAMNEX_CATALOG_REPO_PATH),
     SEAMNEX_SOURCE_MIRROR_DIR: resolveFromRepoRoot(parsed.data.SEAMNEX_SOURCE_MIRROR_DIR),
@@ -1090,6 +1091,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     SEAMNEX_SCAN_TMP_DIR: resolveFromRepoRoot(parsed.data.SEAMNEX_SCAN_TMP_DIR),
     SEAMNEX_SCAN_CACHE_DIR: resolveFromRepoRoot(parsed.data.SEAMNEX_SCAN_CACHE_DIR),
     SEAMNEX_AGE_IDENTITY_FILE: resolveFromRepoRoot(parsed.data.SEAMNEX_AGE_IDENTITY_FILE),
+    // `resolveFromRepoRoot` keeps an empty value empty, so the two optional secret paths still mean
+    // "not configured" rather than the repository root.
+    SEAMNEX_ROOT_KEY_FILE: resolveFromRepoRoot(parsed.data.SEAMNEX_ROOT_KEY_FILE),
+    SEAMNEX_KEYCLOAK_ADMIN_CLIENT_SECRET_FILE: resolveFromRepoRoot(
+      parsed.data.SEAMNEX_KEYCLOAK_ADMIN_CLIENT_SECRET_FILE,
+    ),
+    SEAMNEX_SSO_PROBE_PASSWORD_FILE: resolveFromRepoRoot(
+      parsed.data.SEAMNEX_SSO_PROBE_PASSWORD_FILE,
+    ),
+    AUTH_STUB_DIRECTORY: resolveFromRepoRoot(parsed.data.AUTH_STUB_DIRECTORY),
     isProduction: parsed.data.NODE_ENV === 'production',
     isDevelopment: parsed.data.NODE_ENV !== 'production',
     anonymousPaths: ANONYMOUS_PATHS,
