@@ -1,0 +1,66 @@
+# Production edge (ADR-BE-39, ADR-BE-46). Traefik is the only component that publishes host ports.
+#
+# The differences from `traefik.yml` (the development edge) are deliberate and small:
+#
+#   - the dashboard is off. The development file enables it `insecure: true` on the API entry point,
+#     which is a read-only view of every router on a host that is reachable from the internet;
+#   - there is no default certificate store. Every router names `certResolver: seamnex`, so the
+#     certificate is issued for the host that actually serves it;
+#   - port 80 is published, because ACME HTTP-01 validates over it.
+#
+# The file provider reads `/etc/traefik/dynamic`, which holds two kinds of file: `platform.yml`, the
+# routers for the console, the API and the identity provider, rendered by the bootstrap from
+# `platform.routes.template.yml`; and `instance-*.yml`, the per-product routers the control plane
+# projects. One directory, because Traefik has one file provider.
+
+api:
+  dashboard: false
+
+# Serves /ping on the `traefik` entrypoint (8080). The container healthcheck calls
+# `traefik healthcheck --ping`, which only passes once the router tree is loaded.
+ping: {}
+
+tls:
+  options:
+    default:
+      # NFR-4.1: TLS 1.2 or higher. Stated rather than inherited, so a later image default cannot
+      # silently lower the floor this deployment ships.
+      minVersion: VersionTLS12
+
+entryPoints:
+  web:
+    address: ':80'
+    http:
+      aliasHeadersStrategy: keep
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
+  websecure:
+    address: ':443'
+    http:
+      aliasHeadersStrategy: keep
+
+certificatesResolvers:
+  seamnex:
+    acme:
+      # The certificate store. It is the one edge artefact a restore cannot recreate without
+      # re-issuing, so it belongs in the platform backup set (FR-1.35).
+      storage: /acme/acme.json
+      # HTTP-01 issues one certificate per host and needs no DNS-provider credential on the edge.
+      httpChallenge:
+        entryPoint: web
+      # The contact address and the CA directory travel as static flags from `docker/compose.prod.yml`
+      # (Traefik cannot interpolate a static YAML file). The staging directory is how a drill avoids
+      # spending the production CA's issuance budget.
+
+providers:
+  file:
+    directory: /etc/traefik/dynamic
+    watch: true
+
+log:
+  level: INFO
+
+accessLog: {}

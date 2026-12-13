@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -107,8 +107,11 @@ describe('stub identity provider', () => {
   it('refuses an MFA account whose recorded code is missing, instead of defaulting one', () => {
     // `user.mfaCode ?? '123456'` used to publish a second factor for every enrolled account.
     const directory = JSON.stringify({ users: [{ username: 'dev-admin', role: 'R1', mfa: true }] });
-    const path = './temp/integration-test/stub-provider-no-code.json';
-    mkdirSync('./temp/integration-test', { recursive: true });
+    // Absolute on purpose: `loadConfig` resolves a relative directory against the repository root,
+    // so a package-relative path would name a different file from the one written here.
+    const dir = mkdtempSync(join(tmpdir(), 'seamnex-stub-'));
+    dirs.push(dir);
+    const path = join(dir, 'stub-provider-no-code.json');
     writeFileSync(path, directory, 'utf8');
 
     const faulty = loadConfig({

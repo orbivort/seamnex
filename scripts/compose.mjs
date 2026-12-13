@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { resolveComposeFile } from './lib/compose-file.mjs';
 import { ensureEdgeCertificate } from './lib/edge-cert.mjs';
 import {
   ensureKeycloakFiles,
@@ -10,6 +11,7 @@ import {
   stackDeclaresService,
 } from './lib/kc-admin.mjs';
 import { pnpmCommandLine } from './lib/pnpm.mjs';
+import { prepareProduction } from './lib/preflight.mjs';
 import { ensureRootKey } from './lib/root-key.mjs';
 import { ensureRuntimeDirs } from './lib/runtime-dirs.mjs';
 
@@ -22,6 +24,12 @@ import { ensureRuntimeDirs } from './lib/runtime-dirs.mjs';
  * on any machine that already runs a native PostgreSQL. `scripts/dev.mjs` passes `--env-file`
  * already; this keeps the CLI path on the same file instead of a second, drifting lookup rule.
  *
+ * The same door serves the production stack (ADR-BE-46): `--production` (or `SEAMNEX_STACK=production`)
+ * selects `docker/compose.prod.yml`, and the preparation before `up` changes with it — a production
+ * host needs its state tree, its rendered realm and its rendered routers, and none of the development
+ * steps below (a minted development leaf, `temp/` credential files, seeded runtime directories)
+ * apply to it.
+ *
  * Profiles are hoisted because `--profile` is a `docker compose` *global* flag and must precede the
  * subcommand, while pnpm appends extra arguments at the end (`pnpm dev:stack --profile
  * observability`). Everything else is forwarded untouched.
@@ -29,7 +37,6 @@ import { ensureRuntimeDirs } from './lib/runtime-dirs.mjs';
 
 const root = dirname(import.meta.dirname);
 const envPath = join(root, '.env');
-const composeFile = join(root, 'docker', 'compose.dev.yml');
 
 /**
  * How long the realm import may take before the install stops waiting for it (ADR-BE-23).
@@ -42,23 +49,54 @@ const REALM_IMPORT_TIMEOUT_MS = 180_000;
 /** The one-shot service that applies `platform/realm/*.json`. Its exit code gates the reconcile. */
 const REALM_IMPORT_SERVICE = 'keycloak-config-cli';
 
-// Compose treats a missing `--env-file` as a hard error and a fresh clone has none yet, so seed it
-// from the example exactly as `pnpm dev` does: `pnpm dev:stack` has to work on first run too.
-if (!existsSync(envPath)) copyFileSync(join(root, '.env.example'), envPath);
-
 const leading = [];
 const trailing = [];
+let stackFlag = null;
 const forwarded = process.argv.slice(2);
 for (let index = 0; index < forwarded.length; index += 1) {
   const arg = forwarded[index];
   const next = forwarded[index + 1];
-  if (arg === '--profile' && next !== undefined) {
+  if (arg === '--production' || arg === '--stack=production') {
+    stackFlag = 'production';
+  } else if (arg === '--profile' && next !== undefined) {
     leading.push(arg, next);
     index += 1;
   } else if (arg.startsWith('--profile=')) {
     leading.push(arg);
   } else {
     trailing.push(arg);
+  }
+}
+// The flag is this script's own; `SEAMNEX_STACK` is what the child processes (`kc-admin.mjs`)
+// inherit, so both spellings end in the same place.
+if (stackFlag !== null) process.env.SEAMNEX_STACK = stackFlag;
+
+let stack;
+try {
+  stack = resolveComposeFile(root);
+} catch (error) {
+  process.stderr.write(`[compose] ${error instanceof Error ? error.message : String(error)}\n`);
+  process.exit(1);
+}
+const composeFile = stack.path;
+const production = stack.production;
+const logsCommand = production ? 'pnpm prod:stack:logs' : 'pnpm dev:stack:logs';
+
+const log = (message) => process.stdout.write(`[compose] ${message}\n`);
+
+// Compose treats a missing `--env-file` as a hard error and a fresh clone has none yet, so seed it
+// from the example exactly as `pnpm dev` does: `pnpm dev:stack` has to work on first run too. A
+// production host is seeded from its own example and then stopped, because every `[required]` value
+// in that file is a placeholder — starting on one would be a working stack with a published
+// password.
+if (!existsSync(envPath)) {
+  copyFileSync(join(root, production ? '.env.production.example' : '.env.example'), envPath);
+  if (production) {
+    process.stderr.write(
+      '[compose] created .env from .env.production.example. Every [required] value is a placeholder; ' +
+        'fill them in and run again.\n',
+    );
+    process.exit(1);
   }
 }
 
@@ -68,26 +106,51 @@ for (let index = 0; index < forwarded.length; index += 1) {
 // file". All three of these are mounted, and only the root key used to be created here — the two
 // Keycloak files were written by `pnpm kc:admin`, which the README says to run *after* the stack is
 // up, so a fresh clone could never start it.
-const log = (message) => process.stdout.write(`[compose] ${message}\n`);
+//
+// The production branch has the same shape and a different set of files: the state tree under
+// `/var/lib/seamnex` (which the containers bind-mount wholesale), the rendered realm the import
+// applies, and the rendered routers the edge reads. It also refuses a `.env` that still carries a
+// placeholder, because the alternative is a stack that starts and cannot serve anyone.
 try {
-  ensureRootKey(root, log);
-  ensureKeycloakFiles(root, log);
-  // `pnpm dev:stack` starts the same API: without writable runtime directories the deploy job fails
-  // at "Resolve source" and 4A.8 refuses to commit instance definitions.
-  ensureRuntimeDirs(root, log);
-  // The edge mounts `temp/certs` to terminate product TLS with the development leaf
-  // (`docker/traefik/dynamic/tls.yml`). Minting it here is what makes `pnpm dev:stack` on a fresh
-  // clone serve a trusted product URL before any dev server has run; a missing source would
-  // otherwise be created as an empty directory, which the mint then cannot replace.
-  // `--env-file` hands `.env` to Docker, not to this process, and the leaf carries
-  // `*.<SEAMNEX_INGRESS_DOMAIN>`: the mint has to see the same value the API will, or it mints a
-  // wildcard for a suffix nothing is served under.
-  const configuredDomain = readRootEnv().SEAMNEX_INGRESS_DOMAIN;
-  if (configuredDomain !== undefined && process.env.SEAMNEX_INGRESS_DOMAIN === undefined) {
-    process.env.SEAMNEX_INGRESS_DOMAIN = configuredDomain;
+  if (production) {
+    // Only `up` needs the tree and the rendered files; `down`, `logs`, `ps` and `config` are used to
+    // inspect a host whose state is exactly what may be broken.
+    if (trailing[0] === 'up') {
+      // The file only, not the shell: `--env-file` is what compose will read, so an exported value
+      // the preflight accepted would be a value the stack never sees.
+      const prepared = prepareProduction({
+        root,
+        env: readRootEnv(),
+        log,
+        warn: (message) => process.stderr.write(`[compose] warning: ${message}\n`),
+      });
+      if (prepared.problems.length > 0) {
+        for (const problem of prepared.problems) {
+          process.stderr.write(`[compose] ${problem}\n`);
+        }
+        throw new Error('the production stack was not started; fix .env and run again');
+      }
+    }
+  } else {
+    ensureRootKey(root, log);
+    ensureKeycloakFiles(root, log);
+    // `pnpm dev:stack` starts the same API: without writable runtime directories the deploy job fails
+    // at "Resolve source" and 4A.8 refuses to commit instance definitions.
+    ensureRuntimeDirs(root, log);
+    // The edge mounts `temp/certs` to terminate product TLS with the development leaf
+    // (`docker/traefik/dynamic/tls.yml`). Minting it here is what makes `pnpm dev:stack` on a fresh
+    // clone serve a trusted product URL before any dev server has run; a missing source would
+    // otherwise be created as an empty directory, which the mint then cannot replace.
+    // `--env-file` hands `.env` to Docker, not to this process, and the leaf carries
+    // `*.<SEAMNEX_INGRESS_DOMAIN>`: the mint has to see the same value the API will, or it mints a
+    // wildcard for a suffix nothing is served under.
+    const configuredDomain = readRootEnv().SEAMNEX_INGRESS_DOMAIN;
+    if (configuredDomain !== undefined && process.env.SEAMNEX_INGRESS_DOMAIN === undefined) {
+      process.env.SEAMNEX_INGRESS_DOMAIN = configuredDomain;
+    }
+    // A refusal is reported and the start continues — the stack is usable without it.
+    await ensureEdgeCertificate(root, log);
   }
-  // A refusal is reported and the start continues — the stack is usable without it.
-  await ensureEdgeCertificate(root, log);
 } catch (error) {
   // A path that cannot be repaired is a `[compose]` line, not a stack trace: the message already
   // says what to move aside, and reaching Docker would only bury it under a runc error.
@@ -151,7 +214,7 @@ function applySchema() {
   );
   if (datastores.status !== 0) {
     process.stderr.write(
-      '[compose] postgres and redis did not become healthy; run `pnpm dev:stack:logs postgres`\n',
+      `[compose] postgres and redis did not become healthy; run \`${logsCommand} postgres\`\n`,
     );
     return false;
   }

@@ -199,6 +199,8 @@ certificate and its own mode (ADR-BE-39):
 `instance_route.tls_mode` records the mode the route runs in, and the console reports it per instance. A
 development install has no public DNS name to validate, which is why ACME is listed as a gap in
 [`bootstrap.md`](bootstrap.md#what-this-does-not-do) rather than configured by default.
+[`production.md`](production.md) is the install that runs `acme`: it publishes 80/443 and the edge
+issues one certificate per public name.
 
 ### The development edge serves the same leaf
 

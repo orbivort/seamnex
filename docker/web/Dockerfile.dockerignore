@@ -1,0 +1,77 @@
+# Build context for `docker/web/Dockerfile` (ADR-BE-46).
+#
+# A Dockerfile-specific ignore file replaces the root `.dockerignore` for this build rather than
+# extending it, because the two contexts want opposite things: the API image needs the server
+# sources and no frontend, this one needs the frontend and no server. Keeping both lists complete is
+# the cost of one image not carrying the other's tree.
+#
+# The install is filtered (`--filter @seamnex/console... --filter @seamnex/portal...`), so the
+# packages the frontend closure cannot reach never enter the context.
+
+**/node_modules
+**/dist
+**/dist-demo
+**/dist-pages
+**/build
+**/.turbo
+**/coverage
+**/*.map
+**/*.tsbuildinfo
+**/*.log
+
+# Runtime state: instances, backups, keys, certificates, catalogue checkouts. None of it is a build
+# input, and `temp/` holds live secrets on a host that runs the platform.
+**/temp
+
+.env
+.env.*
+**/.env
+**/.env.*
+**/*.local
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.jks
+
+# Tests never run in the image and carry fixture secrets.
+**/test
+**/*.test.ts
+**/*.test.tsx
+
+# The mock service worker is written by `pnpm mocks:init` into `public/` and is untracked, so whether
+# it exists depends on whether the build host ever ran a development command. Vite copies `public/`
+# verbatim, which put it at `/mockServiceWorker.js` and `/portal/mockServiceWorker.js` in the image
+# even though the production bundle is forbidden to reference it. Excluding it here makes the image
+# depend on the checkout only, and keeps a development affordance off the public origin.
+**/public/mockServiceWorker.js
+
+.git
+.github
+.svn
+.vscode
+.idea
+
+# Server-side workspaces. Their package.json files are copied explicitly (the lockfile names them),
+# so excluding the trees keeps the context small without breaking `--frozen-lockfile`.
+apps/api
+packages/db
+
+# Documentation, plans and agent workspaces. `LICENSE` and `THIRD-PARTY-NOTICES.md` are copied by the
+# Dockerfile explicitly, and the `!` rule keeps the notices file in the context.
+**/*.md
+!THIRD-PARTY-NOTICES.md
+docs
+docker
+!docker/web
+.codex
+.claude
+.cursor
+.windsurf
+.continue
+.gemini
+.roo
+.kiro
+.openhands
+.specstory
+.codebuddy

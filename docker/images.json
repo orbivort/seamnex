@@ -2,13 +2,15 @@
   "version": 1,
   "note": [
     "Every image this repository starts, by the reference that runs.",
-    "`controlPlane` entries are imported by the API from the generated module; `devStack` entries are what docker/compose.dev.yml names.",
-    "A digest is the pin; the tag is for the reader. Bump both together, then run `pnpm images:generate`."
+    "`controlPlane` entries are imported by the API from the generated module; `devStack` entries are what docker/compose.dev.yml names (a reference both stacks run is listed here once); `prodStack` entries are what docker/compose.prod.yml names and the development stack does not.",
+    "A `FROM` in a Dockerfile is not a compose reference and stays in the Dockerfile: the online half of `pnpm check:images` resolves those, and no compose file can interpolate them. `docker/web/Dockerfile`'s nginx base is one.",
+    "A digest is the pin; the tag is for the reader. Bump both together, then run `pnpm images:generate`.",
+    "Two references carry the version tag alone. `postgres:18` follows the major's latest patch by choice: a rebuild of that line starts the current `18.x`, and `docker/compose.dev.yml` says so at the service. `docker-socket-proxy:3.4` is the other: the digest this file named resolved to no published manifest and no registry answer was available to replace it. Restore `tag@sha256:…` there as soon as `docker buildx imagetools inspect` reports a digest."
   ],
   "controlPlane": {
     "alpine": "alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf",
     "busybox": "busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4",
-    "postgres": "postgres:18.7-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58",
+    "postgres": "postgres:18",
     "trivy": "aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"
   },
   "devStack": [
@@ -25,8 +27,9 @@
     "prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06",
     "quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43",
     "redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
-    "tecnativa/docker-socket-proxy:3.4@sha256:ce56048233667f37a67c5b5696782b513b14d3af22843db82bec9b2eb810b3c1",
+    "tecnativa/docker-socket-proxy:3.4",
     "traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28",
     "versity/versitygw:v1.10.0@sha256:89cad13cc981986ee284cbafea4613f9533ce6fd5f37a2c96c4c4fb8adb3a316"
-  ]
+  ],
+  "prodStack": []
 }

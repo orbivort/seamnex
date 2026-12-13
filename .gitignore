@@ -66,10 +66,13 @@ logs/
 
 # --- Environment files and secrets -------------------------------------------
 
-# Every env file is local; only the templates are versioned, in each package that has one.
+# Every env file is local; only the templates are versioned, in each package that has one. The
+# production template is one of them: `pnpm bootstrap:production` copies it, so a host needs it in
+# the checkout.
 .env
 .env.*
 !**/.env.example
+!**/.env.production.example
 
 # Local overrides of any other config file.
 *.local

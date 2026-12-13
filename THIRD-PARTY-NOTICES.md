@@ -9,11 +9,11 @@ open-source software written by other people. This document records what that so
 licence each component is made available under, and what each licence obliges this project to do. It
 is an inventory, not legal advice, and it does not reproduce licence texts (§8 says where they are).
 
-| Category                | Covered                                                                                               | Source of truth                                                                                                         |
-| ----------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Direct npm dependencies | 52 packages: 26 runtime (`dependencies`), 26 development (`devDependencies`)                          | `catalog:` in `pnpm-workspace.yaml`                                                                                     |
-| Container images        | 22: 17 the dev stack runs, 2 built here for catalogue products, 3 the control plane starts on its own | `docker/compose.dev.yml`, `apps/api/src/config/config.ts`, and the mirror's notices for the images a tag deploys (§5.1) |
-| Vendored webfonts       | 3 families, committed as `.woff2`                                                                     | `packages/ui/src/assets/fonts/`                                                                                         |
+| Category                | Covered                                                                                                                                     | Source of truth                                                                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Direct npm dependencies | 52 packages: 26 runtime (`dependencies`), 26 development (`devDependencies`)                                                                | `catalog:` in `pnpm-workspace.yaml`                                                                                                                                         |
+| Container images        | 23: 17 the dev stack runs, 2 built here for catalogue products, 3 the control plane starts on its own, 1 the production web image builds on | `docker/compose.dev.yml`, `docker/compose.prod.yml`, `docker/web/Dockerfile`, `apps/api/src/config/config.ts`, and the mirror's notices for the images a tag deploys (§5.1) |
+| Vendored webfonts       | 3 families, committed as `.woff2`                                                                                                           | `packages/ui/src/assets/fonts/`                                                                                                                                             |
 
 **Not covered.** Four things are deliberately outside this document:
 
@@ -174,16 +174,22 @@ in one place what the toolchain is built from and under what terms.
 
 ## 5. Container images
 
-The table immediately below is the dev stack: every row is a reference `docker/images.json` lists
-under `devStack`, and `docker/compose.dev.yml` is checked against that file rather than being the
-authority itself. Every reference that carries a digest names its version in the tag and holds it
-still in the manifest index it pinned on 2026-11-25, so a row below is both what the manifest says and
-what runs; the digests live in `docker/images.json` rather than in this table, which stays readable.
+The table immediately below is the whole stack: every row is an image this repository starts or builds
+on, and the two compose files are checked against `docker/images.json` rather than being the authority
+themselves. A row whose reference sits under `devStack` runs in `docker/compose.dev.yml` — a reference
+both stacks run is listed there once — and a row under `prodStack` runs only in
+`docker/compose.prod.yml` (empty today: the production-only web server is a `FROM` line in
+`docker/web/Dockerfile`, which the online half of `pnpm check:images` resolves but no compose file can
+interpolate). Every reference that carries a digest names its version in the tag and holds it still in
+the manifest index it pinned, so a row below is both what the manifest says and what runs; the digests
+live in `docker/images.json` rather than in this table, which stays readable.
 
-One gap remains. The six `observability` images name a full version but carry no digest yet, because
+Two gaps remain. The six `observability` images name a full version but carry no digest yet, because
 no index for them was on the host that recorded the others. Record one with
-`docker buildx imagetools inspect <ref>` before bumping it (§9.2). Until then read those rows as "the
-tag the compose file names", not "the version that runs".
+`docker buildx imagetools inspect <ref>` before bumping it (§9.2). `postgres` and
+`docker-socket-proxy` are the other gap: the first follows the `18` line deliberately, the second
+has no published digest to name, so both rows are "the tag the compose file names", not "the
+version that runs".
 
 | Image                           | Version       | Licence                                                       | Maintainer                          | Role in this project                                                                                                                                                                                                                                  | Source                                                                            |
 | ------------------------------- | ------------- | ------------------------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -195,7 +201,8 @@ tag the compose file names", not "the version that runs".
 | `grafana/loki`                  | 3.7.10        | AGPL-3.0                                                      | Grafana Labs                        | Log aggregation store (observability profile)                                                                                                                                                                                                         | [grafana/loki](https://github.com/grafana/loki)                                   |
 | `moby/buildkit`                 | v0.34.2       | Apache-2.0                                                    | Docker, Inc. and the Moby project   | The builder a product's `build` stage talks to, over its own gRPC endpoint: the socket proxy refuses a hijacked build session before a Dockerfile is read (ADR-BE-40 §7). Privileged, and never given the Engine socket                               | [moby/buildkit](https://github.com/moby/buildkit)                                 |
 | `n8nio/n8n`                     | 1.123.87      | Sustainable Use Licence                                       | n8n GmbH                            | Workflow runtime; runs in queue mode with two workers                                                                                                                                                                                                 | [n8n-io/n8n](https://github.com/n8n-io/n8n)                                       |
-| `postgres`                      | 18.7-alpine   | PostgreSQL Licence                                            | PostgreSQL Global Development Group | Primary datastore: platform, Keycloak and n8n databases in one cluster with separate roles                                                                                                                                                            | [docker-library/postgres](https://github.com/docker-library/postgres)             |
+| `nginx`                         | 1.29-alpine   | BSD-2-Clause                                                  | F5, Inc. and the nginx contributors | Serves the console and portal bundles in the production stack: one origin, `/` for the console and `/portal/` for the portal, so the API's same-origin cookies and CSRF check stay true (ADR-BE-46)                                                   | [nginx/nginx](https://github.com/nginx/nginx)                                     |
+| `postgres`                      | 18            | PostgreSQL Licence                                            | PostgreSQL Global Development Group | Primary datastore: platform, Keycloak and n8n databases in one cluster with separate roles                                                                                                                                                            | [docker-library/postgres](https://github.com/docker-library/postgres)             |
 | `prom/alertmanager`             | v0.35.1       | Apache-2.0                                                    | Prometheus authors                  | Routes alerts raised by `docker/observability/alerts.yml`                                                                                                                                                                                             | [prometheus/alertmanager](https://github.com/prometheus/alertmanager)             |
 | `prom/node-exporter`            | v1.13.1       | Apache-2.0                                                    | Prometheus authors                  | Host CPU, memory and disk metrics for the admission verdict                                                                                                                                                                                           | [prometheus/node_exporter](https://github.com/prometheus/node_exporter)           |
 | `prom/prometheus`               | v3.16.0       | Apache-2.0                                                    | Prometheus authors                  | Metric store scraped from the API's `/metrics`                                                                                                                                                                                                        | [prometheus/prometheus](https://github.com/prometheus/prometheus)                 |

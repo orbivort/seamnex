@@ -23,6 +23,21 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 
 ### Added
 
+- **A production deployment package** — `docker/compose.prod.yml` runs the platform on a public host:
+  one origin for the console (`/`), the portal (`/portal/`) and the API (`/api/v1`), a web image that
+  serves both bundles from nginx, Let's Encrypt certificates for `app.<domain>` and `auth.<domain>`,
+  products on `<slug>.<domain>`, loopback-only admin ports, a limit and a probe per service, and the
+  `backup-runner` and `trigger-ingress` roles the development stack omits. `pnpm bootstrap:production`
+  prepares `/var/lib/seamnex`, renders the realm and the edge routers from the tracked sources, refuses
+  an `.env` that still holds a placeholder, and verifies the public URL (`NFR-6.2`, `NFR-5.2`, `AC-19`,
+  `S-9`, ADR-BE-46).
+- **Released container images** — a release builds both production images, scans the digest it pushed,
+  and publishes them to GitHub Container Registry as `ghcr.io/orbivort/seamnex/seamnex-api` and
+  `…/seamnex-web`, tagged with the version plus the minor line and `latest` on a stable release, for
+  `linux/amd64` and `linux/arm64`, with provenance and an SBOM. A host can pull a version instead of
+  building it, and the release page names both images. The published web image and the console tarball
+  carry the one portal URL the release was built with, and a `README.md` is published beside the
+  archives to say what each asset is (`NFR-6.2`, `S-9`, ADR-BE-47).
 - **Bounded writes for account-wide products** — a workflow may create records in products once
   the domain owner grants that declared operation. The broker validates the body against
   the catalogue's writable fields, returns the existing record on a natural-key match,
@@ -35,6 +50,10 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 
 ### Changed
 
+- **The stack entry points name the stack** — `scripts/compose.mjs`, `scripts/kc-admin.mjs` and
+  `scripts/bootstrap.mjs` resolve `docker/compose.dev.yml` or `docker/compose.prod.yml` from
+  `SEAMNEX_STACK` instead of hard-coding the development file, and `pnpm check:compose` proves the two
+  files pin a shared image to the same reference (`NFR-6.1`).
 - **Product mark** — the "SN" monogram is replaced by the seam mark across the portal header, the
   console rail, the boot splash and the tab icon; `BrandMark` owns the drawing and the brand-icon
   gate compares every surface against its path data.
@@ -54,6 +73,13 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 
 ### Fixed
 
+- **Every filesystem setting resolves from the repository root** — the root-key, Keycloak
+  admin-secret, SSO-probe password and stub-directory settings join the paths that
+  `apps/api/src/config/config.ts` already normalised, so the documented `./temp/…` values in
+  `.env.example` name the checkout under `pnpm dev` instead of `apps/api/temp/…`. The production
+  template states the absolute `/var/lib/seamnex` spelling for a Linux host and keeps
+  `SEAMNEX_DOCKER_PATH_MAP` empty, with the development-only `./temp/…` and container paths called
+  out as such.
 - **The source step's read operation is a control, not a caption** — the trigger inspector
   now offers the product's read operations filtered to the step's mode and rewrites the step's label
   and summary, so the card and the drawer cannot disagree about what the run reads.

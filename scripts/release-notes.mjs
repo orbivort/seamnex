@@ -12,18 +12,32 @@
  * With `GITHUB_OUTPUT` set the resolved source is appended there as `source=changelog|commits`.
  * Only Node built-ins are used — the release jobs run this before anything is installed.
  *
- * A published section is followed by a generated footer: download verification, the licence and the
- * full-changelog link. Those are facts the pipeline already owns — the checksums it wrote, the
- * identifier in `package.json` that `check:license` gates, and the tag the release is cut from — so
- * restating them in every section would be a copy that can disagree. Nothing else is generated: the
- * summary, the migration steps and the limits of the release are judgement and stay authored in
- * `CHANGELOG.md`. `--no-footer` publishes the section exactly as written.
+ * A published section is followed by a generated footer: download verification, the container images
+ * that release pushed, the licence and the full-changelog link. Those are facts the pipeline already
+ * owns — the checksums it wrote, the image references the release job published, the identifier in
+ * `package.json` that `check:license` gates, and the tag the release is cut from — so restating them in
+ * every section would be a copy that can disagree. Nothing else is generated: the summary, the
+ * migration steps and the limits of the release are judgement and stay authored in `CHANGELOG.md`.
+ * `--no-footer` publishes the section exactly as written.
+ *
+ * The same run writes `release/README.md`, the note uploaded beside the archives. It is a second
+ * rendering of the same facts rather than a second document: the release body is what a reader sees
+ * when they open the page, and the README is what travels with a copy of the assets. Instructions that
+ * belong to a host live in `docs/operations/production.md` and are linked, never restated — that is
+ * the one copy that can be kept true.
  *
  * Deliberately absent: a version/date line (the release page states both, and a retried run would
  * contradict the timestamp it shows) and an asset table (GitHub renders that from the uploaded files).
  */
-import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 /**
@@ -46,6 +60,12 @@ function isVersion(value) {
 
 /** The file `gh release create --notes-file` reads, and the one this script owns. */
 const BODY = 'release-notes.md';
+
+/**
+ * The note uploaded beside the archives. `release/` is the directory `gh release create` globs, so a
+ * file written here is an asset of the release the body describes.
+ */
+const ASSET_README = 'release/README.md';
 
 /**
  * `## 1.2.3` must not match `## 1.2.30`, so the character after the version has to bound it.
@@ -115,13 +135,43 @@ function licenceIdentifier(root) {
 }
 
 /**
- * The footer, in the order a reader needs it: how to check what they downloaded, what they may do
- * with it, and where the rest of the changes are. A section is omitted when its input is unknown, so
- * this never prints a link it cannot substantiate — a checkout without `GITHUB_REPOSITORY` publishes
- * verification and licence, and no compare link.
+ * The container images the release job published, from the one value that decides their references:
+ * the release version and the repository slug. A pre-release is named as such, because `latest` and
+ * the minor line are deliberately not moved by one (`release.yml` disables both) and a note that
+ * promised them would be wrong about the registry.
+ *
+ * The digests are not printed: they are decided at build time, after this runs, and a placeholder here
+ * would be a number a reader might try to pull. The run summary carries the real one.
+ */
+function renderImages(version, repository) {
+  const core = version.split('-')[0];
+  const prerelease = version.includes('-');
+  const [major, minor] = core.split('.');
+  const tags = prerelease
+    ? `\`${version}\` only — a pre-release never moves \`latest\` or \`${major}.${minor}\``
+    : `\`${version}\`, \`${major}.${minor}\` and \`latest\``;
+
+  return [
+    `Two images, under \`ghcr.io/${repository}\`: \`seamnex-api\` and \`seamnex-web\`, for \`linux/amd64\` and`,
+    '`linux/arm64`.',
+    `Tags: ${tags}.`,
+    'Deploy by digest — the run that built them printed it, and a tag can move where a digest cannot.',
+    'The API image is host-independent; the web image carries the portal URL it was built with.',
+    'Installing or upgrading from one is the',
+    `[production runbook](https://github.com/${repository}/blob/v${version}/docs/operations/production.md)`,
+    '— a pull on its own does not apply migrations.',
+  ].join('\n');
+}
+
+/**
+ * The footer, in the order a reader needs it: how to check what they downloaded, what else the release
+ * published, what they may do with it, and where the rest of the changes are. A section is omitted when
+ * its input is unknown, so this never prints a link it cannot substantiate — a checkout without
+ * `GITHUB_REPOSITORY` publishes verification and licence, and no image reference.
  */
 function renderFooter({ root, version }) {
   const sections = [];
+  const repository = repositorySlug();
 
   sections.push(
     [
@@ -137,6 +187,10 @@ function renderFooter({ root, version }) {
     ].join('\n'),
   );
 
+  if (repository !== '') {
+    sections.push(['## Container images', '', renderImages(version, repository)].join('\n'));
+  }
+
   const licence = licenceIdentifier(root);
   if (licence !== '') {
     sections.push(
@@ -149,7 +203,6 @@ function renderFooter({ root, version }) {
     );
   }
 
-  const repository = repositorySlug();
   if (repository !== '') {
     const previous = previousTag(version);
     const url =
@@ -168,6 +221,115 @@ function renderFooter({ root, version }) {
   }
 
   return sections.join('\n\n');
+}
+
+/**
+ * The README uploaded beside the archives. It answers what the asset list does not: what these files
+ * are, what to do with them, and where the instructions that actually change live. It repeats the
+ * footer's image section on purpose — a copy of the assets does not carry the release page — and links
+ * the runbook instead of copying it, because the runbook is the one copy somebody maintains.
+ */
+function renderAssetReadme({ root, version }) {
+  const repository = repositorySlug();
+  const licence = licenceIdentifier(root);
+  const runbook =
+    repository === ''
+      ? ''
+      : `[production runbook](https://github.com/${repository}/blob/v${version}/docs/operations/production.md)`;
+  const sections = [];
+
+  sections.push(
+    [
+      `# Seamnex ${version}`,
+      '',
+      'These are the files published with this release. They are the artefacts of the release tag, and',
+      'none of them is installed by copying it into a checkout: the install is one command.',
+    ].join('\n'),
+  );
+
+  sections.push(
+    [
+      '## What is here',
+      '',
+      '| File | What it is |',
+      '| --- | --- |',
+      `| \`seamnex-console-${version}.tar.gz\` | the operator console, a single-page application built at the site root |`,
+      `| \`seamnex-portal-${version}.tar.gz\` | the customer portal, a single-page application built at the site root |`,
+      '| `SHA256SUMS.txt` | a digest for each archive |',
+      '',
+      'Each archive carries `dist/`, `LICENSE` and `THIRD-PARTY-NOTICES.md`. They are static files: they',
+      'need an HTTP host, and the platform API answering on the same origin. They carry no configuration —',
+      'the base path and the console link to the portal are fixed when the bundle is built — so a host',
+      'that serves one somewhere else rebuilds it with its own values.',
+    ].join('\n'),
+  );
+
+  if (repository !== '') {
+    sections.push(
+      [
+        '## Container images',
+        '',
+        renderImages(version, repository),
+        '',
+        'The packages are private by default: `docker pull` answers `denied` until they are made public, or',
+        'until you authenticate with a token carrying `read:packages`.',
+      ].join('\n'),
+    );
+  }
+
+  sections.push(
+    [
+      '## Verify',
+      '',
+      '```bash',
+      'sha256sum --ignore-missing -c SHA256SUMS.txt',
+      '```',
+      '',
+      'On macOS: `shasum -a 256 --ignore-missing -c SHA256SUMS.txt`. An image reports the release it was',
+      'built from at `GET /api/v1/healthz`, and carries it in the `org.opencontainers.image.version` label.',
+    ].join('\n'),
+  );
+
+  sections.push(
+    [
+      '## Install and upgrade',
+      '',
+      'The install and the upgrade are one command each, documented rather than restated here:',
+      runbook === '' ? '`docs/operations/production.md`.' : `${runbook}.`,
+      '',
+      'Pulling a newer image does not apply the schema: migrations are `pnpm db:migrate`, or the bootstrap',
+      'that runs them. The `Upgrade notes` of the release state what a host must do around a version,',
+      'including what a rollback cannot undo.',
+    ].join('\n'),
+  );
+
+  sections.push(
+    [
+      '## Licence and support',
+      '',
+      licence === ''
+        ? 'The full licence text is `LICENSE` in each archive and inside both images.'
+        : `\`${licence}\` — the full licence text is \`LICENSE\` in each archive and inside both images.`,
+      repository === ''
+        ? 'The corresponding source for this release is the tag it is published under.'
+        : `The corresponding source is the tag \`v${version}\`.`,
+      ...(repository === ''
+        ? []
+        : [
+            `Issues: https://github.com/${repository}/issues. A security report belongs in`,
+            '`SECURITY.md`, not a public issue.',
+          ]),
+    ].join('\n'),
+  );
+
+  return `${sections.join('\n\n')}\n`;
+}
+
+/** Writes the asset README, creating `release/` when the job has not downloaded into it yet. */
+function writeAssetReadme({ root, version }) {
+  const target = resolve(root, ASSET_README);
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, renderAssetReadme({ root, version }), 'utf8');
 }
 
 /**
@@ -218,6 +380,11 @@ function main() {
   const section = existsSync(resolve(root, 'CHANGELOG.md'))
     ? findSection(readFileSync(resolve(root, 'CHANGELOG.md'), 'utf8'), version)
     : null;
+
+  // Written on both paths: it describes the files published beside it, not the changes since the last
+  // tag, so the commit-fallback release carries the same note as a changelog one.
+  writeAssetReadme({ root, version });
+  console.log(`release-notes: wrote ${ASSET_README} beside the archives.`);
 
   if (section === null || section === '') {
     record('commits', version);

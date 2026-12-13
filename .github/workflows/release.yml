@@ -3,8 +3,8 @@ name: release
 # The release pipeline. Three entrypoints run these jobs and nothing else defines a release:
 # `release-auto.yml` (a merge into `main` that changed the version), `release-dispatch.yml` (a
 # maintainer naming a version, or asking for a dry run) and a pushed `vX.Y.Z` tag. One definition
-# means an automatic release and a manual one cannot disagree about the gates, the artefacts or the
-# notes.
+# means an automatic release and a manual one cannot disagree about the gates, the artefacts, the
+# published images or the notes.
 #
 # The tag is written here, last, rather than pushed by a caller to re-enter this workflow on `push`:
 # a tag pushed with `secrets.GITHUB_TOKEN` starts no workflow, and the alternative — a personal
@@ -80,6 +80,10 @@ jobs:
       # `uses:` boundary: on release-auto run 45962531183 that context skipped `tag` on a
       # `refs/heads/main` push, and `publish` published nothing.
       tagged: ${{ steps.version.outputs.tagged }}
+      # The portal URL the console bundle is compiled with. Resolved here for the same reason the
+      # version is: `package` builds the console tarball and `images` builds the web image from the same
+      # value, and two jobs reading the variable separately could disagree.
+      portal-url: ${{ steps.portal.outputs.url }}
     steps:
       - name: checkout
         uses: actions/checkout@v7
@@ -155,6 +159,32 @@ jobs:
             echo "tagged=$([[ "${GITHUB_REF_TYPE}" == 'tag' ]] && echo true || echo false)"
           } >> "$GITHUB_OUTPUT"
           echo "Releasing $tag from ${GITHUB_REF_NAME}@${GITHUB_SHA:0:7}."
+      # The console compiles its link to the portal, so two artefacts carry a host name: the console
+      # tarball and the web image. Both are built from this one value, and a release refuses an empty
+      # one — the fallback the bundle would use is `https://localhost:5173`, which is wrong on every
+      # host. This is the rule `pnpm bootstrap:production` applies to a placeholder `.env`, and it
+      # applies to a dry run too: a rehearsal should build the artefact a real run publishes.
+      - name: require the portal URL the console is built with
+        id: portal
+        env:
+          PORTAL_URL: ${{ vars.SEAMNEX_PORTAL_URL }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${PORTAL_URL}" ]]; then
+            echo "::error::vars.SEAMNEX_PORTAL_URL is empty; the console bundle would link to https://localhost:5173."
+            {
+              echo '### The release needs the portal URL the console links to'
+              echo
+              echo 'Set it once for the repository, then run the release again:'
+              echo
+              echo '```bash'
+              echo "gh variable set SEAMNEX_PORTAL_URL --body 'https://app.<domain>/portal/'"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "url=${PORTAL_URL}" >> "$GITHUB_OUTPUT"
+          echo "The console links to ${PORTAL_URL}."
       - name: summarise the request
         run: |
           set -euo pipefail
@@ -166,6 +196,7 @@ jobs:
             echo "| Version | \`${{ steps.version.outputs.version }}\` |"
             echo "| Pre-release | \`${{ steps.version.outputs.prerelease }}\` |"
             echo "| Source | \`${GITHUB_REF_NAME}\` at \`${GITHUB_SHA:0:7}\` |"
+            echo "| Portal URL | \`${{ steps.portal.outputs.url }}\` |"
             echo "| Dry run | \`${{ inputs.dry_run }}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -261,6 +292,9 @@ jobs:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
       VERSION: ${{ needs.resolve.outputs.version }}
+      # The console bundle compiles this in, so the tarball served from this release links to the
+      # release's portal and not to `https://localhost:5173`. `resolve` already refused an empty one.
+      VITE_PORTAL_URL: ${{ needs.resolve.outputs.portal-url }}
     steps:
       - name: checkout
         uses: actions/checkout@v7
@@ -355,12 +389,147 @@ jobs:
           # The publish job would otherwise create a release with no assets.
           if-no-files-found: error
 
-  # Tagging comes after packaging on purpose. A tag written before the build would survive a red
-  # build, leaving a published-looking version with no assets behind it and no way to reuse the
-  # number. Written here, it names a commit that already passed CI and whose artefacts are on disk.
+  # The container images. `package` proved the commit builds; this turns the same commit into the two
+  # images a host runs, and pushes them to GHCR under the repository's own namespace. It sits between
+  # `package` and `tag` because the tag names a release that exists: an image that failed to build or
+  # scan must stop the release before it is named, not after a host has pulled it (ADR-BE-47).
+  images:
+    name: publish ${{ matrix.image }} to GHCR
+    needs: [resolve, package]
+    if: >-
+      !cancelled() && needs.resolve.result == 'success' && needs.package.result == 'success'
+    runs-on: ubuntu-latest
+    # Cold, this builds four images: the web tier installs the frontend workspace and runs two Vite
+    # builds, the API a filtered production install, each on two architectures, arm64 under emulation.
+    timeout-minutes: 60
+    # GitHub Packages needs write; nothing here touches the repository, so `contents` stays read.
+    # `secrets.GITHUB_TOKEN` is the credential `docker/login-action` writes, scoped to this run.
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: seamnex-api
+            dockerfile: apps/api/Dockerfile
+          - image: seamnex-web
+            dockerfile: docker/web/Dockerfile
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+      IMAGE_NAME: ${{ matrix.image }}
+    steps:
+      - name: checkout
+        uses: actions/checkout@v7
+      # Both platforms, because the Dockerfiles pin a multi-architecture base digest and neither
+      # compose file pins an architecture: a host that pulls gets an image it can actually run.
+      - name: install QEMU (arm64 emulation)
+        uses: docker/setup-qemu-action@v4
+      - name: install buildx
+        uses: docker/setup-buildx-action@v4
+      # GHCR rejects an uppercase path segment, and a repository's display name is not guaranteed
+      # lower-case. The value comes from the environment rather than an inline substitution so it is
+      # data in the script, never shell.
+      - name: resolve the image reference
+        id: ref
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${REPOSITORY}/${IMAGE_NAME}"
+          echo "image=$(printf '%s' "$image" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+      - name: authenticate to GHCR
+        if: inputs.dry_run != true
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The tags are stated, not inferred: the version comes from `resolve`, because on a dispatched
+      # release the ref is a branch. `latest` follows a stable release only — a pre-release that moved
+      # it would change what a version-less `docker pull` gets — and `flavor: latest=false` stops the
+      # semver entries adding one of their own. No `v` prefix, matching the release tarballs.
+      #
+      # The `labels` output is deliberately unused: the Dockerfiles carry the OCI labels, including
+      # `base.name`/`base.digest`, which no action can derive, and passing the generated set would
+      # replace the title and description those files state.
+      - name: derive the tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.ref.outputs.image }}
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern={{version}},value=${{ needs.resolve.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.resolve.outputs.version }},enable=${{ needs.resolve.outputs.prerelease != 'true' }}
+            type=raw,value=latest,enable=${{ needs.resolve.outputs.prerelease != 'true' }}
+      - name: build and push the image
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          # A dry run builds the same Dockerfile with the same arguments and pushes nothing, so a
+          # rehearsal finds a broken build without leaving a package version in the registry.
+          push: ${{ inputs.dry_run != true }}
+          tags: ${{ steps.meta.outputs.tags }}
+          # `VITE_PORTAL_URL` is declared by `docker/web/Dockerfile`; the API image declares the two
+          # identity arguments only and ignores the third. Both jobs that compile a console — this one
+          # and `package` — take the value from `resolve`, so the tarball and the image cannot name
+          # different portals.
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            SEAMNEX_BUILD_VERSION=${{ needs.resolve.outputs.version }}
+            VITE_PORTAL_URL=${{ needs.resolve.outputs.portal-url }}
+          # The inputs and the contents travel with the digest, so a host can verify what it pulled.
+          # Nothing is conveyed by a dry run, and an attestation has no destination without a push.
+          provenance: ${{ inputs.dry_run != true }}
+          sbom: ${{ inputs.dry_run != true }}
+          # Scoped per image: the two Dockerfiles share no layer worth restoring across scopes.
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+      # Scanned after the push, because what a host pulls is the digest in the registry, not the
+      # builder's local copy. `ci.yml` scans the API image it built; this scans the artefact that was
+      # published, and covers the web image `ci.yml` never builds. `tag` and `publish` read this job's
+      # result, so a vulnerable digest never becomes a release.
+      - name: Trivy — fail on a critical vulnerability
+        if: inputs.dry_run != true
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          version: v0.76.2
+          image-ref: ${{ steps.ref.outputs.image }}:${{ needs.resolve.outputs.version }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL
+      - name: record the published reference
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### ${IMAGE_NAME} ${VERSION}"
+            echo
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Repository | \`${{ steps.ref.outputs.image }}\` |"
+            printf '| Tags | %s |\n' "$(printf '%s' "$TAGS" | tr '\n' ' ' | sed 's/ $//' | sed 's/ /`, `/g; s/^/`/; s/$/`/')"
+            echo "| Digest | \`${DIGEST:-unknown}\` |"
+            echo "| Platforms | \`linux/amd64\`, \`linux/arm64\` |"
+            echo "| Pushed | \`${{ inputs.dry_run != true }}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Tagging comes after packaging and after the images, on purpose. A tag written before the build
+  # would survive a red build, leaving a published-looking version with no assets behind it and no way
+  # to reuse the number. Written here, it names a commit that already passed CI, whose artefacts are on
+  # disk and whose images are in the registry (ADR-BE-47).
   tag:
     name: create and push the version tag
-    needs: [resolve, package]
+    needs: [resolve, package, images]
     # A run started by a pushed tag is already tagged, and a dry run tags nothing: in both cases this
     # job has no work, and `publish` below reads the skipped result rather than inheriting it. The
     # results are read explicitly and `!cancelled()` replaces the implicit `success()` that would
@@ -369,7 +538,8 @@ jobs:
     # The tag-start fact comes from `resolve`, not from `github.ref_type` (see that output's note).
     if: >-
       !cancelled() && inputs.dry_run != true && needs.resolve.result == 'success' &&
-      needs.package.result == 'success' && needs.resolve.outputs.tagged != 'true'
+      needs.package.result == 'success' && needs.images.result == 'success' &&
+      needs.resolve.outputs.tagged != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -400,13 +570,15 @@ jobs:
 
   publish:
     name: publish GitHub release
-    needs: [resolve, package, tag]
+    needs: [resolve, package, tag, images]
     # `tag` is skipped only on the pushed-tag path — `resolve` states that as `tagged`, so it is read
     # rather than inferred — where the release is due and the tag already exists. A skipped `tag` on
-    # any other path means nothing tagged this commit and there is nothing to publish.
+    # any other path means nothing tagged this commit and there is nothing to publish. `images` is
+    # read directly as well: on the pushed-tag path `tag` never runs, so nothing else would refuse a
+    # release whose images failed.
     if: >-
       !cancelled() && inputs.dry_run != true && needs.resolve.result == 'success' &&
-      needs.package.result == 'success' &&
+      needs.package.result == 'success' && needs.images.result == 'success' &&
       (needs.tag.result == 'success' ||
       (needs.tag.result == 'skipped' && needs.resolve.outputs.tagged == 'true'))
     runs-on: ubuntu-latest
@@ -419,22 +591,28 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # The body is the `CHANGELOG.md` section for this version when there is one — the same script on
-      # every path, so no entrypoint can publish different notes for the same changelog. The script
-      # appends the generated footer (download verification, licence, full-changelog link) from the
-      # checksums this run wrote and the tag it is about to create, so no section restates them.
-      # `pnpm check:version` in `package` has already refused a bumped tree whose changelog has no such
-      # section, so only an unbumped (`0.0.0`) release reaches the fallback here.
-      - name: prepare the release body from the changelog
-        id: notes
-        env:
-          VERSION: ${{ needs.resolve.outputs.version }}
-        run: node scripts/release-notes.mjs "$VERSION"
+      # The archives land first, so the note below is written into the directory it describes and
+      # `gh release create release/*` uploads all four assets together.
       - name: download packaged artefacts
         uses: actions/download-artifact@v8
         with:
           name: release-assets
           path: release
+      # The body is the `CHANGELOG.md` section for this version when there is one — the same script on
+      # every path, so no entrypoint can publish different notes for the same changelog. The script
+      # appends the generated footer (download verification, the images this run published, licence,
+      # full-changelog link) from the checksums it read, the tag it is about to create and the
+      # references `images` pushed, so no section restates them. `pnpm check:version` in `package` has
+      # already refused a bumped tree whose changelog has no such section, so only an unbumped
+      # (`0.0.0`) release reaches the fallback here.
+      #
+      # It also writes `release/README.md`, the note uploaded beside the archives: one run, one set of
+      # facts, two renderings — the page a reader opens and the copy that travels with a download.
+      - name: prepare the release body and the asset README
+        id: notes
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: node scripts/release-notes.mjs "$VERSION"
       # `--verify-tag` fails rather than silently creating a tag if the previous job's push did not
       # land. The body is whatever the step above prepared; `--generate-notes` covers the case where
       # the changelog had no section for this version.
@@ -473,15 +651,23 @@ jobs:
       - name: summarise the published release
         env:
           TAG: ${{ needs.resolve.outputs.tag }}
+          VERSION: ${{ needs.resolve.outputs.version }}
           # `changelog` or `commits`: which step prepared the body is the one fact the run summary
           # cannot recover from the release itself.
           NOTES: ${{ steps.notes.outputs.source }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
+          repository="$(printf '%s' "$REPOSITORY" | tr '[:upper:]' '[:lower:]')"
           {
             echo "### Released $TAG"
             echo
             echo "Release notes taken from: \`$NOTES\`"
+            echo
+            echo 'Container images, in the repository namespace, at this version:'
+            echo
+            echo "- \`ghcr.io/$repository/seamnex-api:$VERSION\`"
+            echo "- \`ghcr.io/$repository/seamnex-web:$VERSION\`"
             echo
             echo "| Asset | Bytes |"
             echo "| --- | --- |"
@@ -495,10 +681,11 @@ jobs:
   # skipped `ci` makes it false, so a real dry run would report nothing.
   dry-run-report:
     name: dry run (nothing tagged or published)
-    needs: [resolve, package]
+    needs: [resolve, package, images]
     if: >-
       !cancelled() && needs.resolve.result == 'success' &&
-      needs.package.result == 'success' && inputs.dry_run == true
+      needs.package.result == 'success' && needs.images.result == 'success' &&
+      inputs.dry_run == true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -511,5 +698,6 @@ jobs:
             echo "### Dry run: ${{ needs.resolve.outputs.tag }} was not released"
             echo
             echo "CI passed and the artefacts were built and uploaded as \`release-assets\`."
+            echo "Both images were built but not pushed; a real run publishes them to GHCR."
             echo "Re-run with \`dry_run\` unchecked to tag and publish this version."
           } >> "$GITHUB_STEP_SUMMARY"

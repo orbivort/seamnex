@@ -167,7 +167,7 @@ describe('restoreRemoteDatabase', () => {
         '--clean',
         '--if-exists',
         '--single-transaction',
-        'postgres:18.7-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58',
+        'postgres:18',
       ]),
     );
     // `--no-privileges` would drop the grants the application role needs to read its own tables.

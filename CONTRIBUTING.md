@@ -395,14 +395,25 @@ disagree. That copy is written in one place, never by hand:
 - **Release** — automatic. Merging the preparation pull request releases it: `release-auto.yml` runs on the
   `main` push that changes the version, takes that version from `scripts/check-version.mjs --print`,
   re-uses the `ci.yml` run already green on the same commit (running the gates itself when there is
-  none), packages the artefacts, tags the merge commit and publishes the release with the `## [X.Y.Z]`
-  section of `CHANGELOG.md` as its body. `pnpm check:version` refuses a version the tree does not
-  carry, in every manifest, in `docs/openapi.json` and in that heading.
+  none), packages the artefacts, builds and pushes both container images to GHCR, tags the merge
+  commit and publishes the release with the `## [X.Y.Z]` section of `CHANGELOG.md` as its body.
+  `pnpm check:version` refuses a version the tree does not carry, in every manifest, in
+  `docs/openapi.json` and in that heading.
 - **Retry or rehearse** — `release-dispatch.yml` runs the same `release.yml` pipeline: give it a
   version, or leave the input blank to release the version the tree states, and check `dry_run` to
   build without tagging. An automatic run that fails changes no version, so a retry is the manual
   path. Pushing `vX.Y.Z` yourself runs that pipeline too. Nothing tags by hand: the tag is written by
   the run that built and verified the assets.
+
+The container images live at `ghcr.io/orbivort/seamnex` — `seamnex-api` and `seamnex-web` — tagged with
+the version, plus the minor line and `latest` on a stable release, for `linux/amd64` and `linux/arm64`
+(ADR-BE-47). The release page names them, and a `README.md` is published beside the archives to say what
+each asset is. `VITE_PORTAL_URL` is compiled into the console bundle, so the web image and the console
+tarball both name one portal URL: the release reads it from the repository variable
+`SEAMNEX_PORTAL_URL`, set once with
+`gh variable set SEAMNEX_PORTAL_URL --body 'https://app.<domain>/portal/'`. Without it the release stops
+before it builds anything, rather than publish a console that links to `localhost`. A deployment whose
+portal answers at another name still builds its own web image; the API image is the portable one.
 
 "Breaking" is a property of a self-hosted deployment, not of the diff:
 
