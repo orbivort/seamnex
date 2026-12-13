@@ -203,7 +203,7 @@ volumes:
 
 services:
   postgres:
-    image: postgres:18.7-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+    image: postgres:18
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-seamnex}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
@@ -799,8 +799,10 @@ services:
           memory: 128m
 
   # The only container that sees the Docker socket (4A.1).
+  # The tag is the pin here: the digest this reference named resolved to no published manifest, and
+  # `docker/compose.dev.yml` records when to restore it.
   docker-socket-proxy:
-    image: tecnativa/docker-socket-proxy:3.4@sha256:ce56048233667f37a67c5b5696782b513b14d3af22843db82bec9b2eb810b3c1
+    image: tecnativa/docker-socket-proxy:3.4
     environment:
       CONTAINERS: '1'
       IMAGES: '1'

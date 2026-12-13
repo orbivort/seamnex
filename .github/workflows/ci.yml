@@ -211,9 +211,10 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        # The dev stack's reference, digest included (docker/compose.dev.yml): the suites meet the
-        # engine developers run, not merely its major version.
-        image: postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        # The dev stack's reference, word for word (docker/compose.dev.yml): the suites meet the
+        # engine developers run, not merely its major version. Like the dev stack it names the `18`
+        # tag rather than a digest, so the job and a checkout start the same `18.x` patch.
+        image: postgres:18
         env:
           POSTGRES_USER: seamnex
           POSTGRES_PASSWORD: seamnex_ci_password
