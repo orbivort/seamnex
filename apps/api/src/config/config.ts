@@ -698,6 +698,13 @@ const EnvironmentSchema = z
       .min(10_000)
       .max(3_600_000)
       .default(60_000),
+    /**
+     * Where the volume backing a WSL virtual disk is visible to this process — normally a
+     * read-only mount of the Windows system drive. Empty auto-detects the `C:` 9p mount when the
+     * process can see it; inside a container it cannot, and the board then says the backing volume
+     * was not counted instead of quoting the virtual disk's ceiling as usable space.
+     */
+    SEAMNEX_DISK_BACKING_PATH: z.string().default(''),
 
     /** Forward-auth decision cache lifetime; must stay well under a session idle timeout. */
     SEAMNEX_FORWARD_AUTH_CACHE_SECONDS: z.coerce.number().int().min(1).max(600).default(60),

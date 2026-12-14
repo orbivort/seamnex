@@ -22,6 +22,7 @@ const MIB = 1024 * 1024;
 const h = vi.hoisted(() => ({
   withTransaction: vi.fn(),
   statfsSync: vi.fn(),
+  statSync: vi.fn(),
   readFileSync: vi.fn(),
   cpus: vi.fn(),
   totalmem: vi.fn(),
@@ -32,6 +33,7 @@ vi.mock('@seamnex/db', () => ({ withTransaction: h.withTransaction }));
 vi.mock('node:fs', async (importOriginal) => ({
   ...(await importOriginal<typeof NodeFs>()),
   statfsSync: h.statfsSync,
+  statSync: h.statSync,
   readFileSync: h.readFileSync,
 }));
 vi.mock('node:os', async (importOriginal) => ({
@@ -60,7 +62,7 @@ const SNAPSHOT = {
   forecast: [],
 };
 
-function setup(routes: Parameters<typeof fakeDb>[0] = []) {
+function setup(routes: Parameters<typeof fakeDb>[0] = [], config: Record<string, unknown> = {}) {
   const db = fakeDb(routes);
   h.withTransaction.mockImplementation(async (_pool: unknown, fn: (tx: unknown) => unknown) =>
     fn(db.client),
@@ -69,6 +71,7 @@ function setup(routes: Parameters<typeof fakeDb>[0] = []) {
     SEAMNEX_INSTANCE_DATA_DIR: '/var/lib/seamnex',
     // FR-4.5: a sample is fresh for two sampling intervals.
     SEAMNEX_CAPACITY_SAMPLE_INTERVAL_MS: 60_000,
+    ...config,
   } as unknown as AppConfig);
   return { db, service };
 }
@@ -114,6 +117,10 @@ beforeEach(() => {
   h.totalmem.mockReturnValue(16 * 1024 * MIB);
   h.freemem.mockReturnValue(4 * 1024 * MIB);
   h.statfsSync.mockReturnValue({ bsize: 4_096, blocks: 25_000_000, bavail: 12_500_000 });
+  // The test paths do not exist on disk, so the device comparison cannot resolve them.
+  h.statSync.mockImplementation(() => {
+    throw new Error('ENOENT');
+  });
   h.readFileSync.mockImplementation(() => {
     throw new Error('not linux');
   });
@@ -271,6 +278,159 @@ describe('record', () => {
 
     expect(snapshot?.diskPath).toBe(process.cwd());
     expect(db.calls.some((call) => call.sql.includes('INSERT INTO capacity_snapshot'))).toBe(true);
+  });
+
+  it('caps a WSL virtual disk at the volume that backs it', async () => {
+    const { service } = setup([
+      ['FROM settings', []],
+      [LEDGER, []],
+      ['FROM instance i', []],
+      ['INSERT INTO capacity_snapshot', []],
+    ]);
+    h.readFileSync.mockImplementation((path: unknown) => {
+      if (path === '/proc/sys/kernel/osrelease') return '6.18.58.1-microsoft-standard-WSL2\n';
+      if (path === '/proc/mounts') return 'C:\\134 /mnt/c 9p rw,noatime 0 0\n';
+      throw new Error('not linux');
+    });
+    // One-MiB blocks: a 983 GB virtual disk with 913 GB free, backed by a 488 GB volume holding 322.
+    h.statfsSync.mockImplementation((path: unknown) =>
+      path === '/mnt/c'
+        ? { bsize: MIB, blocks: 500_000, bavail: 330_000 }
+        : { bsize: MIB, blocks: 1_006_000, bavail: 935_000 },
+    );
+
+    const snapshot = await service.record();
+
+    // 71 GB already written to the virtual disk plus the 322 GB it can still grow into.
+    expect(snapshot?.host.diskMb).toBe(401_000);
+    expect(snapshot?.diskAvailableMb).toBe(330_000);
+    expect(snapshot?.diskPath).toBe('/var/lib/seamnex');
+    expect(snapshot?.verdict.detail).toContain('capped at the 322.3 GB its backing volume');
+  });
+
+  it('keeps the caveat when the configured backing path is the same filesystem', async () => {
+    // The dev stack always mounts a backing path, defaulting to the instance-data directory so a
+    // native Linux host needs no special case. On WSL that default is not a backing volume, and
+    // clamping to it would leave the VHDX ceiling looking usable.
+    const { service } = setup(
+      [
+        ['FROM settings', []],
+        [LEDGER, []],
+        ['FROM instance i', []],
+        ['INSERT INTO capacity_snapshot', []],
+      ],
+      { SEAMNEX_DISK_BACKING_PATH: '/run/seamnex/disk-backing' },
+    );
+    h.readFileSync.mockImplementation((path: unknown) => {
+      if (path === '/proc/sys/kernel/osrelease') return '6.18.58.1-microsoft-standard-WSL2\n';
+      throw new Error('not linux');
+    });
+    h.statfsSync.mockReturnValue({ bsize: MIB, blocks: 1_006_000, bavail: 935_000 });
+    h.statSync.mockReturnValue({ dev: 7 });
+
+    const snapshot = await service.record();
+
+    expect(snapshot?.host.diskMb).toBe(1_006_000);
+    expect(snapshot?.diskAvailableMb).toBe(935_000);
+    expect(snapshot?.verdict.detail).toContain('Disk is a WSL virtual disk');
+  });
+
+  it('ignores a configured backing path on a non-WSL host', async () => {
+    // The compose file passes the variable unconditionally; on native Linux the kernel is not WSL
+    // and the measurement must stay exactly the filesystem's own capacity and free space.
+    const { service } = setup(
+      [
+        ['FROM settings', []],
+        [LEDGER, []],
+        ['FROM instance i', []],
+        ['INSERT INTO capacity_snapshot', []],
+      ],
+      { SEAMNEX_DISK_BACKING_PATH: '/run/seamnex/disk-backing' },
+    );
+    h.statfsSync.mockReturnValue({ bsize: MIB, blocks: 2_000_000, bavail: 1_000_000 });
+
+    const snapshot = await service.record();
+
+    expect(snapshot?.host.diskMb).toBe(2_000_000);
+    expect(snapshot?.diskAvailableMb).toBe(1_000_000);
+    expect(snapshot?.verdict.detail).not.toContain('WSL');
+  });
+
+  it('uses a configured backing path when the Windows volume is mounted elsewhere', async () => {
+    // The control plane runs in a container, so the host's `/mnt/c` is invisible. Mounting it
+    // read-only and naming that path is how admission counts the volume the VHDX grows into.
+    const { service } = setup(
+      [
+        ['FROM settings', []],
+        [LEDGER, []],
+        ['FROM instance i', []],
+        ['INSERT INTO capacity_snapshot', []],
+      ],
+      { SEAMNEX_DISK_BACKING_PATH: '/run/seamnex/disk-backing' },
+    );
+    h.readFileSync.mockImplementation((path: unknown) => {
+      if (path === '/proc/sys/kernel/osrelease') return '6.18.58.1-microsoft-standard-WSL2\n';
+      throw new Error('not linux');
+    });
+    h.statfsSync.mockImplementation((path: unknown) =>
+      path === '/run/seamnex/disk-backing'
+        ? { bsize: MIB, blocks: 500_000, bavail: 330_000 }
+        : { bsize: MIB, blocks: 1_006_000, bavail: 935_000 },
+    );
+
+    const snapshot = await service.record();
+
+    expect(snapshot?.host.diskMb).toBe(401_000);
+    expect(snapshot?.verdict.detail).toContain('backing volume (/run/seamnex/disk-backing)');
+  });
+
+  it('states the virtual-disk caveat when the backing volume is out of reach', async () => {
+    // The control plane runs in a container, where `/mnt/c` is not mounted: the kernel is still
+    // WSL, but the volume the VHDX grows into cannot be measured. The figures are left alone and
+    // the verdict says which number is which, rather than inventing a backing figure.
+    const { service } = setup([
+      ['FROM settings', []],
+      [LEDGER, []],
+      ['FROM instance i', []],
+      ['INSERT INTO capacity_snapshot', []],
+    ]);
+    h.readFileSync.mockImplementation((path: unknown) => {
+      if (path === '/proc/sys/kernel/osrelease') return '6.18.58.1-microsoft-standard-WSL2\n';
+      if (path === '/proc/mounts') return 'overlay / overlay rw 0 0\n';
+      throw new Error('not linux');
+    });
+    h.statfsSync.mockReturnValue({ bsize: MIB, blocks: 1_006_000, bavail: 935_000 });
+
+    const snapshot = await service.record();
+
+    expect(snapshot?.host.diskMb).toBe(1_006_000);
+    expect(snapshot?.diskAvailableMb).toBe(935_000);
+    expect(snapshot?.verdict.detail).toContain('Disk is a WSL virtual disk');
+    expect(snapshot?.verdict.detail).toContain('admission cannot count that volume');
+  });
+
+  it('does not clamp a data directory that already sits on the Windows volume', async () => {
+    const { service } = setup(
+      [
+        ['FROM settings', []],
+        [LEDGER, []],
+        ['FROM instance i', []],
+        ['INSERT INTO capacity_snapshot', []],
+      ],
+      { SEAMNEX_INSTANCE_DATA_DIR: '/mnt/c/seamnex' },
+    );
+    h.readFileSync.mockImplementation((path: unknown) => {
+      if (path === '/proc/sys/kernel/osrelease') return '6.18.58.1-microsoft-standard-WSL2\n';
+      if (path === '/proc/mounts') return 'C:\\134 /mnt/c 9p rw,noatime 0 0\n';
+      throw new Error('not linux');
+    });
+    h.statfsSync.mockReturnValue({ bsize: MIB, blocks: 500_000, bavail: 330_000 });
+
+    const snapshot = await service.record();
+
+    // The filesystem measured *is* the backing volume; there is no virtual disk in between.
+    expect(snapshot?.host.diskMb).toBe(500_000);
+    expect(snapshot?.diskPath).toBe('/mnt/c/seamnex');
   });
 
   it('reports measured consumption beside the declared shape, and drops a stale sample', async () => {

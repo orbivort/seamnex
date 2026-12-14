@@ -1,4 +1,4 @@
-import { readFileSync, statfsSync } from 'node:fs';
+import { readFileSync, statfsSync, statSync } from 'node:fs';
 import { cpus, freemem, totalmem } from 'node:os';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
@@ -41,6 +41,8 @@ type HostMeasurement = {
   /** Capacity of `diskPath` — what the 90 % rule is a fraction of. */
   diskMb: number;
   diskAvailableMb: number;
+  /** Why the disk figures are narrower than the mounted filesystem, when that applies. */
+  diskNote?: string;
 };
 
 /**
@@ -179,7 +181,7 @@ export class PostgresCapacityService implements CapacityService {
       verdict: {
         admissible: outcome.admissible,
         headline: outcome.headline,
-        detail: `${outcome.detail} ${outcome.reserveNote}`,
+        detail: verdictDetail(outcome.detail, outcome.reserveNote, measured.diskNote),
         // The axes that failed, not an empty list: a snapshot the verdict calls short must say
         // where, or the board renders "shortfall" with nothing to act on.
         shortfall: outcome.shortfall,
@@ -285,7 +287,7 @@ export class PostgresCapacityService implements CapacityService {
     return {
       admissible: outcome.admissible,
       headline: outcome.headline,
-      detail: `${outcome.detail} ${outcome.reserveNote}`,
+      detail: verdictDetail(outcome.detail, outcome.reserveNote, baseline.diskNote),
       shortfall: {
         cpuMilli: Math.max(0, used.cpuMilli - limits.cpuMilli),
         memoryMb: Math.max(0, used.memoryMb - limits.memoryMb),
@@ -351,6 +353,8 @@ export class PostgresCapacityService implements CapacityService {
     allocatedDiskMb: number;
     oversubscriptionFactor: number;
     source: 'measured' | 'snapshot' | 'unknown';
+    /** Present only when this call measured the host and its disk figures need the caveat. */
+    diskNote?: string;
   }> {
     const row = await this.pool.query<SnapshotRow>(
       `SELECT ts, host, per_instance FROM capacity_snapshot ORDER BY ts DESC LIMIT 1`,
@@ -403,6 +407,7 @@ export class PostgresCapacityService implements CapacityService {
       allocatedDiskMb: 0,
       oversubscriptionFactor: settings.oversubscriptionFactor,
       source: 'measured',
+      ...(measured.diskNote === undefined ? {} : { diskNote: measured.diskNote }),
     };
   }
 
@@ -420,8 +425,10 @@ export class PostgresCapacityService implements CapacityService {
       const memoryMb = Math.floor(totalmem() / MIB);
       if (cores === 0 || memoryMb === 0) return null;
 
-      const disk = measureDisk(this.config.SEAMNEX_INSTANCE_DATA_DIR) ?? measureDisk(process.cwd());
-      if (disk === null) return null;
+      const measured =
+        measureDisk(this.config.SEAMNEX_INSTANCE_DATA_DIR) ?? measureDisk(process.cwd());
+      if (measured === null) return null;
+      const disk = withDiskProvenance(measured, this.config.SEAMNEX_DISK_BACKING_PATH);
 
       return {
         cpuCores: cores,
@@ -430,6 +437,7 @@ export class PostgresCapacityService implements CapacityService {
         diskPath: disk.path,
         diskMb: disk.totalMb,
         diskAvailableMb: disk.availableMb,
+        ...(disk.note === undefined ? {} : { diskNote: disk.note }),
       };
     } catch (error) {
       this.logger.warn(`host measurement failed (${String(error)})`);
@@ -605,9 +613,7 @@ export class PostgresCapacityService implements CapacityService {
  * shrank for reasons no deployment caused — and on this stack it measured the image overlay while
  * instance data lived on another volume entirely.
  */
-export function measureDisk(
-  path: string,
-): { path: string; totalMb: number; availableMb: number } | null {
+export function measureDisk(path: string): DiskMeasurement | null {
   try {
     const stats = statfsSync(path);
     const blockSize = Number(stats.bsize);
@@ -619,6 +625,118 @@ export function measureDisk(
   } catch {
     return null;
   }
+}
+
+export type DiskMeasurement = { path: string; totalMb: number; availableMb: number };
+
+/** A measurement plus the sentence the verdict must carry when the figures are narrower. */
+type DiskProvenance = DiskMeasurement & { note?: string };
+
+/** The Windows volume a WSL ext4 virtual disk grows into. */
+export type WslBackingStore = { path: string; availableMb: number };
+
+/** True when the kernel is a WSL2 kernel. A container shares it with the distro, so this holds there too. */
+export function wslKernel(): boolean {
+  try {
+    return readFileSync('/proc/sys/kernel/osrelease', 'utf8').toLowerCase().includes('microsoft');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Where the WSL virtual disk can actually grow, when this process can see that volume.
+ *
+ * WSL exposes its ext4 root as a sparse VHDX: `statfs` reports the disk's 1 TB ceiling and every
+ * unallocated byte as free, while the file itself lives on a Windows volume that is usually much
+ * smaller. Budgeting against the ceiling admits deployments the machine cannot back — on the
+ * reference host the board read 935.9 GB free on a volume with 330.1 GB left, and the guard would
+ * have admitted 906 GB of instance data into it.
+ *
+ * The system drive (the `C:` 9p mount) is where a distro's VHDX lives by default. A distro imported
+ * onto another drive is not discovered here, so the clamp understates rather than overstates — the
+ * safe direction for an admission guard.
+ *
+ * `null` means "not visible to this process", not "not a virtual disk": the control plane runs in a
+ * container, where `/mnt/c` is not mounted. The caller states that on the board instead of
+ * inventing a backing figure.
+ */
+export function wslBackingStore(configuredPath?: string): WslBackingStore | null {
+  if (!wslKernel()) return null;
+  if (configuredPath !== undefined && configuredPath.length > 0) {
+    const backing = measureDisk(configuredPath);
+    return backing === null ? null : { path: configuredPath, availableMb: backing.availableMb };
+  }
+  try {
+    const mounts = readFileSync('/proc/mounts', 'utf8');
+    for (const line of mounts.split('\n')) {
+      const [device, mountPoint, type] = line.split(' ');
+      if (device === undefined || mountPoint === undefined || type !== '9p') continue;
+      if (!device.startsWith('C:')) continue;
+      const backing = measureDisk(mountPoint);
+      return backing === null ? null : { path: mountPoint, availableMb: backing.availableMb };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The pool the instance-data filesystem can grow into, and the reason when that is not the whole
+ * story.
+ *
+ * A filesystem that already sits on the Windows volume is measured directly, so there is nothing to
+ * clamp. Otherwise the usable pool is what is allocated today plus the backing volume's free space:
+ * the VHDX can grow by exactly that much before the Windows volume fills. When the backing volume
+ * is out of reach, the virtual disk's numbers are left alone and the verdict carries the caveat —
+ * refusing to admit at all, or guessing a backing figure, would both be worse than saying which
+ * number is which.
+ */
+function withDiskProvenance(disk: DiskMeasurement, configuredPath?: string): DiskProvenance {
+  if (!wslKernel()) return disk;
+  const backing = wslBackingStore(configuredPath);
+  if (backing !== null) {
+    // A data directory that already sits on the backing volume is measured directly: no VHDX
+    // stands between the two, so there is nothing to clamp and nothing to warn about.
+    if (disk.path === backing.path || disk.path.startsWith(`${backing.path}/`)) return disk;
+    /*
+     * The dev stack always mounts a backing path, defaulting to the instance-data directory so a
+     * native Linux host has no special case. That default is the same filesystem, not the volume
+     * behind a virtual disk, and clamping to it would let the VHDX ceiling stand unremarked. Treat
+     * it as "no backing volume seen" and keep the caveat.
+     */
+    if (!sameFilesystem(disk.path, backing.path)) {
+      return {
+        path: disk.path,
+        totalMb: Math.min(disk.totalMb, disk.totalMb - disk.availableMb + backing.availableMb),
+        availableMb: Math.min(disk.availableMb, backing.availableMb),
+        note:
+          `Disk is a WSL virtual disk; the pool is capped at the ${gb(backing.availableMb)} GB its ` +
+          `backing volume (${backing.path}) can still hold.`,
+      };
+    }
+  }
+  return {
+    ...disk,
+    note:
+      `Disk is a WSL virtual disk: its ${gb(disk.availableMb)} GB free and the ` +
+      `${gb(disk.totalMb)} GB pool are inside the VHDX, not on the Windows volume backing it, ` +
+      'so admission cannot count that volume.',
+  };
+}
+
+/** Whether two paths live on the same mounted filesystem; `false` when either cannot be inspected. */
+function sameFilesystem(a: string, b: string): boolean {
+  try {
+    return statSync(a).dev === statSync(b).dev;
+  } catch {
+    return false;
+  }
+}
+
+function gb(mb: number): string {
+  return (mb / 1024).toFixed(1);
 }
 
 /**
@@ -678,6 +796,13 @@ function utilisation(
     memory: percent(outcome.used.memoryMb, outcome.limits.memoryMb),
     disk: percent(outcome.used.diskMb, outcome.limits.diskMb),
   };
+}
+
+/** The verdict's prose, with the disk provenance appended when the host probe had something to say. */
+function verdictDetail(detail: string, reserveNote: string, diskNote?: string): string {
+  return [detail, reserveNote, diskNote]
+    .filter((part): part is string => part !== undefined)
+    .join(' ');
 }
 
 function project(cpu: number, memory: number, disk: number): ForecastPoint[] {

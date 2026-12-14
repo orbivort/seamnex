@@ -73,6 +73,17 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 
 ### Fixed
 
+- **The capacity board stops quoting a WSL virtual disk as host storage** — WSL exposes its ext4 root
+  as a sparse VHDX, so `statfs` reported the disk's 1 TB ceiling and every unallocated byte as free:
+  the board showed 935.9 GB free on a volume with 330.1 GB left, and admission would have allowed
+  906 GB of instance data into it. The host probe now caps the disk pool at what the volume behind the
+  virtual disk can still hold when that volume is visible (`FR-4.5`).
+- **A live product no longer reads as idle** — per-instance CPU below one percent renders
+  `<0.01 vCPU used · <1 %` instead of `0.00 vCPU` and `0 %`, while a genuine zero still reads as zero
+  (`FR-4.5`, `AC-39`).
+- **The capacity outlook says what it is** — the 14-day panel no longer claims "known upcoming
+  deployments"; it names the flat daily allowance it extrapolates and states that nothing scheduled
+  feeds the line.
 - **Every filesystem setting resolves from the repository root** — the root-key, Keycloak
   admin-secret, SSO-probe password and stub-directory settings join the paths that
   `apps/api/src/config/config.ts` already normalised, so the documented `./temp/…` values in

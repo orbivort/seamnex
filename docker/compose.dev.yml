@@ -122,6 +122,13 @@ x-api-environment: &api-environment
   # §8.2 O9), so it is a deployment-wide setting, not a per-product one.
   SEAMNEX_VERIFY_TIMEOUT_MS: ${SEAMNEX_VERIFY_TIMEOUT_MS:-300000}
   SEAMNEX_INSTANCE_DATA_DIR: /var/lib/seamnex/instances
+  # WSL only: the Windows volume that backs the ext4 VHDX the instance data lives in. `/proc/mounts`
+  # inside a container has no `C:` 9p mount, so the capacity guard cannot see the volume that limits
+  # growth and would otherwise budget against the virtual disk's 1 TB ceiling. The mount below
+  # defaults to the instance-data directory itself; on a host whose kernel is not WSL that mount is
+  # the same filesystem and the service ignores it. On WSL set `SEAMNEX_DISK_BACKING_SOURCE=/mnt/c`
+  # in the root `.env`.
+  SEAMNEX_DISK_BACKING_PATH: /run/seamnex/disk-backing
   # Two labels under the RFC 6761 name, not `<slug>.localhost`: a browser resolves either shape with no
   # hosts entry, but the edge's certificate cannot cover the one-label form. `*.<domain>` is matched by
   # OpenSSL and Chromium only when at least two labels follow the wildcard, so `*.localhost` would leave
@@ -276,6 +283,11 @@ x-api-volumes: &api-volumes
   - ../temp/kc-admin-client-secret:/run/seamnex/kc-admin-client-secret:ro
   - ../temp/sso-probe-password:/run/seamnex/sso-probe-password:ro
   - ../temp/instances:/var/lib/seamnex/instances
+  # The volume behind that mount, read-only, for the capacity guard (FR-4.5). On WSL this is the
+  # Windows drive holding `ext4.vhdx` (`SEAMNEX_DISK_BACKING_SOURCE=/mnt/c`); on a non-WSL host the
+  # default source is the instance-data directory, which the service recognises as the same
+  # filesystem and ignores. Read-only because the guard only calls `statfs` on it.
+  - ${SEAMNEX_DISK_BACKING_SOURCE:-../temp/instances}:/run/seamnex/disk-backing:ro
   - ../temp/backups:/var/lib/seamnex/backups
   - ../temp/age:/var/lib/seamnex/age
   # FR-2.6: shared with Prometheus, which mounts it read-only. Created by `ensureRuntimeDirs`.

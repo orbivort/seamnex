@@ -46,6 +46,21 @@ function consumptionTone(percent: number | undefined, threshold: number): string
 }
 
 /**
+ * A measured share below one percent is activity, not idle. Rounding it to "0 %" printed a live
+ * instance as if it held nothing, so the sub-one-percent band gets its own word.
+ */
+function formatPercent(percent: number): string {
+  if (percent > 0 && percent < 1) return '<1 %';
+  return `${Math.round(percent)} %`;
+}
+
+/** The same rule for the figure beside it: 6 millicores is "<0.01 vCPU", not "0.00 vCPU". */
+function formatMilliCores(milli: number): string {
+  if (milli > 0 && milli < 10) return '<0.01 vCPU';
+  return `${(milli / 1000).toFixed(2)} vCPU`;
+}
+
+/**
  * Allocated versus consumed (FR-4.5).
  *
  * The pair lives in one cell with the measured figure on the second line: two numeric columns per
@@ -76,7 +91,7 @@ function capacityColumns(thresholds: CapacityThresholds) {
           <span className={cn('block text-micro', consumptionTone(percent, threshold))}>
             {percent === undefined
               ? 'not measured'
-              : `${consumed(row) ?? '—'} used · ${Math.round(percent)} %`}
+              : `${consumed(row) ?? '—'} used · ${formatPercent(percent)}`}
           </span>
         </span>
       );
@@ -114,9 +129,7 @@ function capacityColumns(thresholds: CapacityThresholds) {
       'CPU',
       (row) => `${row.cpuCores} vCPU`,
       (row) =>
-        row.cpuConsumedMilli === undefined
-          ? undefined
-          : `${(row.cpuConsumedMilli / 1000).toFixed(2)} vCPU`,
+        row.cpuConsumedMilli === undefined ? undefined : formatMilliCores(row.cpuConsumedMilli),
       (row) =>
         row.cpuConsumedMilli === undefined || row.cpuCores <= 0
           ? undefined
@@ -381,7 +394,7 @@ export function CapacityPage() {
                 <PanelHeader
                   eyebrow="14-day outlook"
                   title="Committed growth"
-                  description="Projection from the current admission utilisation and known upcoming deployments."
+                  description="Current admission utilisation plus a flat daily allowance of 0.6 % CPU, 0.8 points memory and 1 point disk. No scheduled deployment feeds this line."
                 />
                 <div className="space-y-3 p-4">
                   {/* The outlook is its own async region: a failed forecast must not replace the
