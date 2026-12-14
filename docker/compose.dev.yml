@@ -524,12 +524,10 @@ services:
     # to, so a re-push of the tag cannot change what a developer runs.
     image: traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28
     command:
+      # `--configFile` is the exclusive static source: Traefik ignores every CLI flag beside it. The
+      # development edge requests no ACME certificate (its routes use the internal certificate), so
+      # the contact address and CA directory exist only in production's rendered file.
       - --configFile=/etc/traefik/traefik.yml
-      # NFR-4.1 / ISSUE-07. The ACME contact address cannot be interpolated into the static YAML
-      # file, so it travels as a static flag. The resolver is declared in that file and only
-      # referenced by routers whose `tls_mode` is `acme`; the dev stack routes with the internal
-      # certificate, so an empty address here requests no certificate and no DNS name is needed.
-      - --certificatesresolvers.seamnex.acme.email=${SEAMNEX_TRAEFIK_ACME_EMAIL:-}
     ports:
       # TLS only. Port 80 is deliberately not published: it exists inside the edge for the ACME
       # HTTP-01 challenge and for the redirect to `websecure`, and that redirect resolves to the

@@ -13,11 +13,10 @@
 # valid; a deployment whose routes never name it (the development stack, which has no public DNS
 # name to validate against) issues no certificate at all.
 #
-# The ACME contact address cannot be interpolated into a static YAML file: Traefik reads static
-# configuration from a file, from CLI flags and from `TRAEFIK_*` variables, and only the latter two
-# can be produced by the environment. `docker/compose.dev.yml` passes
-# `--certificatesresolvers.seamnex.acme.email` from `SEAMNEX_TRAEFIK_ACME_EMAIL`; an empty value is
-# accepted and means "no contact address", which the development stack relies on.
+# The ACME resolver below exists for parity with the production edge, where the route projection
+# names it for products. The development stack terminates every route with the internal certificate
+# and has no public DNS name to validate, so it requests no ACME certificate; production's contact
+# address and CA directory live in `traefik.prod.yml`, which the bootstrap renders per host.
 
 api:
   dashboard: true
