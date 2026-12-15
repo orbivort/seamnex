@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { useImageScanReport, useImages } from '@seamnex/api-client';
-import type { ImageScanSummary, InstanceDetail, ScanSeverity } from '@seamnex/domain';
+import type {
+  ImageScanFinding,
+  ImageScanSummary,
+  InstanceDetail,
+  ScanSeverity,
+} from '@seamnex/domain';
 import {
   Badge,
   Button,
@@ -36,6 +41,19 @@ const SEVERITY_INITIAL: Readonly<Record<(typeof SEVERITY_ORDER)[number], string>
   high: 'H',
   medium: 'M',
   low: 'L',
+};
+
+/**
+ * Worst first, for the findings table. `unknown` is a scanner state rather than a rating, so it
+ * sorts after the four rated severities: an unrated finding is not worse than a critical one, but it
+ * still belongs below the ones the operator can act on with a known priority.
+ */
+const SEVERITY_RANK: Readonly<Record<ScanSeverity, number>> = {
+  critical: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+  unknown: 4,
 };
 
 export function ImageSecurityTab({ instance }: { instance: InstanceDetail }) {
@@ -225,6 +243,21 @@ const findingColumns = defineColumns<{
   },
 ]);
 
+/**
+ * The report is stored in the scanner's own order — per target, then per advisory — which reads as
+ * noise on a screen used for triage. Worst severity first, then package, so the fixes worth making
+ * together sit together. A copy, because the query's cached report must not be reordered in place.
+ */
+function worstFirst(findings: readonly ImageScanFinding[]): ImageScanFinding[] {
+  return [...findings].sort((a, b) => {
+    const rank = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
+    if (rank !== 0) return rank;
+    const byPackage = a.package.localeCompare(b.package);
+    // Advisory id last: a rescan of the same digest may list the same packages in another order.
+    return byPackage !== 0 ? byPackage : a.id.localeCompare(b.id);
+  });
+}
+
 function FindingsPane({ instanceId, digest }: { instanceId: string; digest: string | null }) {
   const report = useImageScanReport(instanceId, digest);
   return (
@@ -249,10 +282,10 @@ function FindingsPane({ instanceId, digest }: { instanceId: string; digest: stri
             ) : null}
             <DataTable
               columns={findingColumns}
-              rows={data.findings}
+              rows={worstFirst(data.findings)}
               rowKey={(row) => row.id}
               dense
-              caption="Findings in the retained report, with the version that fixes each one."
+              caption="Findings in the retained report, worst severity first and then by package, with the version that fixes each one."
             />
           </div>
         )
