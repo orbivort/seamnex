@@ -73,6 +73,15 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 
 ### Fixed
 
+- **A readiness probe no longer follows a redirect out of its budget** (`FR-1.8`, `FR-1.32`) —
+  busybox `wget` followed a relative `Location` by retrying for about 8 s. The probe now sends one
+  `HTTP/1.0` request over `nc`, stops at the status and `Location` headers, never follows the
+  redirect, and still fails a 5xx or a port that answers nothing.
+- **Cancelling a job during readiness verification settles the instance** (`FR-1.6`, `FR-1.8`) —
+  the verify loop ignored the cancellation until its deadline expired, leaving the instance in
+  `verifying` while the job row was already `cancelled` and every lifecycle action was disabled. The
+  loop now returns when cancelled, so the worker marks the step skipped and moves the instance to
+  `failed` like a cancel between stages.
 - **The capacity board stops quoting a WSL virtual disk as host storage** — WSL exposes its ext4 root
   as a sparse VHDX, so `statfs` reported the disk's 1 TB ceiling and every unallocated byte as free:
   the board showed 935.9 GB free on a volume with 330.1 GB left, and admission would have allowed
@@ -105,6 +114,9 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
   alone, and `NFR-4.6` stays in the source comment.
 - **Navigation under a subpath** — the shell's sign-in redirects now carry `VITE_BASE_PATH`, so the
   GitHub Pages build returns to `/seamnex/sign-in` and `/seamnex/` instead of a host 404.
+- **The image security list keeps concurrent images apart** — `current` now means a digest a service
+  is running, `previous` only a retained rollback artefact, and `available` a scanned candidate that
+  never started.
 
 ## [0.2.0] - 2026-11-27
 

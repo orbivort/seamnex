@@ -91,6 +91,7 @@ export function ImageSecurityTab({ instance }: { instance: InstanceDetail }) {
               {data.map((image) => (
                 <ImageRow
                   key={image.digest}
+                  imageName={image.imageName}
                   version={image.version}
                   digest={image.digest}
                   stateLabel={image.state}
@@ -121,12 +122,14 @@ export function ImageSecurityTab({ instance }: { instance: InstanceDetail }) {
 }
 
 function ImageRow({
+  imageName,
   version,
   digest,
   stateLabel,
   scan,
   onOpen,
 }: {
+  imageName: string | null;
   version: string;
   digest: string;
   stateLabel: string;
@@ -138,7 +141,9 @@ function ImageRow({
     <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-meta font-medium text-text">{version}</span>
+          <span className="font-mono text-meta font-medium text-text">
+            {imageName === null ? version : `${imageName}:${version}`}
+          </span>
           <Badge tone="neutral" size="sm">
             {stateLabel}
           </Badge>

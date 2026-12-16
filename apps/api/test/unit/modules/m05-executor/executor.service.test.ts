@@ -1048,7 +1048,7 @@ describe('drift', () => {
 });
 
 describe('images', () => {
-  it('marks the newest recorded digest current and the rest previous', async () => {
+  it('labels running digests current, retained artefacts previous and scan-only candidates available', async () => {
     const { db, service } = setup([
       [
         'FROM image_artefact',
@@ -1059,6 +1059,8 @@ describe('images', () => {
             object_key: 'k2',
             image_ref: 'repo/crm:7.4@sha256:new',
             recorded_at: new Date('2026-01-05T00:00:00Z'),
+            running: true,
+            archived: true,
           },
           {
             digest: 'sha256:old',
@@ -1066,6 +1068,17 @@ describe('images', () => {
             object_key: 'k1',
             image_ref: null,
             recorded_at: new Date('2026-01-01T00:00:00Z'),
+            running: false,
+            archived: true,
+          },
+          {
+            digest: 'sha256:cand',
+            source_revision: null,
+            object_key: null,
+            image_ref: 'repo/crm:7.5@sha256:cand',
+            recorded_at: new Date('2026-01-06T00:00:00Z'),
+            running: false,
+            archived: false,
           },
         ],
       ],
@@ -1074,6 +1087,7 @@ describe('images', () => {
     await expect(service.images(INSTANCE_ID)).resolves.toEqual([
       {
         digest: 'sha256:new',
+        imageName: 'repo/crm',
         // A retained build records the revision it came from; the tag is the fallback.
         version: 'r2',
         state: 'current',
@@ -1084,14 +1098,69 @@ describe('images', () => {
       },
       {
         digest: 'sha256:old',
+        imageName: null,
         version: 'unversioned',
         state: 'previous',
         builtAt: '2026-01-01T00:00:00.000Z',
         artefact: 'k1',
         scan: null,
       },
+      {
+        digest: 'sha256:cand',
+        imageName: 'repo/crm',
+        version: '7.5',
+        // Scanned but neither running nor retained: a candidate that must not read as current.
+        state: 'available',
+        builtAt: '2026-01-06T00:00:00.000Z',
+        artefact: 'repo/crm:7.5@sha256:cand',
+        scan: null,
+      },
     ]);
     expect(db.calls[0]?.params).toEqual([INSTANCE_ID]);
+  });
+
+  it('keeps every running image current instead of choosing one by recency', async () => {
+    const { service } = setup([
+      [
+        'FROM image_artefact',
+        [
+          {
+            digest: 'sha256:espocrm',
+            source_revision: null,
+            object_key: null,
+            image_ref: 'espocrm/espocrm:10.1.6@sha256:espocrm',
+            recorded_at: new Date('2026-01-05T00:00:00Z'),
+            running: true,
+            archived: false,
+          },
+          {
+            digest: 'sha256:mariadb',
+            source_revision: null,
+            object_key: null,
+            image_ref: 'mariadb:11.4.14@sha256:mariadb',
+            recorded_at: new Date('2026-01-01T00:00:00Z'),
+            running: true,
+            archived: false,
+          },
+          {
+            digest: 'sha256:blocked',
+            source_revision: null,
+            object_key: null,
+            image_ref: 'espocrm/espocrm:10.2.0@sha256:blocked',
+            recorded_at: new Date('2026-01-06T00:00:00Z'),
+            running: false,
+            archived: false,
+          },
+        ],
+      ],
+    ]);
+
+    const result = await service.images(INSTANCE_ID);
+    expect(result.map((image) => [image.imageName, image.version, image.state])).toEqual([
+      ['espocrm/espocrm', '10.1.6', 'current'],
+      ['mariadb', '11.4.14', 'current'],
+      ['espocrm/espocrm', '10.2.0', 'available'],
+    ]);
   });
 
   /*
@@ -1110,6 +1179,8 @@ describe('images', () => {
             object_key: null,
             image_ref: 'espocrm/espocrm:10.1.4@sha256:abc',
             recorded_at: new Date('2026-01-05T00:00:00Z'),
+            running: true,
+            archived: false,
           },
         ],
       ],
@@ -1127,6 +1198,7 @@ describe('images', () => {
     await expect(service.images(INSTANCE_ID)).resolves.toEqual([
       {
         digest: 'sha256:abc',
+        imageName: 'espocrm/espocrm',
         version: '10.1.4',
         state: 'current',
         builtAt: '2026-01-05T00:00:00.000Z',

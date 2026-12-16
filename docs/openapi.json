@@ -12508,6 +12508,17 @@
                         "type": "string",
                         "minLength": 1
                       },
+                      "imageName": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "version": {
                         "type": "string",
                         "minLength": 1
@@ -12624,6 +12635,7 @@
                     },
                     "required": [
                       "digest",
+                      "imageName",
                       "version",
                       "state",
                       "builtAt",

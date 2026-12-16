@@ -90,13 +90,13 @@ describe('the status line is the first non-blank line the tool printed', () => {
     expect(result).toEqual({ ok: true, statusLine: 'HTTP 200 OK', installer: null });
   });
 
-  it('drops the leading blank lines wget writes before the status line', async () => {
+  it('drops the leading blank lines a tool writes before the status line', async () => {
     const result = await probeProductHttp({
       ...INPUT,
       runCli: runner({ code: 0, stdout: '\n\nHTTP 302 Found\nLocation: install/\n' }),
     });
 
-    // The fixture carries wget's own `Location:` header, which is *not* the script's `LOCATION`
+    // The fixture carries an ordinary `Location:` header, which is *not* the script's `LOCATION`
     // marker: the parser reads the script's protocol, not tool output.
     expect(result).toEqual({ ok: true, statusLine: 'HTTP 302 Found', installer: null });
   });

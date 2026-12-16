@@ -322,6 +322,7 @@ describe('image security tab (NFR-4.6, S-10)', () => {
         HttpResponse.json([
           {
             digest,
+            imageName: 'espocrm/espocrm',
             version: '10.0.11',
             state: 'current',
             builtAt: '2026-10-20T09:00:00.000Z',

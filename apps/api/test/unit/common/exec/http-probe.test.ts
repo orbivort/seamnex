@@ -11,8 +11,8 @@ type RunCli = (file: string, args: readonly string[], timeoutMs: number) => Prom
 
 /**
  * The probe answers one question: does the product speak HTTP on its port? The verdict is read from
- * the status line, never from `wget`'s exit code — a 302 with an unresolvable relative Location
- * makes `wget` exit non-zero while proving the product is listening.
+ * the response headers, never by following a redirect — a 302 with a relative Location still proves
+ * the product is listening.
  */
 function runner(result: {
   code: number;
@@ -30,7 +30,7 @@ function runner(result: {
 const INPUT = { network: 'seamnex-inst-crm', host: 'crm', port: 8080 };
 
 describe('probeProductHttp', () => {
-  it('runs busybox wget with the target passed as positional parameters, not shell text', async () => {
+  it('runs a busybox HTTP probe with the target passed as positional parameters, not shell text', async () => {
     const runCli = runner({ code: 0, stdout: 'HTTP 200\n' });
     const result = await probeProductHttp({ ...INPUT, runCli });
 

@@ -566,10 +566,19 @@ export class DeploymentPipeline implements OnModuleInit {
     const baseline = new Map(containers.map((container) => [container.id, container.restartCount]));
 
     while (Date.now() < deadline) {
+      // The worker only checks cancellation between stages, and this loop is the one stage that can
+      // outlive a cancel request for the whole verify budget. Leaving it unobserved kept the instance
+      // in `verifying` after the job was already `cancelled` — every lifecycle action gated on "not
+      // busy" — until the deadline expired. Returning here lets the worker settle the instance as
+      // failed and mark the stage skipped, exactly as for a cancel between stages.
+      if (await context.cancelled()) return;
       const running = containers.filter((container) => container.state === 'running');
       if (containers.length > 0 && running.length === containers.length) {
         await noise.note('stdout', `${running.length} container(s) running`);
         const probe = await this.httpReady(state.instance, (line) => noise.note('stdout', line));
+        // A cancel that arrived while the probe container ran must not be followed by a state
+        // transition to ready from the cancelled job's verdict.
+        if (await context.cancelled()) return;
         if (probe.ok && probe.installer !== null) {
           /*
            * Reachable and uninstalled is a state, not a failure, and not `ready`.

@@ -129,6 +129,7 @@ describe('the shipped document', () => {
     // without; a default that omitted either would refuse the platform's own workloads.
     expect(shipped.entries).toContain('docker.io/aquasec');
     expect(shipped.entries).toContain('docker.io/library');
+    expect(shipped.entries).toContain('docker.io/orangehrm');
     expect(shipped.entries).toContain('ghcr.io/seamnex');
     expect(shipped.entries).toEqual([...shipped.entries].sort());
   });

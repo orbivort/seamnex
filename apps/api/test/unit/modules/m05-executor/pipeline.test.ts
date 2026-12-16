@@ -1457,6 +1457,29 @@ describe('verify', () => {
     expect(context.log).toHaveBeenCalledWith('stdout', '1 container(s) running');
   });
 
+  it('returns without probing when the job was cancelled before the next poll', async () => {
+    const h = setup();
+    const context = ctx({ cancelled: vi.fn(async () => true) });
+    await reachVerify(h, context);
+
+    await h.run('deploy', 'verify', context);
+
+    expect(h.docker.runCli).not.toHaveBeenCalled();
+    expect(h.db.calls.some((call) => call.params[1] === 'ready')).toBe(false);
+  });
+
+  it('does not promote a cancelled job to ready when the cancel arrives during its probe', async () => {
+    const h = setup();
+    const cancelled = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const context = ctx({ cancelled });
+    await reachVerify(h, context);
+
+    await h.run('deploy', 'verify', context);
+
+    expect(h.docker.runCli).toHaveBeenCalledTimes(1);
+    expect(h.db.calls.some((call) => call.params[1] === 'ready')).toBe(false);
+  });
+
   it('fails at once on a container the daemon reports dead, quoting its last output', async () => {
     const h = setup();
     h.docker.inspect.mockResolvedValue(inspected({ Status: 'dead', ExitCode: 137 }) as never);
