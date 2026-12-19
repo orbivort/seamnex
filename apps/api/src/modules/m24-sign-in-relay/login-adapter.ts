@@ -14,6 +14,7 @@ import { metabaseLogin } from './adapters/metabase-login';
 import { krayinLogin } from './adapters/krayin-login';
 import { atomicCrmLogin } from './adapters/atomic-crm-login';
 import { dolibarrLogin } from './adapters/dolibarr-login';
+import { redashLogin } from './adapters/redash-login';
 
 /**
  * ADR-BE-22 §"One role, one hop" — the seam between the orchestration and a product's login form.
@@ -72,6 +73,7 @@ const ADAPTERS: Readonly<Record<string, ProductLoginAdapter>> = {
   'D01-02': krayinLogin,
   'D01-03': atomicCrmLogin,
   'D06-02': dolibarrLogin,
+  'D11-02': redashLogin,
 };
 
 /**

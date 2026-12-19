@@ -116,6 +116,13 @@ const DERIVATIONS: Readonly<Record<string, Derivation>> = {
    * stale value surfaces days later as a reset link that points at another host.
    */
   'D11-01': (context) => ({ MB_SITE_URL: origin(context) }),
+
+  /**
+   * Redash. `REDASH_HOST` is the base of every absolute link it emits (invitations, password
+   * resets), and the catalog default names the deployment it was verified against
+   * (`redash.seamnex.localhost`), not this instance's route.
+   */
+  'D11-02': (context) => ({ REDASH_HOST: origin(context) }),
 };
 
 export function derivedEnvValues(context: DerivedEnvContext): Record<string, string> {

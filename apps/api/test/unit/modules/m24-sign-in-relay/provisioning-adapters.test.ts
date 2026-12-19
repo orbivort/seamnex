@@ -7,6 +7,7 @@ import type { MetabaseApiClient } from '../../../../src/modules/m24-sign-in-rela
 import type { KrayinApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/krayin-api';
 import type { AtomicCrmApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/atomic-crm-api';
 import type { DolibarrApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/dolibarr-api';
+import type { RedashApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/redash-api';
 
 /**
  * Which admin API answers for a catalogue entry.
@@ -24,6 +25,7 @@ const metabase = { name: 'metabase' } as unknown as MetabaseApiClient;
 const krayin = { name: 'krayin' } as unknown as KrayinApiClient;
 const atomicCrm = { name: 'atomic-crm' } as unknown as AtomicCrmApiClient;
 const dolibarr = { name: 'dolibarr' } as unknown as DolibarrApiClient;
+const redash = { name: 'redash' } as unknown as RedashApiClient;
 
 function adapters(): ProductApiAdapters {
   return new ProductApiAdapters(
@@ -34,6 +36,7 @@ function adapters(): ProductApiAdapters {
     krayin,
     atomicCrm,
     dolibarr,
+    redash,
   );
 }
 
@@ -50,6 +53,7 @@ describe('ProductApiAdapters', () => {
     expect(adapters().for('D01-02')).toBe(krayin);
     expect(adapters().for('D01-03')).toBe(atomicCrm);
     expect(adapters().for('D06-02')).toBe(dolibarr);
+    expect(adapters().for('D11-02')).toBe(redash);
   });
 
   it('normalises case and surrounding whitespace before resolving', () => {
@@ -57,6 +61,7 @@ describe('ProductApiAdapters', () => {
     expect(adapters().for('d9')).toBe(openproject);
     expect(adapters().for('  d02-01 ')).toBe(mautic);
     expect(adapters().for('  d06-02 ')).toBe(dolibarr);
+    expect(adapters().for('  d11-02 ')).toBe(redash);
   });
 
   it('answers null for a product the platform does not provision', () => {

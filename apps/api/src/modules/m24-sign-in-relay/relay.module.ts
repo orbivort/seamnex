@@ -13,6 +13,7 @@ import { MetabaseApiClient } from './adapters/metabase-api';
 import { KrayinApiClient } from './adapters/krayin-api';
 import { AtomicCrmApiClient } from './adapters/atomic-crm-api';
 import { DolibarrApiClient } from './adapters/dolibarr-api';
+import { RedashApiClient } from './adapters/redash-api';
 import { ProductApiAdapters } from './provisioning-adapters';
 import { RelaySignInService } from './relay.service';
 import { RelayProvisionTrigger } from './relay-provision.trigger';
@@ -38,6 +39,7 @@ import { RelayProvisionTrigger } from './relay-provision.trigger';
     KrayinApiClient,
     AtomicCrmApiClient,
     DolibarrApiClient,
+    RedashApiClient,
     ProductApiAdapters,
     { provide: SIGN_IN_RELAY, useClass: RelaySignInService },
     { provide: PRODUCT_ACCOUNT_SERVICE, useClass: PostgresProductAccountService },

@@ -147,6 +147,17 @@ const PER_ENTRY: Readonly<Record<string, Partial<Record<SignInShape, SignInPath>
       clicks: 2,
     },
   },
+  /*
+   * Redash — the eighth relayed product. The platform drives its own login form and manages a
+   * non-administrative account; rotation changes the password in place and offboarding sets the
+   * account's `disabled_at` rather than deleting the row, keeping the person's query history.
+   */
+  'D11-02': {
+    local: {
+      note: 'The platform signs you in and gates the route, then signs you in to Redash with an account it created for you, so Redash does not ask for a second password. The account is non-administrative, one per person; the platform rotates its password monthly and disables it when your access ends. It is not your single sign-on password and it grants nothing outside this product.',
+      clicks: 2,
+    },
+  },
 };
 
 /**

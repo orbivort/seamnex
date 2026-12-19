@@ -131,6 +131,7 @@ describe('the shipped document', () => {
     expect(shipped.entries).toContain('docker.io/library');
     expect(shipped.entries).toContain('docker.io/orangehrm');
     expect(shipped.entries).toContain('docker.io/dolibarr');
+    expect(shipped.entries).toContain('docker.io/redash');
     expect(shipped.entries).toContain('ghcr.io/seamnex');
     expect(shipped.entries).toEqual([...shipped.entries].sort());
   });

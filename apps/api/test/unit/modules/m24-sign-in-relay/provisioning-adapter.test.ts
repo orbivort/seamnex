@@ -6,6 +6,7 @@ import { MetabaseApiClient } from '../../../../src/modules/m24-sign-in-relay/ada
 import { KrayinApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/krayin-api';
 import { AtomicCrmApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/atomic-crm-api';
 import { DolibarrApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/dolibarr-api';
+import { RedashApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/redash-api';
 import { ProductApiClient } from '../../../../src/modules/m24-sign-in-relay/product-api.client';
 import { ProductApiAdapters } from '../../../../src/modules/m24-sign-in-relay/provisioning-adapters';
 import type { SecretsService } from '../../../../src/modules/m15-secrets/secrets.contract';
@@ -55,6 +56,7 @@ function adapters(): {
   krayin: ProductProvisioningAdapter;
   atomicCrm: ProductProvisioningAdapter;
   dolibarr: ProductProvisioningAdapter;
+  redash: ProductProvisioningAdapter;
   registry: ProductApiAdapters;
 } {
   const openproject = new ProductApiClient(config);
@@ -64,6 +66,7 @@ function adapters(): {
   const krayin = new KrayinApiClient(config);
   const atomicCrm = new AtomicCrmApiClient(config, {} as SecretsService);
   const dolibarr = new DolibarrApiClient(config);
+  const redash = new RedashApiClient(config);
   return {
     openproject,
     orangehrm,
@@ -72,6 +75,7 @@ function adapters(): {
     krayin,
     atomicCrm,
     dolibarr,
+    redash,
     registry: new ProductApiAdapters(
       openproject,
       orangehrm,
@@ -80,6 +84,7 @@ function adapters(): {
       krayin,
       atomicCrm,
       dolibarr,
+      redash,
     ),
   };
 }
@@ -152,7 +157,8 @@ describe('provisioning-adapter', () => {
   });
 
   it('declares, per adapter, the credential shape that product accepts', () => {
-    const { openproject, orangehrm, mautic, metabase, krayin, atomicCrm, dolibarr } = adapters();
+    const { openproject, orangehrm, mautic, metabase, krayin, atomicCrm, dolibarr, redash } =
+      adapters();
 
     // OpenProject: one instance-scoped personal access token, named by config.
     expect(openproject.credentialKind).toBe('bearer');
@@ -206,6 +212,12 @@ describe('provisioning-adapter', () => {
       password: 'DOLI_ADMIN_PASSWORD',
     });
     expect(dolibarr.name).toBe('dolibarr');
+
+    // Redash takes the administrator's API key, sent as `Authorization: Key …`; the setup wizard
+    // password is the break-glass secret the onboarding hook stores before the account exists.
+    expect(redash.credentialKind).toBe('bearer');
+    expect(redash.passwordVariables).toBeUndefined();
+    expect(redash.name).toBe('redash');
   });
 
   it('gives every registered adapter a credential descriptor it can actually be handed', () => {
@@ -218,6 +230,7 @@ describe('provisioning-adapter', () => {
       'D01-02',
       'D01-03',
       'D06-02',
+      'D11-02',
       'D9',
       'D7',
       'D2',
@@ -243,7 +256,8 @@ describe('provisioning-adapter', () => {
   });
 
   it('refuses the wrong half instead of sending it to the product', async () => {
-    const { openproject, orangehrm, mautic, metabase, krayin, atomicCrm, dolibarr } = adapters();
+    const { openproject, orangehrm, mautic, metabase, krayin, atomicCrm, dolibarr, redash } =
+      adapters();
 
     const toTokenProduct = await openproject.createUser(
       { ...target, credential: { kind: 'password', username: 'admin', password: 'x' } },
@@ -271,6 +285,10 @@ describe('provisioning-adapter', () => {
     );
     const toDolibarr = await dolibarr.createUser(
       { ...target, credential: { kind: 'bearer', token: 'admin-token' } },
+      user,
+    );
+    const toRedash = await redash.createUser(
+      { ...target, credential: { kind: 'password', username: 'admin', password: 'x' } },
       user,
     );
 
@@ -309,13 +327,19 @@ describe('provisioning-adapter', () => {
       status: 0,
       detail: expect.stringContaining('administrator login pair'),
     });
+    expect(toRedash).toEqual({
+      ok: false,
+      status: 0,
+      detail: expect.stringContaining('API key'),
+    });
     // `status: 0` is "never asked", and the transport proves it: no credential reached a socket, so
     // no product can have logged another product's secret.
     expect(productFetchMock).not.toHaveBeenCalled();
   });
 
   it('applies the wrong-half refusal to every verb, not only to create', async () => {
-    const { openproject, orangehrm, mautic, metabase, krayin, atomicCrm, dolibarr } = adapters();
+    const { openproject, orangehrm, mautic, metabase, krayin, atomicCrm, dolibarr, redash } =
+      adapters();
     const pair: ProductProvisioningTarget = {
       ...target,
       credential: { kind: 'password', username: 'admin', password: 'x' },
@@ -347,6 +371,9 @@ describe('provisioning-adapter', () => {
       dolibarr.findUserByLogin(token, 'jdoe'),
       dolibarr.resetPassword(token, '9', 'next-password'),
       dolibarr.disableUser(token, '9'),
+      redash.findUserByLogin(pair, 'jdoe'),
+      redash.resetPassword(pair, '9', 'next-password'),
+      redash.disableUser(pair, '9'),
     ]);
 
     for (const verdict of verdicts) {
