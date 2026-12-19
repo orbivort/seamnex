@@ -208,6 +208,53 @@ export class FakePgPool {
   }
 }
 
+/**
+ * The `Client` class injected in place of `pg`'s so `withEphemeralClient` can be exercised without a
+ * socket: its constructor config, connect/end lifecycle and connect/end failures are all observable.
+ */
+export class FakePgClient {
+  static instances: FakePgClient[] = [];
+
+  readonly config: Record<string, unknown>;
+  readonly queries: { sql: string; values: readonly unknown[] }[] = [];
+  connected = false;
+  ended = false;
+  connectCalls = 0;
+  endCalls = 0;
+
+  constructor(config: Record<string, unknown>) {
+    this.config = config;
+    FakePgClient.instances.push(this);
+  }
+
+  static reset(): void {
+    FakePgClient.instances.length = 0;
+  }
+
+  static last(): FakePgClient {
+    const instance = FakePgClient.instances.at(-1);
+    if (instance === undefined) throw new Error('no client was created');
+    return instance;
+  }
+
+  connect(): Promise<void> {
+    this.connectCalls += 1;
+    this.connected = true;
+    return Promise.resolve();
+  }
+
+  query(sql: string, values: readonly unknown[] = []): Promise<FakeResult> {
+    this.queries.push({ sql, values });
+    return Promise.resolve(EMPTY_RESULT);
+  }
+
+  end(): Promise<void> {
+    this.endCalls += 1;
+    this.ended = true;
+    return Promise.resolve();
+  }
+}
+
 /** The first item of a list, without a non-null assertion (the repo forbids those). */
 export function firstOf<T>(items: readonly T[]): T {
   const first = items[0];

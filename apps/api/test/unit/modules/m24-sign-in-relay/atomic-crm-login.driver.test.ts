@@ -134,9 +134,12 @@ describe('runtime config parsing', () => {
   it.each([
     ['no marker', 'window.somethingElse = {};'],
     ['malformed JSON', 'window._atomicCrmConfig = { nope };'],
+    ['no opening brace', 'window._atomicCrmConfig = "no braces";'],
+    ['no closing brace', 'window._atomicCrmConfig = {'],
     ['missing publishable key', 'window._atomicCrmConfig = { "supabaseUrl": "https://a.test" };'],
     ['empty publishable key', configJs({ supabasePublishableKey: ' ' })],
     ['missing Supabase URL', 'window._atomicCrmConfig = { "supabasePublishableKey": "k" };'],
+    ['invalid Supabase URL', configJs({ supabaseUrl: 'not a url' })],
     ['non-http Supabase URL', configJs({ supabaseUrl: 'ftp://a.test' })],
   ])('refuses a config with %s', (_label, text) => {
     expect(parseAtomicCrmRuntimeConfig(text)).toBeNull();
@@ -227,6 +230,131 @@ describe('atomicCrmLogin.signIn', () => {
     expect(result).toMatchObject({ ok: false, reason: 'form_changed' });
   });
 
+  it('treats a credential error code on another status as a refusal', async () => {
+    const options = driver([
+      () => respond({ status: 200, body: configJs() }),
+      () => json({ error_code: 'user_banned' }, 422),
+    ]);
+
+    const result = await atomicCrmLogin.signIn(input, options);
+
+    expect(result).toMatchObject({ ok: false, reason: 'credential_rejected' });
+    if (!result.ok) expect(result.detail).toContain('user_banned');
+  });
+
+  it('maps 401 and 403 refusals to credential_rejected and names the response when no code is given', async () => {
+    const coded = driver([
+      () => respond({ status: 200, body: configJs() }),
+      () => json({ error_code: 'invalid_grant' }, 401),
+    ]);
+    const uncoded = driver([
+      () => respond({ status: 200, body: configJs() }),
+      () => respond({ status: 403 }),
+    ]);
+
+    const first = await atomicCrmLogin.signIn(input, coded);
+    const second = await atomicCrmLogin.signIn(input, uncoded);
+
+    expect(first).toMatchObject({ ok: false, reason: 'credential_rejected' });
+    if (!first.ok) expect(first.detail).toContain('invalid_grant');
+    expect(second).toMatchObject({ ok: false, reason: 'credential_rejected' });
+    if (!second.ok) expect(second.detail).toContain('403');
+  });
+
+  it('reports an unexpected status without an error code as a changed form', async () => {
+    const options = driver([
+      () => respond({ status: 200, body: configJs() }),
+      () => respond({ status: 404 }),
+    ]);
+
+    const result = await atomicCrmLogin.signIn(input, options);
+
+    expect(result).toMatchObject({ ok: false, reason: 'form_changed' });
+    if (!result.ok) expect(result.detail).toBe('the sign-in endpoint answered 404');
+  });
+
+  it('treats an empty, malformed or unreadable token answer as an unconfirmed session', async () => {
+    const empty = driver([
+      () => respond({ status: 200, body: configJs() }),
+      () => respond({ status: 200 }),
+    ]);
+    const malformed = driver([
+      () => respond({ status: 200, body: configJs() }),
+      () => respond({ status: 200, body: 'not-json' }),
+    ]);
+    const unreadable = driver([
+      () => respond({ status: 200, body: configJs() }),
+      () =>
+        ({
+          status: 200,
+          text: () => Promise.reject(new Error('stream closed')),
+        }) as unknown as Response,
+    ]);
+
+    await expect(atomicCrmLogin.signIn(input, empty)).resolves.toMatchObject({
+      ok: false,
+      reason: 'session_unconfirmed',
+    });
+    await expect(atomicCrmLogin.signIn(input, malformed)).resolves.toMatchObject({
+      ok: false,
+      reason: 'session_unconfirmed',
+    });
+    await expect(atomicCrmLogin.signIn(input, unreadable)).resolves.toMatchObject({
+      ok: false,
+      reason: 'session_unconfirmed',
+    });
+  });
+
+  it('accepts a session without expires_at by deriving it from expires_in', async () => {
+    const options = driver([
+      () => respond({ status: 200, body: configJs() }),
+      () => json({ ...session, expires_at: 'not-a-number' }),
+    ]);
+
+    const result = await atomicCrmLogin.signIn(input, options);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const stored = JSON.parse(result.storage?.[0]?.value ?? '{}') as { expires_at?: unknown };
+      expect(typeof stored.expires_at).toBe('number');
+    }
+  });
+
+  it('refuses a session with an unusable token type, expiry or user identity', async () => {
+    for (const candidate of [
+      { ...session, refresh_token: '' },
+      { ...session, token_type: 123 },
+      { ...session, expires_in: '3600' },
+      { ...session, user: {} },
+    ]) {
+      const options = driver([
+        () => respond({ status: 200, body: configJs() }),
+        () => json(candidate),
+      ]);
+      await expect(atomicCrmLogin.signIn(input, options)).resolves.toMatchObject({
+        ok: false,
+        reason: 'session_unconfirmed',
+      });
+    }
+  });
+
+  it('reports a runtime config transport failure, non-200 status and unexpected answer shape', async () => {
+    const offline = driver([
+      () => {
+        throw new Error('config offline');
+      },
+    ]);
+    const unavailable = driver([() => respond({ status: 503, body: 'down' })]);
+
+    const first = await atomicCrmLogin.signIn(input, offline);
+    const second = await atomicCrmLogin.signIn(input, unavailable);
+
+    expect(first).toMatchObject({ ok: false, reason: 'product_unavailable' });
+    if (!first.ok) expect(first.detail).toContain('could not be fetched');
+    expect(second).toMatchObject({ ok: false, reason: 'product_unavailable' });
+    if (!second.ok) expect(second.detail).toContain('answered 503');
+  });
+
   it('maps throttling and server failures to product_unavailable', async () => {
     for (const status of [429, 500, 503]) {
       const options = driver([
@@ -313,20 +441,22 @@ describe('atomicCrmLogin.verify', () => {
 
   it('treats a missing or malformed stored session as unconfirmed', async () => {
     const missing = driver([() => respond({ status: 200, body: configJs() })]);
-    const malformed = driver([() => respond({ status: 200, body: configJs() })]);
 
     await expect(atomicCrmLogin.verify({ ...verifyInput, storage: [] }, missing)).resolves.toEqual({
       ok: false,
       reason: 'session_unconfirmed',
     });
-    await expect(
-      atomicCrmLogin.verify(
-        { ...verifyInput, storage: [{ key: STORAGE_KEY, value: 'not-json' }] },
-        malformed,
-      ),
-    ).resolves.toEqual({ ok: false, reason: 'session_unconfirmed' });
+    for (const value of ['not-json', 'null', '123', '"string"']) {
+      const malformed = driver([() => respond({ status: 200, body: configJs() })]);
+      await expect(
+        atomicCrmLogin.verify(
+          { ...verifyInput, storage: [{ key: STORAGE_KEY, value }] },
+          malformed,
+        ),
+      ).resolves.toEqual({ ok: false, reason: 'session_unconfirmed' });
+      expect(malformed.fetch).toHaveBeenCalledTimes(1);
+    }
     expect(missing.fetch).toHaveBeenCalledTimes(1);
-    expect(malformed.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('looks for the entry under the runtime config key, not the public host', async () => {
@@ -383,6 +513,36 @@ describe('atomicCrmLogin.verify', () => {
     await expect(atomicCrmLogin.verify(verifyInput, options)).resolves.toEqual({
       ok: false,
       reason: 'form_changed',
+    });
+  });
+
+  it('maps verify transport failures, unexpected statuses and an unreadable user body', async () => {
+    const offline = driver([
+      () => respond({ status: 200, body: configJs() }),
+      () => {
+        throw new Error('offline');
+      },
+    ]);
+    const unexpected = driver([
+      () => respond({ status: 200, body: configJs() }),
+      () => json({ msg: 'missing' }, 404),
+    ]);
+    const badEmail = driver([
+      () => respond({ status: 200, body: configJs() }),
+      () => json({ id: 'user-1', email: 42 }),
+    ]);
+
+    await expect(atomicCrmLogin.verify(verifyInput, offline)).resolves.toEqual({
+      ok: false,
+      reason: 'product_unavailable',
+    });
+    await expect(atomicCrmLogin.verify(verifyInput, unexpected)).resolves.toEqual({
+      ok: false,
+      reason: 'session_unconfirmed',
+    });
+    await expect(atomicCrmLogin.verify(verifyInput, badEmail)).resolves.toEqual({
+      ok: false,
+      reason: 'session_unconfirmed',
     });
   });
 });

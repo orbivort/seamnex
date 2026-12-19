@@ -225,6 +225,96 @@ describe('krayinLogin.signIn', () => {
     if (!result.ok) expect(result.detail).toContain('ECONNREFUSED');
   });
 
+  it('reads the token input when its value attribute comes before its name', async () => {
+    const reordered = LOGIN_PAGE.replace(
+      '<input type="hidden" name="_token" value="csrf-1" autocomplete="off">',
+      '<input value="csrf-2" type="hidden" name="_token" autocomplete="off">',
+    );
+    const options = driver([
+      () => respond({ status: 200, body: reordered }),
+      () =>
+        respond({
+          status: 302,
+          location: 'https://krayin-crm1.seamnex.localhost:8443/admin/dashboard',
+          cookies: SIGNED_IN_COOKIES,
+        }),
+      () => respond({ status: 200, body: APP_PAGE }),
+    ]);
+
+    const result = await krayinLogin.signIn(input, options);
+
+    expect(result.ok).toBe(true);
+    const post = options.fetch.mock.calls[1] as [string, RequestInit];
+    expect(String(post[1].body)).toContain('_token=csrf-2');
+  });
+
+  it('uses the default product fetch when the options omit one', async () => {
+    productFetchMock.mockReset();
+    productFetchMock
+      .mockResolvedValueOnce(respond({ status: 200, body: LOGIN_PAGE }))
+      .mockResolvedValueOnce(
+        respond({
+          status: 302,
+          location: 'https://krayin-crm1.seamnex.localhost:8443/admin/dashboard',
+          cookies: SIGNED_IN_COOKIES,
+        }),
+      )
+      .mockResolvedValueOnce(respond({ status: 200, body: APP_PAGE }));
+
+    const result = await krayinLogin.signIn(input, { timeoutMs: 1_000 });
+
+    expect(result.ok).toBe(true);
+    expect(productFetchMock).toHaveBeenCalledTimes(3);
+    productFetchMock.mockReset();
+  });
+
+  it('reports submit failures, missing redirect locations and confirmation failures', async () => {
+    const submitFailure = await krayinLogin.signIn(
+      input,
+      driver([
+        () => respond({ status: 200, body: LOGIN_PAGE }),
+        () => {
+          throw new Error('submit socket closed');
+        },
+      ]),
+    );
+    expect(submitFailure).toMatchObject({ ok: false, reason: 'product_unavailable' });
+    if (!submitFailure.ok) expect(submitFailure.detail).toContain('submit socket closed');
+
+    const readFailure = await krayinLogin.signIn(
+      input,
+      driver([
+        () => respond({ status: 200, body: LOGIN_PAGE }),
+        () => respond({ status: 302, location: '/admin/dashboard' }),
+        () => {
+          throw new Error('read failed');
+        },
+      ]),
+    );
+    expect(readFailure).toMatchObject({ ok: false, reason: 'product_unavailable' });
+
+    const nowhere = await krayinLogin.signIn(
+      input,
+      driver([
+        () => respond({ status: 200, body: LOGIN_PAGE }),
+        () => respond({ status: 302, location: '/admin/dashboard' }),
+        () => respond({ status: 302 }),
+      ]),
+    );
+    expect(nowhere).toMatchObject({ ok: false, reason: 'session_unconfirmed' });
+    if (!nowhere.ok) expect(nowhere.detail).toContain('nowhere');
+
+    const challenge = await krayinLogin.signIn(
+      input,
+      driver([
+        () => respond({ status: 200, body: LOGIN_PAGE }),
+        () => respond({ status: 302, location: '/admin/dashboard' }),
+        () => respond({ status: 200, body: `${APP_PAGE}<div class="g-recaptcha"></div>` }),
+      ]),
+    );
+    expect(challenge).toMatchObject({ ok: false, reason: 'human_challenge' });
+  });
+
   it('reports form_changed when the login page has no form or token', async () => {
     const withoutForm = driver([() => respond({ status: 200, body: '<html>moved</html>' })]);
     const noFormResult = await krayinLogin.signIn(input, withoutForm);
@@ -427,6 +517,12 @@ describe('krayinLogin.verify', () => {
     );
     expect(serverError).toEqual({ ok: false, reason: 'session_unconfirmed' });
 
+    const noLocation = await krayinLogin.verify(
+      verifyInput(['krayin_crm_session=stale; path=/']),
+      driver([() => respond({ status: 302 })]),
+    );
+    expect(noLocation).toEqual({ ok: false, reason: 'session_unconfirmed' });
+
     const fetch = vi.fn(async () => {
       throw new Error('timeout');
     });
@@ -435,6 +531,27 @@ describe('krayinLogin.verify', () => {
       fetch,
     } as unknown as DriverOptions);
     expect(unavailable).toEqual({ ok: false, reason: 'product_unavailable' });
+  });
+
+  it('uses the default product fetch for verify when the options omit one', async () => {
+    productFetchMock.mockReset();
+    productFetchMock.mockResolvedValueOnce(
+      respond({
+        status: 302,
+        location: 'https://krayin-crm1.seamnex.localhost:8443/admin/dashboard',
+      }),
+    );
+
+    const result = await krayinLogin.verify(verifyInput(['krayin_crm_session=signed-in; path=/']), {
+      timeoutMs: 1_000,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      cookies: ['krayin_crm_session=signed-in; path=/'],
+    });
+    expect(productFetchMock).toHaveBeenCalledOnce();
+    productFetchMock.mockReset();
   });
 });
 

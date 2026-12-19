@@ -651,3 +651,349 @@ describe('DolibarrApiClient session and error handling', () => {
     expect(productFetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe('DolibarrApiClient edge cases', () => {
+  function freshClient(): DolibarrApiClient {
+    return new DolibarrApiClient({
+      SEAMNEX_RELAY_HTTP_TIMEOUT_MS: 1_000,
+    } as unknown as AppConfig);
+  }
+
+  it('maps an unexpected create status and a refusal with no jnotify message', async () => {
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(html('created with another status', 201));
+    const oddStatus = await client.createUser(target, user);
+    expect(oddStatus).toEqual({
+      ok: false,
+      status: 201,
+      detail: 'the product answered 201',
+    });
+
+    for (const body of [
+      '<html><body id="mainbody">nothing written</body></html>',
+      '<html><body id="mainbody"><script>$.jnotify("   ", "error", true,{});</script></body></html>',
+    ]) {
+      const fresh = freshClient();
+      productFetchMock.mockResolvedValueOnce(homePage()).mockResolvedValueOnce(html(body));
+      const refused = await fresh.createUser(target, user);
+      expect(refused).toEqual({
+        ok: false,
+        status: 422,
+        detail: 'the product refused to create the account',
+      });
+    }
+  });
+
+  it('maps list failures, unexpected list statuses and incomplete user rows', async () => {
+    productFetchMock.mockResolvedValueOnce(homePage()).mockResolvedValueOnce(html('no', 403));
+    expect(await client.findUserByLogin(target, 'jdoe')).toEqual({
+      ok: false,
+      status: 403,
+      detail: 'answered 403',
+    });
+
+    const oddStatus = freshClient();
+    productFetchMock.mockResolvedValueOnce(homePage()).mockResolvedValueOnce(html('ok', 201));
+    expect(await oddStatus.findUserByLogin(target, 'jdoe')).toEqual({
+      ok: false,
+      status: 201,
+      detail: 'the product redirected instead of answering',
+    });
+
+    const rowWithoutLink = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(
+        html(
+          '<html><body><table><tr data-rowid="5"><td>no link here</td></tr></table></body></html>',
+        ),
+      );
+    await expect(rowWithoutLink.findUserByLogin(target, 'jdoe')).resolves.toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  it('reports edit-card status failures, a missing edit form and missing fields', async () => {
+    const list = listPage([{ id: '2', login: 'jdoe' }]);
+
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(list)
+      .mockResolvedValueOnce(html('bad', 400));
+    expect(await client.findUserByLogin(target, 'jdoe')).toEqual({
+      ok: false,
+      status: 400,
+      detail: 'answered 400',
+    });
+
+    const odd = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(listPage([{ id: '2', login: 'jdoe' }]))
+      .mockResolvedValueOnce(html('ok', 201));
+    expect(await odd.findUserByLogin(target, 'jdoe')).toEqual({
+      ok: false,
+      status: 201,
+      detail: 'the product redirected instead of describing the account',
+    });
+
+    const noForm = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(listPage([{ id: '2', login: 'jdoe' }]))
+      .mockResolvedValueOnce(html('<html><body id="mainbody">no form</body></html>'));
+    expect(await noForm.findUserByLogin(target, 'jdoe')).toEqual({
+      ok: false,
+      status: 0,
+      detail: 'the product described no editable account',
+    });
+  });
+
+  it('accepts an unclosed update form and inputs without value attributes', async () => {
+    const unclosed = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(listPage([{ id: '2', login: 'jdoe' }]))
+      .mockResolvedValueOnce(
+        html(`<html><body id="mainbody"><form name="updateuser">
+<input name="lastname" value="Doe">
+<input name="firstname" value="Jane">
+<input name="login" value="jdoe">
+<input name="email" value="jdoe@example.test">
+<select name="admin"><option value="0" selected>No</option></select>`),
+      );
+    await expect(unclosed.findUserByLogin(target, 'jdoe')).resolves.toEqual({
+      ok: true,
+      value: { id: '2', admin: false },
+    });
+
+    const noValueAttribute = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(listPage([{ id: '2', login: 'jdoe' }]))
+      .mockResolvedValueOnce(
+        html(`<html><body id="mainbody"><form name="updateuser">
+<input name="lastname">
+<input name="firstname" value="Jane">
+<input name="login" value="jdoe">
+<input name="email" value="jdoe@example.test">
+<select name="admin"><option value="0" selected>No</option></select>
+</form></body></html>`),
+      );
+    await expect(noValueAttribute.findUserByLogin(target, 'jdoe')).resolves.toEqual({
+      ok: true,
+      value: { id: '2', admin: false },
+    });
+  });
+
+  it('refuses edit cards whose administrator flag cannot be read', async () => {
+    const adminFields = [
+      '<input name="admin">',
+      '<select name="admin"></select>',
+      '<select name="admin"><option selected>Yes</option></select>',
+    ];
+    for (const admin of adminFields) {
+      const fresh = freshClient();
+      productFetchMock
+        .mockResolvedValueOnce(homePage())
+        .mockResolvedValueOnce(listPage([{ id: '2', login: 'jdoe' }]))
+        .mockResolvedValueOnce(
+          html(`<html><body id="mainbody"><form name="updateuser">
+<input name="lastname" value="Doe">
+<input name="firstname" value="Jane">
+<input name="login" value="jdoe">
+<input name="email" value="jdoe@example.test">
+${admin}
+</form></body></html>`),
+        );
+      const result = await fresh.findUserByLogin(target, 'jdoe');
+      expect(result).toMatchObject({ ok: false, status: 0 });
+      if (!result.ok) expect(result.detail).toContain('administrator flag');
+    }
+  });
+
+  it('re-authenticates when the application answers with its login form', async () => {
+    const loginForm =
+      '<html><body class="body bodylogin"><form id="login" name="login"><input name="username"><input name="password"></form></body></html>';
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(html(loginForm))
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(listPage([]));
+
+    const result = await client.findUserByLogin(target, 'jdoe');
+
+    expect(result).toEqual({ ok: true, value: null });
+    expect(signInMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns a failed retry after a session loss without calling further', async () => {
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(redirect('/index.php'))
+      .mockResolvedValueOnce(homePage())
+      .mockRejectedValueOnce(new Error('retry socket closed'));
+
+    const result = await client.findUserByLogin(target, 'jdoe');
+
+    expect(result).toMatchObject({ ok: false, status: 0 });
+    if (!result.ok) expect(result.detail).toContain('retry socket closed');
+  });
+
+  it('stops when the administrator session carries no cookie', async () => {
+    signInMock.mockResolvedValue({ ok: true, cookies: [] });
+
+    const result = await client.findUserByLogin(target, 'jdoe');
+
+    expect(result).toMatchObject({ ok: false, status: 0 });
+    if (!result.ok) expect(result.detail).toContain('session_unconfirmed');
+    expect(productFetchMock).not.toHaveBeenCalled();
+  });
+
+  it('maps password update failures and unconfirmed disable redirects', async () => {
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(editPage())
+      .mockRejectedValueOnce(new Error('update socket closed'));
+    const updateFailure = await client.resetPassword(target, '2', 'next-password');
+    expect(updateFailure).toMatchObject({ ok: false, status: 0 });
+    if (!updateFailure.ok) expect(updateFailure.detail).toContain('update socket closed');
+
+    const oddStatus = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(editPage())
+      .mockResolvedValueOnce(html('failure', 500));
+    expect(await oddStatus.resetPassword(target, '2', 'next-password')).toEqual({
+      ok: false,
+      status: 500,
+      detail: 'answered 500',
+    });
+
+    const nonMatchingId = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(editPage())
+      .mockResolvedValueOnce(redirect('/user/card.php?id=3'));
+    expect(await nonMatchingId.resetPassword(target, '2', 'next-password')).toEqual({
+      ok: false,
+      status: 302,
+      detail: 'the product redirected without confirming the update',
+    });
+
+    const noLocation = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(editPage())
+      .mockResolvedValueOnce(new Response('', { status: 302 }));
+    expect(await noLocation.resetPassword(target, '2', 'next-password')).toEqual({
+      ok: false,
+      status: 302,
+      detail: 'the product redirected without confirming the update',
+    });
+
+    const otherPage = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(editPage())
+      .mockResolvedValueOnce(redirect('/other/page'));
+    expect(await otherPage.resetPassword(target, '2', 'next-password')).toEqual({
+      ok: false,
+      status: 302,
+      detail: 'the product redirected without confirming the update',
+    });
+  });
+
+  it('accepts a password update redirect that names the same user', async () => {
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(editPage())
+      .mockResolvedValueOnce(redirect('/user/card.php?id=2'));
+
+    await expect(client.resetPassword(target, '2', 'next-password')).resolves.toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  it('maps disable request failures, error statuses and an unconfirmed 200 answer', async () => {
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(editPage())
+      .mockRejectedValueOnce(new Error('disable socket closed'));
+    const transport = await client.disableUser(target, '2');
+    expect(transport).toMatchObject({ ok: false, status: 0 });
+    if (!transport.ok) expect(transport.detail).toContain('disable socket closed');
+
+    const errorStatus = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(editPage())
+      .mockResolvedValueOnce(html('failure', 500));
+    expect(await errorStatus.disableUser(target, '2')).toEqual({
+      ok: false,
+      status: 500,
+      detail: 'answered 500',
+    });
+
+    const unconfirmed = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(editPage())
+      .mockResolvedValueOnce(html('<html><body>still active</body></html>'));
+    expect(await unconfirmed.disableUser(target, '2')).toEqual({
+      ok: false,
+      status: 200,
+      detail: 'the product did not disable the account',
+    });
+
+    const wrongRedirect = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(homePage())
+      .mockResolvedValueOnce(editPage())
+      .mockResolvedValueOnce(redirect('/user/card.php?id=3'));
+    expect(await wrongRedirect.disableUser(target, '2')).toEqual({
+      ok: false,
+      status: 302,
+      detail: 'the product redirected without confirming the disable',
+    });
+  });
+
+  it('reports administrator-page failures before the operation runs', async () => {
+    productFetchMock.mockRejectedValueOnce(new Error('admin page unreachable'));
+    const unreachable = await client.findUserByLogin(target, 'jdoe');
+    expect(unreachable).toMatchObject({ ok: false, status: 0 });
+    if (!unreachable.ok) expect(unreachable.detail).toContain('admin page could not be read');
+
+    const badStatus = freshClient();
+    productFetchMock.mockResolvedValueOnce(html('down', 503));
+    const unavailable = await badStatus.findUserByLogin(target, 'jdoe');
+    expect(unavailable).toMatchObject({ ok: false, status: 0 });
+    if (!unavailable.ok) expect(unavailable.detail).toContain('admin page answered 503');
+
+    const unreadable = freshClient();
+    productFetchMock.mockResolvedValueOnce({
+      status: 200,
+      headers: new Headers(),
+      text: () => Promise.reject(new Error('stream closed')),
+    } as unknown as Response);
+    const noToken = await unreadable.findUserByLogin(target, 'jdoe');
+    expect(noToken).toMatchObject({ ok: false, status: 0 });
+    if (!noToken.ok) expect(noToken.detail).toContain('carried no CSRF token');
+  });
+
+  it('treats an unreadable application body as empty output', async () => {
+    productFetchMock.mockResolvedValueOnce(homePage()).mockResolvedValueOnce({
+      status: 200,
+      headers: new Headers(),
+      text: () => Promise.reject(new Error('body stream closed')),
+    } as unknown as Response);
+
+    await expect(client.findUserByLogin(target, 'jdoe')).resolves.toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+});

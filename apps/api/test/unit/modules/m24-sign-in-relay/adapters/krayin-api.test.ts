@@ -470,3 +470,354 @@ describe('KrayinApiClient session and error handling', () => {
     expect(productFetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe('KrayinApiClient edge cases', () => {
+  function freshClient(): KrayinApiClient {
+    return new KrayinApiClient({
+      SEAMNEX_RELAY_HTTP_TIMEOUT_MS: 1_000,
+    } as unknown as AppConfig);
+  }
+
+  it('propagates role lookup and creation failures', async () => {
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(json({ message: 'role lookup failed' }, 500));
+    expect(await client.createUser(target, user)).toEqual({
+      ok: false,
+      status: 500,
+      detail: 'answered 500: role lookup failed',
+    });
+
+    const createFailed = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(roles([]))
+      .mockResolvedValueOnce(json({ message: 'role refused' }, 422));
+    expect(await createFailed.createUser(target, user)).toEqual({
+      ok: false,
+      status: 422,
+      detail: 'answered 422: role refused',
+    });
+
+    const retryFailed = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(roles([]))
+      .mockResolvedValueOnce(redirect('/admin/settings/roles'))
+      .mockResolvedValueOnce(json({ message: 'retry down' }, 500));
+    expect(await retryFailed.createUser(target, user)).toEqual({
+      ok: false,
+      status: 500,
+      detail: 'answered 500: retry down',
+    });
+
+    const stillMissing = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(roles([]))
+      .mockResolvedValueOnce(redirect('/admin/settings/roles'))
+      .mockResolvedValueOnce(roles([]));
+    const missing = await stillMissing.createUser(target, user);
+    expect(missing).toMatchObject({ ok: false, status: 0 });
+    if (!missing.ok) expect(missing.detail).toContain('did not expose a Relay role');
+  });
+
+  it('treats a role listing without a records array and roles with unusable ids as failures', async () => {
+    const noRecords = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(json({}))
+      .mockResolvedValueOnce(redirect('/admin/settings/roles'))
+      .mockResolvedValueOnce(json({}));
+    const missing = await noRecords.createUser(target, user);
+    expect(missing).toMatchObject({ ok: false, status: 0 });
+    if (!missing.ok) expect(missing.detail).toContain('did not expose a Relay role');
+
+    for (const id of [null, '']) {
+      const fresh = freshClient();
+      productFetchMock
+        .mockResolvedValueOnce(tokenPage())
+        .mockResolvedValueOnce(
+          json({ records: [{ id, name: 'Relay', permission_type: 'custom' }] }),
+        );
+      const result = await fresh.createUser(target, user);
+      expect(result).toEqual({
+        ok: false,
+        status: 0,
+        detail: 'the product exposed the Relay role without an id',
+      });
+    }
+  });
+
+  it('uses string ids, falls back to the email for an empty name and reports create failures', async () => {
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(
+        json({ records: [{ id: '4', name: 'Relay', permission_type: 'custom' }] }),
+      )
+      .mockResolvedValueOnce(json({ data: { id: ' 9 ' } }));
+    const blankName = await client.createUser(target, { ...user, firstName: ' ', lastName: ' ' });
+    expect(blankName).toEqual({ ok: true, value: { id: '9', login: 'jdoe' } });
+    expect(new URLSearchParams(call(2).body).get('name')).toBe(derivedEmail);
+
+    const createdRefused = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(roles([{ id: 4, name: 'Relay', permission_type: 'custom' }]))
+      .mockResolvedValueOnce(json({ message: 'invalid' }, 422));
+    expect(await createdRefused.createUser(target, user)).toEqual({
+      ok: false,
+      status: 422,
+      detail: 'answered 422: invalid',
+    });
+
+    const noId = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(roles([{ id: 4, name: 'Relay', permission_type: 'custom' }]))
+      .mockResolvedValueOnce(json({ data: {} }));
+    expect(await noId.createUser(target, user)).toEqual({
+      ok: false,
+      status: 0,
+      detail: 'the product created no user record',
+    });
+  });
+
+  it('propagates failures while disabling, finding and describing accounts', async () => {
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(json({ message: 'missing' }, 404));
+    expect(await client.disableUser(target, '9')).toEqual({
+      ok: false,
+      status: 404,
+      detail: 'answered 404: missing',
+    });
+
+    const disableFailed = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(userEdit())
+      .mockResolvedValueOnce(json({ message: 'locked' }, 422));
+    expect(await disableFailed.disableUser(target, '9')).toEqual({
+      ok: false,
+      status: 422,
+      detail: 'answered 422: locked',
+    });
+
+    const describeFailed = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(json({ records: [{ id: 2, email: derivedEmail }] }))
+      .mockResolvedValueOnce(json({ message: 'missing' }, 404));
+    expect(await describeFailed.findUserByLogin(target, 'jdoe')).toEqual({
+      ok: false,
+      status: 404,
+      detail: 'answered 404: missing',
+    });
+
+    const emptyListing = freshClient();
+    productFetchMock.mockResolvedValueOnce(tokenPage()).mockResolvedValueOnce(json({}));
+    await expect(emptyListing.findUserByLogin(target, 'jdoe')).resolves.toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  it('reports an update failure for resetPassword and malformed account records', async () => {
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(userEdit())
+      .mockResolvedValueOnce(json({ message: 'refused' }, 422));
+    expect(await client.resetPassword(target, '9', 'next-password')).toEqual({
+      ok: false,
+      status: 422,
+      detail: 'answered 422: refused',
+    });
+
+    const noRecord = freshClient();
+    productFetchMock.mockResolvedValueOnce(tokenPage()).mockResolvedValueOnce(json({ data: null }));
+    expect(await noRecord.resetPassword(target, '9', 'next-password')).toEqual({
+      ok: false,
+      status: 0,
+      detail: 'the product described no user record',
+    });
+
+    const noRole = freshClient();
+    productFetchMock.mockResolvedValueOnce(tokenPage()).mockResolvedValueOnce(
+      json({
+        data: {
+          name: 'Jane Doe',
+          email: derivedEmail,
+          role_id: 4,
+          view_permission: 'individual',
+          status: 1,
+        },
+      }),
+    );
+    expect(await noRole.resetPassword(target, '9', 'next-password')).toEqual({
+      ok: false,
+      status: 0,
+      detail: 'the product described the account without its role',
+    });
+  });
+
+  it('derives the role id from the nested role when the flat field is missing', async () => {
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(userEdit({ role_id: undefined }))
+      .mockResolvedValueOnce(json({ data: { id: 9 } }));
+
+    await expect(client.resetPassword(target, '9', 'next-password')).resolves.toEqual({
+      ok: true,
+      value: null,
+    });
+    expect(new URLSearchParams(call(2).body).get('role_id')).toBe('4');
+  });
+
+  it('returns a failed retry result when signing in again also fails', async () => {
+    signInMock
+      .mockResolvedValueOnce({
+        ok: true,
+        cookies: ['XSRF-TOKEN=admin-xsrf; path=/', ADMIN_SESSION_COOKIE],
+      })
+      .mockResolvedValueOnce({ ok: false, reason: 'credential_rejected', detail: 'no' });
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(redirect('/admin/login'));
+
+    const result = await client.findUserByLogin(target, 'jdoe');
+
+    expect(result).toMatchObject({ ok: false, status: 0 });
+    if (!result.ok) expect(result.detail).toContain('credential_rejected');
+  });
+
+  it('rejects redirects on reads and accepts an empty success body', async () => {
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(redirect('/admin/settings/roles'));
+    expect(await client.findUserByLogin(target, 'jdoe')).toEqual({
+      ok: false,
+      status: 302,
+      detail: 'the product redirected instead of answering',
+    });
+
+    const empty = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(new Response('', { status: 200 }));
+    await expect(empty.findUserByLogin(target, 'jdoe')).resolves.toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  it('maps request transport failures and unreadable response bodies', async () => {
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockRejectedValueOnce(new Error('list socket closed'));
+    const transport = await client.findUserByLogin(target, 'jdoe');
+    expect(transport).toMatchObject({ ok: false, status: 0 });
+    if (!transport.ok) expect(transport.detail).toContain('list socket closed');
+
+    const unreadable = freshClient();
+    productFetchMock.mockResolvedValueOnce(tokenPage()).mockResolvedValueOnce({
+      status: 200,
+      headers: new Headers(),
+      text: () => Promise.reject(new Error('body stream closed')),
+    } as unknown as Response);
+    await expect(unreadable.findUserByLogin(target, 'jdoe')).resolves.toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  it('reports csrf-page transport, status and token failures', async () => {
+    productFetchMock.mockRejectedValueOnce(new Error('csrf socket closed'));
+    const transport = await client.findUserByLogin(target, 'jdoe');
+    expect(transport).toMatchObject({ ok: false, status: 0 });
+    if (!transport.ok) expect(transport.detail).toContain('admin page could not be read');
+
+    const badStatus = freshClient();
+    productFetchMock.mockResolvedValueOnce(new Response('down', { status: 503 }));
+    const status = await badStatus.findUserByLogin(target, 'jdoe');
+    expect(status).toMatchObject({ ok: false, status: 0 });
+    if (!status.ok) expect(status.detail).toContain('admin page answered 503');
+
+    const unreadable = freshClient();
+    productFetchMock.mockResolvedValueOnce({
+      status: 200,
+      headers: new Headers(),
+      text: () => Promise.reject(new Error('token stream closed')),
+    } as unknown as Response);
+    const noToken = await unreadable.findUserByLogin(target, 'jdoe');
+    expect(noToken).toMatchObject({ ok: false, status: 0 });
+    if (!noToken.ok) expect(noToken.detail).toContain('carried no CSRF token');
+  });
+
+  it('fails when the administrator session sets no cookie and retries a 419 once', async () => {
+    signInMock.mockResolvedValueOnce({ ok: true, cookies: [] });
+    const noCookie = await client.findUserByLogin(target, 'jdoe');
+    expect(noCookie).toMatchObject({ ok: false, status: 0 });
+    if (!noCookie.ok) expect(noCookie.detail).toContain('session_unconfirmed');
+    expect(productFetchMock).not.toHaveBeenCalled();
+
+    signInMock.mockResolvedValue({
+      ok: true,
+      cookies: ['XSRF-TOKEN=admin-xsrf; path=/', ADMIN_SESSION_COOKIE],
+    });
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(new Response('', { status: 419 }))
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(json({ records: [] }));
+
+    await expect(client.findUserByLogin(target, 'jdoe')).resolves.toEqual({
+      ok: true,
+      value: null,
+    });
+    expect(signInMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('extracts the message from validation errors or different error-body shapes', async () => {
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(
+        json({ errors: { email: ['The email has already been taken.'] } }, 422),
+      );
+    expect(await client.findUserByLogin(target, 'jdoe')).toEqual({
+      ok: false,
+      status: 422,
+      detail: 'answered 422: The email has already been taken.',
+    });
+
+    const nonArrayErrors = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(json({ errors: { email: 'not-array', name: [123] } }, 400));
+    expect(await nonArrayErrors.findUserByLogin(target, 'jdoe')).toEqual({
+      ok: false,
+      status: 400,
+      detail: 'answered 400',
+    });
+
+    const emptyBody = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(new Response('', { status: 400 }));
+    expect(await emptyBody.findUserByLogin(target, 'jdoe')).toEqual({
+      ok: false,
+      status: 400,
+      detail: 'answered 400',
+    });
+
+    const nonJson = freshClient();
+    productFetchMock
+      .mockResolvedValueOnce(tokenPage())
+      .mockResolvedValueOnce(new Response('<html>not json</html>', { status: 400 }));
+    expect(await nonJson.findUserByLogin(target, 'jdoe')).toEqual({
+      ok: false,
+      status: 400,
+      detail: 'answered 400',
+    });
+  });
+});

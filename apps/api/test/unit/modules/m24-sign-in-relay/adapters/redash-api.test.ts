@@ -100,6 +100,24 @@ describe('RedashApiClient descriptor', () => {
     expect(client.adminOnboarding?.passwordSecretName).toBe('REDASH_ADMIN_PASSWORD');
     expect(typeof client.adminOnboarding?.bootstrap).toBe('function');
   });
+
+  it('routes the onboarding hook through the Redash bootstrap implementation', async () => {
+    productFetchMock.mockRejectedValueOnce(new Error('setup offline'));
+
+    const result = await client.adminOnboarding?.bootstrap(
+      {
+        origin: target.origin,
+        publicOrigin: target.publicOrigin,
+        adminPassword: 'generated-admin-password',
+        adminPasswordIsNew: true,
+        siteName: 'redash',
+      },
+      { timeoutMs: 1_000 },
+    );
+
+    expect(result).toMatchObject({ ok: false });
+    expect(productFetchMock).toHaveBeenCalledOnce();
+  });
 });
 
 describe('RedashApiClient.createUser', () => {
@@ -374,6 +392,42 @@ describe('RedashApiClient.createUser', () => {
       detail: 'the product created no user record',
     });
   });
+
+  it('carries the cookie set by the password page into the form submission', async () => {
+    const body =
+      '<html><body><form action="/invite/token" method="post"><input type="hidden" name="csrf_token" value="invite-csrf"><input type="password" name="password" value=""></form></body></html>';
+    productFetchMock
+      .mockResolvedValueOnce(json({ id: 7, invite_link: '/invite/abc' }))
+      .mockResolvedValueOnce(
+        new Response(body, {
+          status: 200,
+          headers: {
+            'content-type': 'text/html',
+            'set-cookie': 'session=pre-invite; Path=/; HttpOnly',
+          },
+        }),
+      )
+      .mockResolvedValueOnce(redirect('/'));
+
+    const result = await client.createUser(target, user);
+
+    expect(result).toEqual({ ok: true, value: { id: '7', login: 'jdoe' } });
+    expect(call(2).headers.get('cookie')).toContain('session=pre-invite');
+  });
+
+  it('keeps a non-200 password-form refusal status', async () => {
+    productFetchMock
+      .mockResolvedValueOnce(json({ id: 7, invite_link: '/invite/x' }))
+      .mockResolvedValueOnce(passwordPage())
+      .mockResolvedValueOnce(new Response('bad request', { status: 400 }));
+
+    expect(await client.createUser(target, user)).toEqual({
+      ok: false,
+      status: 400,
+      detail:
+        'the product created user 7 but did not accept its password: the product did not accept the password',
+    });
+  });
 });
 
 describe('RedashApiClient.findUserByLogin', () => {
@@ -502,6 +556,47 @@ describe('RedashApiClient.findUserByLogin', () => {
     });
     expect(productFetchMock).toHaveBeenCalledOnce();
   });
+
+  it('stops when the disabled-user lookup fails', async () => {
+    productFetchMock
+      .mockResolvedValueOnce(json({ count: 0, results: [] }))
+      .mockResolvedValueOnce(json({ message: 'boom' }, 500));
+
+    expect(await client.findUserByLogin(target, 'jdoe')).toEqual({
+      ok: false,
+      status: 500,
+      detail: 'answered 500: boom',
+    });
+    expect(productFetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('accepts a bare array of user rows and skips rows without a usable email or id', async () => {
+    productFetchMock.mockResolvedValueOnce(
+      json([
+        { id: 10, email: 42, groups: [] },
+        { id: null, email: EMAIL, groups: [] },
+        { id: '', email: EMAIL, groups: [] },
+        { id: '9', email: EMAIL, groups: [] },
+      ]),
+    );
+
+    await expect(client.findUserByLogin(target, 'jdoe')).resolves.toEqual({
+      ok: true,
+      value: { id: '9', admin: false },
+    });
+  });
+
+  it('treats a results field that is not an array as an empty listing', async () => {
+    productFetchMock
+      .mockResolvedValueOnce(json({ count: 0, results: { not: 'an array' } }))
+      .mockResolvedValueOnce(json({ count: 0, results: [] }));
+
+    await expect(client.findUserByLogin(target, 'jdoe')).resolves.toEqual({
+      ok: true,
+      value: null,
+    });
+    expect(productFetchMock).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('RedashApiClient.resetPassword and disableUser', () => {
@@ -604,6 +699,28 @@ describe('RedashApiClient credential refusal and transport', () => {
       ok: false,
       status: 0,
       detail: 'the product could not be reached: connect ECONNREFUSED',
+    });
+  });
+
+  it('swallows an unreadable response body and handles non-JSON error pages', async () => {
+    productFetchMock.mockResolvedValueOnce({
+      status: 204,
+      text: () => Promise.reject(new Error('stream closed')),
+    } as unknown as Response);
+    await expect(client.disableUser(target, '7')).resolves.toEqual({ ok: true, value: null });
+
+    productFetchMock.mockResolvedValueOnce(html('not json', 500));
+    await expect(client.disableUser(target, '7')).resolves.toEqual({
+      ok: false,
+      status: 500,
+      detail: 'answered 500',
+    });
+
+    productFetchMock.mockResolvedValueOnce(json(null, 400));
+    await expect(client.disableUser(target, '7')).resolves.toEqual({
+      ok: false,
+      status: 400,
+      detail: 'answered 400',
     });
   });
 });

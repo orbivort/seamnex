@@ -114,6 +114,17 @@ describe('spawnProcess', () => {
     expect(result.truncated).toBe(true);
   });
 
+  it('cuts a capped tail at a line boundary when the window starts mid-line', async () => {
+    const { done } = spawnProcess('sh', [], { maxOutputBytes: 6 });
+    child.stdout.emit('data', Buffer.from('abc\nde'));
+    child.stdout.emit('data', Buffer.from('fgh'));
+    child.emit('close', 0);
+
+    const result = await done;
+    expect(result.stdout).toBe('defgh');
+    expect(result.truncated).toBe(true);
+  });
+
   it('writes the provided input and closes stdin', () => {
     spawnProcess('cat', [], { input: 'payload' });
     expect(child.stdin.ended).toBe('payload');
@@ -253,6 +264,20 @@ describe('line streaming', () => {
     child.emit('close', 0);
 
     await expect(done).resolves.toMatchObject({ code: 0, stdout: 'hello\n' });
+  });
+
+  it('does not deliver blank or whitespace-only lines to the line callback', async () => {
+    const lines: string[] = [];
+    const { done } = spawnProcess('sh', [], {
+      onLine: (line) => {
+        lines.push(line);
+      },
+    });
+    child.stdout.emit('data', Buffer.from('first\n\n   \n\nsecond\n'));
+    child.emit('close', 0);
+
+    await done;
+    expect(lines).toEqual(['first', 'second']);
   });
 });
 

@@ -114,6 +114,10 @@ describe('dolibarrUsername', () => {
     expect(dolibarrUsername('  Jane@Example.test ')).toBe(mapped);
     expect(dolibarrUsername('jane@other.test')).not.toBe(mapped);
   });
+
+  it('falls back to the user prefix when no safe login characters remain', () => {
+    expect(dolibarrUsername('!!!')).toMatch(/^user-[0-9a-f]{6}$/);
+  });
 });
 
 describe('dolibarrEmail', () => {
@@ -286,6 +290,154 @@ describe('dolibarrLogin.signIn', () => {
     expect(unknownPost).toMatchObject({ ok: false, reason: 'form_changed' });
   });
 
+  it('submits to the default login path when the rendered form omits its action', async () => {
+    const formWithoutAction = LOGIN_PAGE.replace('action="/index.php?mainmenu=home"', '');
+    const options = driver([
+      () => respond({ status: 200, body: formWithoutAction }),
+      () => respond({ status: 200, body: HOME_PAGE, cookies: [SESSION_COOKIE] }),
+    ]);
+
+    const result = await dolibarrLogin.signIn(input, options);
+
+    expect(result).toEqual({ ok: true, cookies: [SESSION_COOKIE] });
+    expect(String((options.fetch.mock.calls[1] as [string, RequestInit])[0])).toBe(
+      'http://dolibarr:80/index.php',
+    );
+  });
+
+  it('maps submit failures, redirects without location, refusals and unexpected statuses', async () => {
+    const submitFailure = await dolibarrLogin.signIn(
+      input,
+      driver([
+        () => respond({ status: 200, body: LOGIN_PAGE }),
+        () => {
+          throw new Error('submit socket closed');
+        },
+      ]),
+    );
+    expect(submitFailure).toMatchObject({ ok: false, reason: 'product_unavailable' });
+    if (!submitFailure.ok) expect(submitFailure.detail).toContain('submit socket closed');
+
+    const noLocation = await dolibarrLogin.signIn(
+      input,
+      driver([() => respond({ status: 200, body: LOGIN_PAGE }), () => respond({ status: 302 })]),
+    );
+    expect(noLocation).toMatchObject({ ok: false, reason: 'product_unavailable' });
+    if (!noLocation.ok) expect(noLocation.detail).toContain('without a location');
+
+    const refused = await dolibarrLogin.signIn(
+      input,
+      driver([() => respond({ status: 200, body: LOGIN_PAGE }), () => respond({ status: 401 })]),
+    );
+    expect(refused).toMatchObject({ ok: false, reason: 'credential_rejected' });
+
+    const unexpected = await dolibarrLogin.signIn(
+      input,
+      driver([() => respond({ status: 200, body: LOGIN_PAGE }), () => respond({ status: 404 })]),
+    );
+    expect(unexpected).toMatchObject({ ok: false, reason: 'form_changed' });
+    if (!unexpected.ok) expect(unexpected.detail).toContain('404');
+  });
+
+  it('fails closed while confirming a post-login redirect', async () => {
+    const transport = await dolibarrLogin.signIn(
+      input,
+      driver([
+        () => respond({ status: 200, body: LOGIN_PAGE }),
+        () => respond({ status: 302, location: '/home' }),
+        () => {
+          throw new Error('read failed');
+        },
+      ]),
+    );
+    expect(transport).toMatchObject({ ok: false, reason: 'product_unavailable' });
+
+    const nowhere = await dolibarrLogin.signIn(
+      input,
+      driver([
+        () => respond({ status: 200, body: LOGIN_PAGE }),
+        () => respond({ status: 302, location: '/home' }),
+        () => respond({ status: 302 }),
+      ]),
+    );
+    expect(nowhere).toMatchObject({ ok: false, reason: 'session_unconfirmed' });
+    if (!nowhere.ok) expect(nowhere.detail).toContain('nowhere');
+
+    const loop = await dolibarrLogin.signIn(
+      input,
+      driver([
+        () => respond({ status: 200, body: LOGIN_PAGE }),
+        () => respond({ status: 302, location: '/home' }),
+        () => respond({ status: 302, location: '/home' }),
+      ]),
+    );
+    expect(loop).toMatchObject({ ok: false, reason: 'session_unconfirmed' });
+    if (!loop.ok) expect(loop.detail).toContain('loop');
+
+    const status = await dolibarrLogin.signIn(
+      input,
+      driver([
+        () => respond({ status: 200, body: LOGIN_PAGE }),
+        () => respond({ status: 302, location: '/home' }),
+        () => respond({ status: 503 }),
+      ]),
+    );
+    expect(status).toMatchObject({ ok: false, reason: 'session_unconfirmed' });
+
+    const challenge = await dolibarrLogin.signIn(
+      input,
+      driver([
+        () => respond({ status: 200, body: LOGIN_PAGE }),
+        () => respond({ status: 302, location: '/home' }),
+        () => respond({ status: 200, body: `${HOME_PAGE}<div class="g-recaptcha"></div>` }),
+      ]),
+    );
+    expect(challenge).toMatchObject({ ok: false, reason: 'human_challenge' });
+
+    const loginAgain = await dolibarrLogin.signIn(
+      input,
+      driver([
+        () => respond({ status: 200, body: LOGIN_PAGE }),
+        () => respond({ status: 302, location: '/home' }),
+        () => respond({ status: 200, body: LOGIN_PAGE }),
+      ]),
+    );
+    expect(loginAgain).toMatchObject({ ok: false, reason: 'session_unconfirmed' });
+
+    const notHome = await dolibarrLogin.signIn(
+      input,
+      driver([
+        () => respond({ status: 200, body: LOGIN_PAGE }),
+        () => respond({ status: 302, location: '/home' }),
+        () => respond({ status: 200, body: '<html><body>interstitial</body></html>' }),
+      ]),
+    );
+    expect(notHome).toMatchObject({ ok: false, reason: 'session_unconfirmed' });
+
+    const noCookie = await dolibarrLogin.signIn(
+      input,
+      driver([
+        () => respond({ status: 200, body: LOGIN_PAGE }),
+        () => respond({ status: 302, location: '/home' }),
+        () => respond({ status: 200, body: HOME_PAGE }),
+      ]),
+    );
+    expect(noCookie).toMatchObject({ ok: false, reason: 'session_unconfirmed' });
+
+    const hops = await dolibarrLogin.signIn(
+      input,
+      driver([
+        () => respond({ status: 200, body: LOGIN_PAGE }),
+        () => respond({ status: 302, location: '/a' }),
+        () => respond({ status: 302, location: '/b' }),
+        () => respond({ status: 302, location: '/c' }),
+        () => respond({ status: 302, location: '/d' }),
+      ]),
+    );
+    expect(hops).toMatchObject({ ok: false, reason: 'session_unconfirmed' });
+    if (!hops.ok) expect(hops.detail).toContain('loop');
+  });
+
   it('reports an error page or missing session cookie as failures', async () => {
     const serverError = await dolibarrLogin.signIn(
       input,
@@ -412,6 +564,31 @@ describe('dolibarrLogin.verify', () => {
       fetch,
     } as unknown as DriverOptions);
     expect(unavailable).toEqual({ ok: false, reason: 'product_unavailable' });
+  });
+
+  it('rejects a redirect without location, a challenge page and a redirect chain that never lands', async () => {
+    const nowhere = await dolibarrLogin.verify(
+      verifyInput(['DOLSESSID_abc=old; path=/']),
+      driver([() => respond({ status: 302 })]),
+    );
+    expect(nowhere).toEqual({ ok: false, reason: 'session_unconfirmed' });
+
+    const challenge = await dolibarrLogin.verify(
+      verifyInput(['DOLSESSID_abc=old; path=/']),
+      driver([() => respond({ status: 200, body: `${HOME_PAGE}<input name="otp">` })]),
+    );
+    expect(challenge).toEqual({ ok: false, reason: 'session_unconfirmed' });
+
+    const hops = await dolibarrLogin.verify(
+      verifyInput(['DOLSESSID_abc=old; path=/']),
+      driver([
+        () => respond({ status: 302, location: '/a' }),
+        () => respond({ status: 302, location: '/b' }),
+        () => respond({ status: 302, location: '/c' }),
+        () => respond({ status: 302, location: '/d' }),
+      ]),
+    );
+    expect(hops).toEqual({ ok: false, reason: 'session_unconfirmed' });
   });
 });
 

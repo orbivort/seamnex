@@ -56,6 +56,7 @@ type DatabaseOptions = {
   readonly account?: readonly { readonly administrator: boolean }[];
   readonly updated?: readonly { readonly id: string }[];
   readonly throwFor?: { readonly match: RegExp; readonly error: unknown };
+  readonly rollbackError?: unknown;
 };
 
 function fakeDatabase(options: DatabaseOptions = {}): {
@@ -68,6 +69,9 @@ function fakeDatabase(options: DatabaseOptions = {}): {
   const query = vi.fn(async (sql: string, values: readonly unknown[] = []) => {
     calls.push({ sql, values });
     if (options.throwFor?.match.test(sql) === true) throw options.throwFor.error;
+    if (sql === 'ROLLBACK' && options.rollbackError !== undefined) {
+      throw options.rollbackError;
+    }
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
       return { rows: [], rowCount: null };
     }
@@ -225,6 +229,20 @@ describe('AtomicCrmApiClient.createUser', () => {
     expect(JSON.stringify(result)).not.toContain('admin-password');
   });
 
+  it('refuses a derived address longer than the product column allows', async () => {
+    const secrets = makeSecrets();
+    const client = makeClient(secrets.service);
+
+    const result = await client.createUser(target, { ...user, login: 'a'.repeat(256) });
+
+    expect(result).toEqual({
+      ok: false,
+      status: 0,
+      detail: 'the derived product email is not a valid address',
+    });
+    expect(withDbMock).not.toHaveBeenCalled();
+  });
+
   it('refuses to create an account when the product has no administrator', async () => {
     const { client, db } = wire({ hasAdmin: false, profile: [] });
 
@@ -287,6 +305,42 @@ describe('AtomicCrmApiClient.createUser', () => {
     expect(db.calls.map((entry) => entry.sql)).not.toContain('COMMIT');
   });
 
+  it('keeps the original collision when rolling the invitation back also fails', async () => {
+    const duplicate = Object.assign(new Error('duplicate key value'), { code: '23505' });
+    const { client } = wire({
+      throwFor: { match: /INSERT INTO auth\.users/, error: duplicate },
+      rollbackError: new Error('rollback failed'),
+    });
+
+    const result = await client.createUser(target, user);
+
+    expect(result).toEqual({
+      ok: false,
+      status: 409,
+      detail: 'the product already has an account with this email',
+    });
+  });
+
+  it('reports database errors with a missing code and non-Error rejections', async () => {
+    const noCode = wire({
+      throwFor: {
+        match: /INSERT INTO auth\.users/,
+        error: Object.assign(new Error('one'), { code: undefined }),
+      },
+    });
+    const plain = wire({
+      throwFor: { match: /INSERT INTO auth\.users/, error: 'plain database failure' },
+    });
+
+    const first = await noCode.client.createUser(target, user);
+    const second = await plain.client.createUser(target, user);
+
+    expect(first).toMatchObject({ ok: false, status: 0 });
+    if (!first.ok) expect(first.detail).toContain('could not complete the operation: one');
+    expect(second).toMatchObject({ ok: false, status: 0 });
+    if (!second.ok) expect(second.detail).toContain('plain database failure');
+  });
+
   it('refuses before connecting when the target carries a token or no instance', async () => {
     const secrets = makeSecrets();
     const client = makeClient(secrets.service);
@@ -300,6 +354,7 @@ describe('AtomicCrmApiClient.createUser', () => {
       user,
     );
     const badOrigin = await client.createUser({ ...target, origin: 'not-a-url' }, user);
+    const emptyHost = await client.createUser({ ...target, origin: 'file:///tmp' }, user);
 
     expect(tokenTarget).toEqual({
       ok: false,
@@ -312,6 +367,11 @@ describe('AtomicCrmApiClient.createUser', () => {
       detail: expect.stringContaining('names no instance'),
     });
     expect(badOrigin).toEqual({
+      ok: false,
+      status: 0,
+      detail: expect.stringContaining('no reachable slug'),
+    });
+    expect(emptyHost).toEqual({
       ok: false,
       status: 0,
       detail: expect.stringContaining('no reachable slug'),
@@ -333,6 +393,22 @@ describe('AtomicCrmApiClient.createUser', () => {
       detail: expect.stringContaining('ATOMIC_CRM_DB_PASSWORD'),
     });
     expect(secrets.open).not.toHaveBeenCalled();
+    expect(withDbMock).not.toHaveBeenCalled();
+  });
+
+  it('reports a lookup failure in the instance secret store as an unconfigured credential', async () => {
+    const find = vi.fn(async () => {
+      throw new Error('vault unreachable');
+    });
+    const client = makeClient(makeSecrets({ find }).service);
+
+    const result = await client.createUser(target, user);
+
+    expect(result).toEqual({
+      ok: false,
+      status: 0,
+      detail: expect.stringContaining('ATOMIC_CRM_DB_PASSWORD'),
+    });
     expect(withDbMock).not.toHaveBeenCalled();
   });
 
@@ -414,6 +490,17 @@ describe('AtomicCrmApiClient.findUserByLogin', () => {
     expect(result).toMatchObject({ ok: false, status: 0, detail: expect.stringContaining('pair') });
     expect(secrets.find).not.toHaveBeenCalled();
   });
+
+  it('maps a lookup query failure to a redacted database failure', async () => {
+    const { client } = wire({
+      throwFor: { match: /SELECT u\.id::text AS id/, error: new Error('lookup failed') },
+    });
+
+    const result = await client.findUserByLogin(target, 'jdoe');
+
+    expect(result).toMatchObject({ ok: false, status: 0 });
+    if (!result.ok) expect(result.detail).toContain('lookup failed');
+  });
 });
 
 describe('AtomicCrmApiClient.resetPassword', () => {
@@ -462,6 +549,31 @@ describe('AtomicCrmApiClient.resetPassword', () => {
     expect(result).toMatchObject({ ok: false, status: 404 });
     expect(db.calls.some((entry) => entry.sql.includes('UPDATE auth.users'))).toBe(false);
   });
+
+  it('answers not found when the account exists but the password update changes no row', async () => {
+    const { client } = wire({ account: [{ administrator: false }], updated: [] });
+
+    const result = await client.resetPassword(target, 'vanished', 'new-password');
+
+    expect(result).toEqual({
+      ok: false,
+      status: 404,
+      detail: 'the product account does not exist',
+    });
+  });
+
+  it('reports a password update failure even when the rollback also fails', async () => {
+    const { client } = wire({
+      account: [{ administrator: false }],
+      throwFor: { match: /UPDATE auth\.users/, error: new Error('update failed') },
+      rollbackError: new Error('rollback failed'),
+    });
+
+    const result = await client.resetPassword(target, 'user-9', 'new-password');
+
+    expect(result).toMatchObject({ ok: false, status: 0 });
+    if (!result.ok) expect(result.detail).toContain('update failed');
+  });
 });
 
 describe('AtomicCrmApiClient.disableUser', () => {
@@ -508,5 +620,17 @@ describe('AtomicCrmApiClient.disableUser', () => {
     expect(result).toMatchObject({ ok: false, status: 0 });
     expect(result.ok ? '' : result.detail).not.toContain(DB_PASSWORD);
     expect(result.ok ? '' : result.detail).toContain('********');
+  });
+
+  it('reports a disable failure even when the rollback also fails', async () => {
+    const { client } = wire({
+      throwFor: { match: /UPDATE auth\.users/, error: new Error('disable failed') },
+      rollbackError: new Error('rollback failed'),
+    });
+
+    const result = await client.disableUser(target, 'user-9');
+
+    expect(result).toMatchObject({ ok: false, status: 0 });
+    if (!result.ok) expect(result.detail).toContain('disable failed');
   });
 });
