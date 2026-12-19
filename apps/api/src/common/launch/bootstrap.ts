@@ -54,6 +54,23 @@ export type LaunchReply = {
   readonly redirect: (url: string, statusCode?: number) => unknown;
 };
 
+/**
+ * One browser-storage entry planted beside the platform session.
+ *
+ * Values are credential material: the launch hop writes them only into the product origin's own
+ * `localStorage`, and the HTML is served on that origin with `no-store`.
+ */
+export type LaunchStorageEntry = {
+  readonly key: string;
+  readonly value: string;
+};
+
+/** What a relayed launch hands the browser: product cookies, or SPA storage, or both. */
+export type LaunchProductSession = {
+  readonly cookies: readonly string[];
+  readonly storage?: readonly LaunchStorageEntry[];
+};
+
 export type LaunchBootstrapOptions = {
   readonly ticket: string;
   readonly host: string;
@@ -61,13 +78,14 @@ export type LaunchBootstrapOptions = {
   readonly cookieSecure: boolean;
   readonly redeem: (input: { ticket: string; host: string }) => Promise<RedeemedTicket | null>;
   /**
-   * ADR-BE-22: optional. Returns the product's own `Set-Cookie` values to plant beside
-   * `seamnex_session`. It may reject — a relay failure is a fallback, never a failed launch.
+   * ADR-BE-22: optional. Returns the product's own `Set-Cookie` values and any browser-storage
+   * entries to plant beside `seamnex_session`. It may reject — a relay failure is a fallback, never
+   * a failed launch.
    */
   readonly relay?: (input: {
     redemption: RedeemedTicket & { instanceId: string; subjectIdpId: string };
     host: string;
-  }) => Promise<readonly string[]>;
+  }) => Promise<LaunchProductSession>;
 };
 
 /**
@@ -94,22 +112,84 @@ export async function handleLaunchBootstrap(
     }),
   ];
 
+  const storage: LaunchStorageEntry[] = [];
   const { instanceId, subjectIdpId } = redemption;
   if (options.relay !== undefined && instanceId !== undefined && subjectIdpId !== undefined) {
     const planted = await options
       .relay({ redemption: { ...redemption, instanceId, subjectIdpId }, host: options.host })
-      .catch(() => [] as string[]);
-    for (const value of planted) {
+      .catch(() => ({ cookies: [] }) as LaunchProductSession);
+    for (const value of planted.cookies) {
       // A product must not be able to shadow the platform's own cookie on its host. It sees that
       // cookie in every gated request anyway, so refusing to let it rewrite it costs nothing and
       // removes one way a compromised container could pin a session of its choosing.
       if (cookieNameOf(value) === options.cookieName) continue;
       cookies.push(plantableCookie(value));
     }
+    for (const entry of planted.storage ?? []) {
+      if (
+        typeof entry.key === 'string' &&
+        entry.key.length > 0 &&
+        typeof entry.value === 'string'
+      ) {
+        storage.push({ key: entry.key, value: entry.value });
+      }
+    }
   }
 
   reply.header('set-cookie', cookies);
+  if (storage.length > 0) {
+    reply.header('cache-control', 'no-store');
+    reply.header('referrer-policy', 'no-referrer');
+    reply.header('content-type', 'text/html; charset=utf-8');
+    return reply.code(200).send(storageBootstrapHtml(storage));
+  }
   return reply.redirect('/', 302);
+}
+
+/**
+ * The visible half of the launch hop for a SPA that keeps its session in `localStorage`.
+ *
+ * The page is served from the product origin, writes the exact session entries there and replaces
+ * the location with `/`; no token appears in a URL, a referrer or browser history. The values are
+ * JSON-encoded and HTML-significant characters are escaped so neither a token nor a key can close
+ * the inline script.
+ */
+export function storageBootstrapHtml(entries: readonly LaunchStorageEntry[]): string {
+  const items = entries
+    .map((entry) => `[${scriptString(entry.key)},${scriptString(entry.value)}]`)
+    .join(',');
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Signing in…</title>
+</head>
+<body>
+<script>
+(function () {
+  var items = [${items}];
+  try {
+    for (var i = 0; i < items.length; i += 1) {
+      window.localStorage.setItem(items[i][0], items[i][1]);
+    }
+  } catch (_) {}
+  window.location.replace('/');
+})();
+</script>
+</body>
+</html>
+`;
+}
+
+function scriptString(value: string): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 }
 
 /**

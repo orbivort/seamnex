@@ -57,6 +57,13 @@ const DERIVATIONS: Readonly<Record<string, Derivation>> = {
   'D01-02': (context) => ({ KRAYIN_APP_URL: origin(context) }),
 
   /**
+   * Atomic CRM. The public origin is the base of GoTrue's issuer and redirect URLs, the browser's
+   * runtime config and the Edge Functions' public URL; the catalog default names the deployment it
+   * was verified against (`atomic-crm.seamnex.localhost`), not this instance's route.
+   */
+  'D01-03': (context) => ({ ATOMIC_CRM_PUBLIC_URL: origin(context) }),
+
+  /**
    * Mautic. Same reasoning as D1: the site URL is the base of every link the product mails out, and
    * the catalog default names one deployment's route.
    */

@@ -5,6 +5,7 @@ import type { OrangeHrmApiClient } from '../../../../src/modules/m24-sign-in-rel
 import type { MauticApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/mautic-api';
 import type { MetabaseApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/metabase-api';
 import type { KrayinApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/krayin-api';
+import type { AtomicCrmApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/atomic-crm-api';
 
 /**
  * Which admin API answers for a catalogue entry.
@@ -20,9 +21,10 @@ const orangehrm = { name: 'orangehrm' } as unknown as OrangeHrmApiClient;
 const mautic = { name: 'mautic' } as unknown as MauticApiClient;
 const metabase = { name: 'metabase' } as unknown as MetabaseApiClient;
 const krayin = { name: 'krayin' } as unknown as KrayinApiClient;
+const atomicCrm = { name: 'atomic-crm' } as unknown as AtomicCrmApiClient;
 
 function adapters(): ProductApiAdapters {
-  return new ProductApiAdapters(openproject, orangehrm, mautic, metabase, krayin);
+  return new ProductApiAdapters(openproject, orangehrm, mautic, metabase, krayin, atomicCrm);
 }
 
 describe('ProductApiAdapters', () => {
@@ -36,6 +38,7 @@ describe('ProductApiAdapters', () => {
     expect(adapters().for('D11')).toBe(metabase);
     expect(adapters().for('D11-01')).toBe(metabase);
     expect(adapters().for('D01-02')).toBe(krayin);
+    expect(adapters().for('D01-03')).toBe(atomicCrm);
   });
 
   it('normalises case and surrounding whitespace before resolving', () => {

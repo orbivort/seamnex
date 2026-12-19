@@ -194,6 +194,44 @@ describe('readCachedSession', () => {
 
     await expect(readCachedSession(redis as never, 'instance-1', 'subject-1')).resolves.toBeNull();
   });
+
+  it('reads browser storage beside or instead of cookies', async () => {
+    const redis = fakeRelayRedis({
+      [relaySessionKey('instance-1', 'subject-1')]: JSON.stringify({
+        cookies: [],
+        storage: [{ key: 'sb-atomic-crm3-auth-token', value: '{"access_token":"a"}' }],
+        cachedAt: 1_700_000_000_000,
+      }),
+    });
+
+    await expect(readCachedSession(redis as never, 'instance-1', 'subject-1')).resolves.toEqual({
+      cookies: [],
+      storage: [{ key: 'sb-atomic-crm3-auth-token', value: '{"access_token":"a"}' }],
+      cachedAt: 1_700_000_000_000,
+    });
+  });
+
+  it('drops malformed storage entries and refuses a row left with nothing', async () => {
+    const malformed = fakeRelayRedis({
+      [relaySessionKey('instance-1', 'subject-1')]: JSON.stringify({
+        cookies: ['a=1'],
+        storage: [{ key: '', value: 'x' }, { key: 'k' }, 'not-an-entry'],
+        cachedAt: 1,
+      }),
+    });
+    const empty = fakeRelayRedis({
+      [relaySessionKey('instance-1', 'subject-1')]: JSON.stringify({
+        cookies: [],
+        storage: [{ key: '', value: 'x' }],
+        cachedAt: 1,
+      }),
+    });
+
+    await expect(readCachedSession(malformed as never, 'instance-1', 'subject-1')).resolves.toEqual(
+      { cookies: ['a=1'], cachedAt: 1 },
+    );
+    await expect(readCachedSession(empty as never, 'instance-1', 'subject-1')).resolves.toBeNull();
+  });
 });
 
 describe('writeCachedSession', () => {
@@ -226,6 +264,22 @@ describe('writeCachedSession', () => {
     await expect(
       writeCachedSession(redis as never, 'instance-1', 'subject-1', ['a=1'], 300),
     ).resolves.toBeUndefined();
+  });
+
+  it('caches browser storage for a cookie-less SPA session and skips an empty pair', async () => {
+    const redis = fakeRelayRedis();
+    const storage = [{ key: 'sb-atomic-crm3-auth-token', value: '{"access_token":"a"}' }];
+
+    await writeCachedSession(redis as never, 'instance-1', 'subject-1', [], 300, storage);
+
+    expect([...redis.store.keys()]).toEqual([relaySessionKey('instance-1', 'subject-1')]);
+    await expect(
+      readCachedSession(redis as never, 'instance-1', 'subject-1'),
+    ).resolves.toMatchObject({ cookies: [], storage });
+
+    const empty = fakeRelayRedis();
+    await writeCachedSession(empty as never, 'instance-1', 'subject-1', [], 300, []);
+    expect(empty.store.size).toBe(0);
   });
 });
 

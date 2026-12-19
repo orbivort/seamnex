@@ -1196,15 +1196,18 @@ export class DeploymentPipeline implements OnModuleInit {
       const ref = source.imageRef;
       if (ref !== null) {
         await context.log('stdout', `building ${ref} from ${source.directory}`);
-        await this.docker.build({
-          context: source.directory,
-          dockerfile: source.dockerfilePath ?? join(source.directory, 'Dockerfile'),
-          tag: ref,
-          labels: {
-            'seamnex.instance': state.instance.id,
-            'seamnex.entry': state.instance.entry_key,
+        await this.docker.build(
+          {
+            context: source.directory,
+            dockerfile: source.dockerfilePath ?? join(source.directory, 'Dockerfile'),
+            tag: ref,
+            labels: {
+              'seamnex.instance': state.instance.id,
+              'seamnex.entry': state.instance.entry_key,
+            },
           },
-        });
+          (line) => context.log('stdout', line),
+        );
         await this.rememberBuild(builds, ref, context);
       }
       state.builds = builds;
@@ -1298,11 +1301,14 @@ export class DeploymentPipeline implements OnModuleInit {
     if (declared.length > 0) {
       for (const build of declared) {
         await context.log('stdout', `building ${build.reference} from ${build.context}`);
-        await this.docker.build({
-          context: build.context,
-          dockerfile: build.dockerfile,
-          tag: build.reference,
-        });
+        await this.docker.build(
+          {
+            context: build.context,
+            dockerfile: build.dockerfile,
+            tag: build.reference,
+          },
+          (line) => context.log('stdout', line),
+        );
         const id = await this.docker.imageId(build.reference);
         await context.log(
           'stdout',
@@ -1614,12 +1620,18 @@ export class DeploymentPipeline implements OnModuleInit {
         remediation: 'Deploy the instance normally; the build stage is internal.',
       });
     }
-    await this.docker.build({
-      context: state.source.directory,
-      dockerfile: state.source.dockerfilePath,
-      tag: ref,
-      labels: { 'seamnex.instance': state.instance.id, 'seamnex.entry': state.instance.entry_key },
-    });
+    await this.docker.build(
+      {
+        context: state.source.directory,
+        dockerfile: state.source.dockerfilePath,
+        tag: ref,
+        labels: {
+          'seamnex.instance': state.instance.id,
+          'seamnex.entry': state.instance.entry_key,
+        },
+      },
+      (line) => context.log('stdout', line),
+    );
   }
 
   private async recordLifecycle(context: PipelineContext): Promise<void> {

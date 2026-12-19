@@ -117,6 +117,23 @@ export function formatDuration(minutes: number): string {
   return restHours === 0 ? `${days} d` : `${days} d ${restHours} h`;
 }
 
+/**
+ * A short elapsed clock for live status: "0s", "45s", "2m 14s", "1h 2m".
+ *
+ * Seconds matter while an operator watches a running step, so this keeps them beneath the hour
+ * instead of rounding to "0 min" the way the coarser retention durations do.
+ */
+export function formatElapsed(milliseconds: number): string {
+  if (!Number.isFinite(milliseconds) || milliseconds <= 0) return '0s';
+  const totalSeconds = Math.floor(milliseconds / 1000);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (hours > 0) return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${seconds}s`;
+  return `${seconds}s`;
+}
+
 export function formatPercent(value: number, precision = 0): string {
   return `${(value * 100).toFixed(precision)}%`;
 }

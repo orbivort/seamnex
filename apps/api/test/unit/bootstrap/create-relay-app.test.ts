@@ -111,6 +111,54 @@ describe('relay launch bootstrap', () => {
     expect(response.headers.location).toBe('/');
   });
 
+  it('serves a no-store handoff page when the relay returns browser storage', async () => {
+    const app = build(
+      makeService(),
+      makeRelay({
+        attempt: vi.fn(async () => ({
+          kind: 'relayed',
+          cookies: [],
+          storage: [
+            {
+              key: 'sb-atomic-crm3-auth-token',
+              value: '{"access_token":"secret-session"}',
+            },
+          ],
+        })),
+      }),
+    );
+
+    const response = await launch(app);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('text/html');
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.headers['referrer-policy']).toBe('no-referrer');
+    expect(response.headers.location).toBeUndefined();
+    expect(response.payload).toContain('window.localStorage.setItem');
+    expect(response.payload).toContain('sb-atomic-crm3-auth-token');
+    expect(setCookies(response)).toHaveLength(1);
+    expect(setCookies(response)[0]).toContain('seamnex_session=sess-from-ticket');
+  });
+
+  it('keeps the redirect when the relay returns no usable storage', async () => {
+    const app = build(
+      makeService(),
+      makeRelay({
+        attempt: vi.fn(async () => ({
+          kind: 'relayed',
+          cookies: ['_open_project_session=product-1'],
+          storage: [{ key: '', value: 'ignored' }],
+        })),
+      }),
+    );
+
+    const response = await launch(app);
+
+    expect(response.statusCode).toBe(302);
+    expect(response.headers.location).toBe('/');
+  });
+
   it('does not let a product cookie keep a Domain attribute from the product', async () => {
     const app = build(
       makeService(),

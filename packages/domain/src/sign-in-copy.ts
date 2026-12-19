@@ -89,6 +89,18 @@ const PER_ENTRY: Readonly<Record<string, Partial<Record<SignInShape, SignInPath>
     },
   },
   /*
+   * Atomic CRM — the sixth relayed product. The sign-in identity is a GoTrue email account and the
+   * profile is a non-administrative sales row; the platform signs in through GoTrue's password
+   * grant and plants the resulting browser session storage at launch. Rotation re-passwords the
+   * account and offboarding bans it rather than deleting the row.
+   */
+  'D01-03': {
+    local: {
+      note: 'The platform signs you in and gates the route, then signs you in to Atomic CRM with an account it created for you, so Atomic CRM does not ask for a second password. The account is non-administrative, one per person; the platform rotates its password monthly and deactivates it when your access ends. It is not your single sign-on password and it grants nothing outside this product.',
+      clicks: 2,
+    },
+  },
+  /*
    * Krayin CRM — the fifth relayed product. Krayin has no inbound REST API, so the platform drives
    * its admin sign-in form and manages a least-privilege Relay role with dashboard-only access.
    * The account keeps its row on offboarding and is deactivated by status.

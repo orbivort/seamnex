@@ -659,15 +659,15 @@ export class DockerEngineClient {
      * from a caller-provided list: a list can be stale, the files are what Compose will parse.
      */
     await this.assertProjectImagesTrusted(project);
-    const result = await runOrThrow(
+    await runOrThrow(
       'docker',
       composeArgs(project, ['up', '-d', '--remove-orphans', '--quiet-pull']),
       {
         env: this.dockerEnv(),
         timeoutMs: 600_000,
+        ...(onLine === undefined ? {} : { onLine }),
       },
     );
-    await this.emit(onLine, result.stdout);
   }
 
   /**
@@ -689,14 +689,18 @@ export class DockerEngineClient {
      * "docker exited with 1: Image seamnex/orangehrm:5.9 Building" — the first frame, with the
      * failing step and its error nowhere in the captured output. Plain progress emits one line per
      * step, so the job log names the instruction that failed and keeps the rest for the next reader.
+     *
+     * The callback receives lines as the builder writes them, not after the command exits: a
+     * compose build is the longest quiet stretch of a deployment, and buffering its output turned
+     * the job screen into a last-line that never changed while the operator waited.
      */
     await this.ensureBuilder();
     const args = composeArgs(project, ['build', '--progress=plain', ...this.buildArgs()]);
-    const result = await runOrThrow('docker', args, {
+    await runOrThrow('docker', args, {
       env: this.dockerEnv(),
       timeoutMs: 900_000,
+      ...(onLine === undefined ? {} : { onLine }),
     });
-    await this.emit(onLine, result.stdout);
   }
 
   /**
@@ -828,22 +832,38 @@ export class DockerEngineClient {
    * `--load` is what makes the result usable at all here: a remote builder keeps the image in its own
    * store, and `apply` starts containers from the *host* daemon's.
    */
-  async build(input: {
-    context: string;
-    dockerfile: string;
-    tag: string;
-    labels?: Record<string, string>;
-  }): Promise<void> {
+  async build(
+    input: {
+      context: string;
+      dockerfile: string;
+      tag: string;
+      labels?: Record<string, string>;
+    },
+    onLine?: (line: string) => Promise<void>,
+  ): Promise<void> {
     // The tag is what enters the local store and later lands in a compose file, so it is the
     // reference the allow-list can actually judge; the base image is the Dockerfile policy's job.
     await this.assertTrustedImage(input.tag, 'build');
     await this.ensureBuilder();
-    const args = ['buildx', 'build', '--load', '-t', input.tag, '-f', input.dockerfile];
+    const args = [
+      'buildx',
+      'build',
+      '--load',
+      '--progress=plain',
+      '-t',
+      input.tag,
+      '-f',
+      input.dockerfile,
+    ];
     for (const [key, value] of Object.entries(input.labels ?? {}))
       args.push('--label', `${key}=${value}`);
     args.push(...this.buildArgs());
     args.push(input.context);
-    await runOrThrow('docker', args, { env: this.dockerEnv(), timeoutMs: 900_000 });
+    await runOrThrow('docker', args, {
+      env: this.dockerEnv(),
+      timeoutMs: 900_000,
+      ...(onLine === undefined ? {} : { onLine }),
+    });
   }
 
   async saveImage(ref: string, targetPath: string): Promise<void> {
@@ -942,16 +962,6 @@ export class DockerEngineClient {
 
   private guard(): void {
     requireAdapters(this.config, 'docker');
-  }
-
-  private async emit(
-    onLine: ((line: string) => Promise<void>) | undefined,
-    output: string,
-  ): Promise<void> {
-    if (onLine === undefined) return;
-    for (const line of output.split(/\r?\n/)) {
-      if (line.trim().length > 0) await onLine(line);
-    }
   }
 
   private unavailable(operation: string, error: unknown): AppError {

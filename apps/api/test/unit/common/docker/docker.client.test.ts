@@ -883,12 +883,13 @@ describe('images', () => {
 
 describe('compose CLI', () => {
   it('brings the project up with pinned name, directory, files and env files', async () => {
-    const onLine = vi.fn(async () => undefined);
-    runOrThrowMock.mockResolvedValue({
-      code: 0,
-      stdout: 'one\n\ntwo\n',
-      stderr: '',
-      truncated: false,
+    const onLine = vi.fn(async (_line: string) => undefined);
+    runOrThrowMock.mockImplementationOnce(async (_file, _args, options) => {
+      const sink = (options as { onLine?: (line: string, stream: 'stdout' | 'stderr') => void })
+        .onLine;
+      await sink?.('one', 'stdout');
+      await sink?.('two', 'stderr');
+      return { code: 0, stdout: '', stderr: '', truncated: false };
     });
 
     await makeClient().composeUp(PROJECT, onLine);
@@ -915,27 +916,46 @@ describe('compose CLI', () => {
       {
         env: { DOCKER_HOST: 'unix:///var/run/docker.sock', DOCKER_CLI_HINTS: 'false' },
         timeoutMs: 600_000,
+        onLine: expect.any(Function),
       },
     );
-    expect(onLine).toHaveBeenCalledTimes(2);
+    expect(onLine.mock.calls.map((call) => call[0])).toEqual(['one', 'two']);
   });
 
   it('runs up without an output sink', async () => {
+    runOrThrowMock.mockResolvedValue({ code: 0, stdout: 'up\n', stderr: '', truncated: false });
     await expect(makeClient().composeUp(PROJECT)).resolves.toBeUndefined();
+    expect(runOrThrowMock).toHaveBeenCalledWith(
+      'docker',
+      expect.any(Array),
+      expect.not.objectContaining({ onLine: expect.anything() }),
+    );
   });
 
   it('builds with its own timeout so a changed Dockerfile is never skipped', async () => {
-    const onLine = vi.fn(async () => undefined);
-    runOrThrowMock.mockResolvedValue({ code: 0, stdout: 'built\n', stderr: '', truncated: false });
+    const onLine = vi.fn(async (_line: string) => undefined);
+    runOrThrowMock.mockImplementationOnce(async (_file, _args, options) => {
+      const sink = (options as { onLine?: (line: string, stream: 'stdout' | 'stderr') => void })
+        .onLine;
+      await sink?.('Image shop Building', 'stderr');
+      await sink?.('built', 'stdout');
+      return {
+        code: 0,
+        stdout: 'built\n',
+        stderr: 'Image shop Building\n',
+        truncated: false,
+      };
+    });
 
     await makeClient().composeBuild(PROJECT, onLine);
 
     expect(runOrThrowMock).toHaveBeenCalledWith(
       'docker',
-      expect.arrayContaining(['build']),
+      expect.arrayContaining(['build', '--progress=plain']),
       expect.objectContaining({ timeoutMs: 900_000 }),
     );
-    expect(onLine).toHaveBeenCalledWith('built');
+    // BuildKit prints progress on stderr; both streams reach the job log as they arrive.
+    expect(onLine.mock.calls.map((call) => call[0])).toEqual(['Image shop Building', 'built']);
   });
 
   /**
@@ -989,6 +1009,7 @@ describe('compose CLI', () => {
         'buildx',
         'build',
         '--load',
+        '--progress=plain',
         '-t',
         'seamnex/shop:1',
         '-f',
@@ -1158,6 +1179,7 @@ describe('compose CLI', () => {
         'buildx',
         'build',
         '--load',
+        '--progress=plain',
         '-t',
         'seamnex/shop:1',
         '-f',

@@ -1,6 +1,6 @@
 import { redactValue } from '../../common/logging/masking';
 import { productFetch } from './product-http';
-import type { RelayFailure } from './relay.contract';
+import type { ProductStorageEntry, RelayFailure } from './relay.contract';
 
 /**
  * ADR-BE-22 — the product's own sign-in form, driven over plain HTTP.
@@ -32,7 +32,11 @@ export type ProductLoginInput = {
 };
 
 export type ProductLoginResult =
-  | { readonly ok: true; readonly cookies: readonly string[] }
+  | {
+      readonly ok: true;
+      readonly cookies: readonly string[];
+      readonly storage?: readonly ProductStorageEntry[];
+    }
   | { readonly ok: false; readonly reason: RelayFailure; readonly detail: string };
 
 export type DriverOptions = {
@@ -432,7 +436,11 @@ function jsonLogin(body: string): string | null {
  * revocation), which is the failure the cached path exists to prevent, not to cause.
  */
 export type SessionCheck =
-  | { readonly ok: true; readonly cookies: readonly string[] }
+  | {
+      readonly ok: true;
+      readonly cookies: readonly string[];
+      readonly storage?: readonly ProductStorageEntry[];
+    }
   | { readonly ok: false; readonly reason: RelayFailure };
 
 export async function verifyProductSession(

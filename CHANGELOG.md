@@ -117,6 +117,9 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 - **The image security list keeps concurrent images apart** — `current` now means a digest a service
   is running, `previous` only a retained rollback artefact, and `available` a scanned candidate that
   never started.
+- **A long build no longer looks stalled on the job screen** (`FR-1.10`, `AC-32`) — Build output
+  now streams line by line, the progress label names the running step and its elapsed time,
+  and a log quiet for more than 30 seconds explains that the step is still running.
 
 ## [0.2.0] - 2026-11-27
 
