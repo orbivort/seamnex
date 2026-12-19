@@ -79,6 +79,7 @@ describe('@seamnex/utils entry point', () => {
       'formatDate',
       'formatDateTime',
       'formatDuration',
+      'formatElapsed',
       'formatLatency',
       'formatNumber',
       'formatPercent',
@@ -118,6 +119,13 @@ describe('the entry point is usable as the only import', () => {
     expect(barrel.formatLatency(Number.POSITIVE_INFINITY)).toBe('unknown');
     expect(barrel.formatLatency(42)).toBe('42 ms');
     expect(barrel.formatLatency(1_000)).toBe('1 s');
+  });
+
+  it('formats a live elapsed clock and clamps bad inputs', () => {
+    expect(barrel.formatElapsed(0)).toBe('0s');
+    expect(barrel.formatElapsed(-1)).toBe('0s');
+    expect(barrel.formatElapsed(Number.NaN)).toBe('0s');
+    expect(barrel.formatElapsed(134_000)).toBe('2m 14s');
   });
 
   it('formats durations across the hour and day boundaries', () => {

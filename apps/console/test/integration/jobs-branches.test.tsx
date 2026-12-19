@@ -187,6 +187,45 @@ describe('failed-upgrade rollback offer', () => {
 });
 
 describe('job progress panel', () => {
+  it('names the running step and its elapsed time instead of a generic action', async () => {
+    openAs('R1', `/jobs/${RUNNING_JOB_ID}`);
+    seedRunningJob();
+    render(<App />);
+
+    expect(await screen.findByText(/^Step 3 of 4 · Recreate services · \d+s$/)).toBeDefined();
+  });
+
+  it('explains a quiet log as still running rather than leaving the last line frozen', async () => {
+    const quietAt = new Date(Date.now() - 45_000).toISOString();
+    openAs('R1', `/jobs/${RUNNING_JOB_ID}`);
+    seedRunningJob();
+    const logs = getState().jobLogs[RUNNING_JOB_ID] ?? [];
+    getState().jobLogs[RUNNING_JOB_ID] = logs.map((line) => ({ ...line, ts: quietAt }));
+    render(<App />);
+
+    expect(
+      await screen.findByText(/No new output for \d+s\. Recreate services is still running —/),
+    ).toBeDefined();
+    expect(screen.getByText(/last output \d+s ago/)).toBeDefined();
+  });
+
+  it('names Docker progress as the quiet part of a build step', async () => {
+    const quietAt = new Date(Date.now() - 45_000).toISOString();
+    openAs('R1', `/jobs/${RUNNING_JOB_ID}`);
+    seedRunningJob();
+    const job = jobById(RUNNING_JOB_ID);
+    job.steps = job.steps.map((step) =>
+      step.seq === 3 ? { ...step, name: 'Build images' } : step,
+    );
+    const logs = getState().jobLogs[RUNNING_JOB_ID] ?? [];
+    getState().jobLogs[RUNNING_JOB_ID] = logs.map((line) => ({ ...line, ts: quietAt }));
+    render(<App />);
+
+    expect(
+      await screen.findByText(/Build images is still running — Docker can stay quiet/),
+    ).toBeDefined();
+  });
+
   it('shows a skipped step as skipped rather than pending', async () => {
     // A cancelled or failed job leaves the steps it never ran in `skipped`; rendering them as
     // pending would claim work is still to come.

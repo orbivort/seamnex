@@ -6,6 +6,7 @@ export {
   formatDate,
   formatDateTime,
   formatDuration,
+  formatElapsed,
   formatLatency,
   formatNumber,
   formatPercent,

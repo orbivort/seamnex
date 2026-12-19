@@ -119,7 +119,7 @@ export async function cloneAtRevision(options: CloneOptions): Promise<CloneResul
 /**
  * What a ref that a caller named actually is.
  *
- * `cloneAtRevision` alone cannot tell `catalog-2026.11.0` from `main`: both fetch, both check out a
+ * `cloneAtRevision` alone cannot tell `catalog-2026.12.0` from `main`: both fetch, both check out a
  * commit, and the difference only shows as "the catalogue changed under a running installation" the
  * next time someone syncs. ADR-BE-42 §10.2 rule 5 makes the ref a tag or a commit, so the check
  * happens before the clone and names all four outcomes instead of guessing from a message.

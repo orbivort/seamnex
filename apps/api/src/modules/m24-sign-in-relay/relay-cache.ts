@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { Redis } from 'ioredis';
+import type { ProductStorageEntry } from './relay.contract';
 
 /**
  * ADR-BE-22 — the product session cache and the single-flight lock, as keys and nothing else.
@@ -79,6 +80,8 @@ export function relayTtlSeconds(
 export type CachedProductSession = {
   /** The product's own `name=value` cookie pairs, exactly as the product set them. */
   readonly cookies: readonly string[];
+  /** Browser-storage entries for a SPA session, when the product does not use a cookie. */
+  readonly storage?: readonly ProductStorageEntry[];
   readonly cachedAt: number;
 };
 
@@ -96,8 +99,13 @@ export async function readCachedSession(
     const cookies = Array.isArray(parsed.cookies)
       ? parsed.cookies.filter((cookie): cookie is string => typeof cookie === 'string')
       : [];
-    if (cookies.length === 0) return null;
-    return { cookies, cachedAt: typeof parsed.cachedAt === 'number' ? parsed.cachedAt : 0 };
+    const storage = Array.isArray(parsed.storage) ? parsed.storage.filter(isStorageEntry) : [];
+    if (cookies.length === 0 && storage.length === 0) return null;
+    return {
+      cookies,
+      ...(storage.length > 0 ? { storage } : {}),
+      cachedAt: typeof parsed.cachedAt === 'number' ? parsed.cachedAt : 0,
+    };
   } catch {
     return null;
   }
@@ -109,14 +117,30 @@ export async function writeCachedSession(
   subjectIdpId: string,
   cookies: readonly string[],
   ttlSeconds: number,
+  storage: readonly ProductStorageEntry[] = [],
 ): Promise<void> {
   // `0` is the "no safe lifetime" answer from `relayTtlSeconds`; `EX 0` is an error in Redis and a
   // session that outlives its product session is worse than a cold launch.
-  if (ttlSeconds <= 0 || cookies.length === 0) return;
-  const payload: CachedProductSession = { cookies, cachedAt: Date.now() };
+  if (ttlSeconds <= 0 || (cookies.length === 0 && storage.length === 0)) return;
+  const payload: CachedProductSession = {
+    cookies,
+    ...(storage.length > 0 ? { storage } : {}),
+    cachedAt: Date.now(),
+  };
   await redis
     .set(relaySessionKey(instanceId, subjectIdpId), JSON.stringify(payload), 'EX', ttlSeconds)
     .catch(() => undefined);
+}
+
+/** A browser-storage entry written by the relay itself; malformed cache rows are dropped. */
+function isStorageEntry(value: unknown): value is ProductStorageEntry {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as { key?: unknown; value?: unknown };
+  return (
+    typeof candidate.key === 'string' &&
+    candidate.key.length > 0 &&
+    typeof candidate.value === 'string'
+  );
 }
 
 export async function dropCachedSession(

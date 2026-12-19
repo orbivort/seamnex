@@ -64,9 +64,16 @@ export function createRelayApp(
           routeHost,
           publicOrigin: publicOriginFor(config, routeHost),
         });
-        // `relayed` and `reused` carry cookies; `skipped` and `failed` carry the fallback. The
-        // reason is already audited by the service; nothing about it belongs in the response.
-        return outcome.kind === 'relayed' || outcome.kind === 'reused' ? outcome.cookies : [];
+        // `relayed` and `reused` carry cookies and/or browser storage; `skipped` and `failed`
+        // carry neither. The reason is already audited by the service; nothing about it belongs in
+        // the response.
+        if (outcome.kind === 'relayed' || outcome.kind === 'reused') {
+          return {
+            cookies: outcome.cookies,
+            ...(outcome.storage === undefined ? {} : { storage: outcome.storage }),
+          };
+        }
+        return { cookies: [] };
       },
     });
   });

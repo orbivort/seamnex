@@ -114,6 +114,17 @@ describe('spawnProcess', () => {
     expect(result.truncated).toBe(true);
   });
 
+  it('cuts a capped tail at a line boundary when the window starts mid-line', async () => {
+    const { done } = spawnProcess('sh', [], { maxOutputBytes: 6 });
+    child.stdout.emit('data', Buffer.from('abc\nde'));
+    child.stdout.emit('data', Buffer.from('fgh'));
+    child.emit('close', 0);
+
+    const result = await done;
+    expect(result.stdout).toBe('defgh');
+    expect(result.truncated).toBe(true);
+  });
+
   it('writes the provided input and closes stdin', () => {
     spawnProcess('cat', [], { input: 'payload' });
     expect(child.stdin.ended).toBe('payload');
@@ -186,6 +197,87 @@ describe('spawnProcess', () => {
 
     controller.abort();
     expect(child.kill).not.toHaveBeenCalled();
+  });
+});
+
+describe('line streaming', () => {
+  it('delivers complete lines as they arrive, from both streams, and flushes the final partial line', async () => {
+    const lines: Array<[string, string]> = [];
+    const { done } = spawnProcess('sh', [], {
+      onLine: (line, stream) => {
+        lines.push([stream, line]);
+      },
+    });
+
+    child.stdout.emit('data', Buffer.from('first\nsec'));
+    child.stderr.emit('data', Buffer.from('warn\n'));
+    child.stdout.emit('data', Buffer.from('ond\r\n'));
+    child.stdout.emit('data', Buffer.from('tail without newline'));
+    child.emit('close', 0);
+
+    await done;
+    expect(lines).toEqual([
+      ['stdout', 'first'],
+      ['stderr', 'warn'],
+      ['stdout', 'second'],
+      ['stdout', 'tail without newline'],
+    ]);
+  });
+
+  it('serializes async callbacks and waits for them before resolving', async () => {
+    const delivered: string[] = [];
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let doneResolved = false;
+
+    const { done } = spawnProcess('sh', [], {
+      onLine: async (line) => {
+        if (line === 'first') await gate;
+        delivered.push(line);
+      },
+    });
+
+    child.stdout.emit('data', Buffer.from('first\nsecond\n'));
+    child.emit('close', 0);
+    void done.then(() => {
+      doneResolved = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(doneResolved).toBe(false);
+    expect(delivered).toEqual([]);
+
+    release?.();
+    await done;
+    expect(delivered).toEqual(['first', 'second']);
+  });
+
+  it('swallows a failing line callback so the process result still settles', async () => {
+    const { done } = spawnProcess('sh', [], {
+      onLine: () => {
+        throw new Error('log store down');
+      },
+    });
+    child.stdout.emit('data', Buffer.from('hello\n'));
+    child.emit('close', 0);
+
+    await expect(done).resolves.toMatchObject({ code: 0, stdout: 'hello\n' });
+  });
+
+  it('does not deliver blank or whitespace-only lines to the line callback', async () => {
+    const lines: string[] = [];
+    const { done } = spawnProcess('sh', [], {
+      onLine: (line) => {
+        lines.push(line);
+      },
+    });
+    child.stdout.emit('data', Buffer.from('first\n\n   \n\nsecond\n'));
+    child.emit('close', 0);
+
+    await done;
+    expect(lines).toEqual(['first', 'second']);
   });
 });
 

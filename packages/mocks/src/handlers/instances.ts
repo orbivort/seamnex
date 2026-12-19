@@ -598,11 +598,24 @@ export const instanceHandlers = [
     /*
      * NFR-4.6: the verdict travels with the digest. `null` — not omitted — means "this digest was
      * never scanned", which the security tab renders as such rather than as a pass.
+     *
+     * `imageName` names the repository so a multi-service instance's rows stay distinguishable.
      */
     const scans = imageScanSummaries(instance.id);
+    const serviceRef = getState().instanceDetails[instance.id]?.services.find(
+      (service) => service.imageDigest === instance.imageDigest,
+    )?.imageRef;
+    const reference = serviceRef ?? `${instance.slug}:${instance.currentVersion}`;
+    const withoutDigest = reference.split('@')[0] ?? '';
+    const separator = withoutDigest.lastIndexOf(':');
+    const imageName =
+      separator > withoutDigest.lastIndexOf('/')
+        ? withoutDigest.slice(0, separator)
+        : withoutDigest;
     return HttpResponse.json([
       {
         digest: instance.imageDigest,
+        imageName,
         version: instance.currentVersion,
         state: 'current',
         builtAt: instance.createdAt,
@@ -611,6 +624,7 @@ export const instanceHandlers = [
       },
       {
         digest: 'sha256:1c7a04e9b25d83f6a0e1c47d92b38f50c6a1d7e4b92f038c6d51e8a04b7c3a91',
+        imageName,
         version: instance.availableVersion ?? instance.currentVersion,
         state: 'previous',
         builtAt: at(-14 * 24 * 60),

@@ -29,7 +29,9 @@ platform/upstream
 # `.git` and `node_modules` by default, so without this every format run walks the working copy.
 .svn
 
-# Build and tooling output.
+# Build and tooling output. Prettier expands `.` before applying this file, so `temp` is also
+# excluded on the command line in `package.json`: a runtime cache directory it cannot read (for
+# example a container-owned `temp/trivy-cache`) would otherwise abort the whole format run.
 **/dist
 **/dist-demo
 **/dist-pages

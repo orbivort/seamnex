@@ -89,6 +89,40 @@ const PER_ENTRY: Readonly<Record<string, Partial<Record<SignInShape, SignInPath>
     },
   },
   /*
+   * Atomic CRM — the sixth relayed product. The sign-in identity is a GoTrue email account and the
+   * profile is a non-administrative sales row; the platform signs in through GoTrue's password
+   * grant and plants the resulting browser session storage at launch. Rotation re-passwords the
+   * account and offboarding bans it rather than deleting the row.
+   */
+  'D01-03': {
+    local: {
+      note: 'The platform signs you in and gates the route, then signs you in to Atomic CRM with an account it created for you, so Atomic CRM does not ask for a second password. The account is non-administrative, one per person; the platform rotates its password monthly and deactivates it when your access ends. It is not your single sign-on password and it grants nothing outside this product.',
+      clicks: 2,
+    },
+  },
+  /*
+   * Dolibarr — the seventh relayed product. The platform drives its own login form and manages a
+   * non-administrator account with no permissions by default; rotation changes the password on the
+   * user card and offboarding deactivates the account by status.
+   */
+  'D06-02': {
+    local: {
+      note: 'The platform signs you in and gates the route, then signs you in to Dolibarr with an account it created for you, so Dolibarr does not ask for a second password. The account is non-administrative with no permissions by default, one per person; the platform rotates its password monthly and deactivates it when your access ends. It is not your single sign-on password and it grants nothing outside this product.',
+      clicks: 2,
+    },
+  },
+  /*
+   * Krayin CRM — the fifth relayed product. Krayin has no inbound REST API, so the platform drives
+   * its admin sign-in form and manages a least-privilege Relay role with dashboard-only access.
+   * The account keeps its row on offboarding and is deactivated by status.
+   */
+  'D01-02': {
+    local: {
+      note: 'The platform signs you in and gates the route, then signs you in to Krayin CRM with an account it created for you, so Krayin CRM does not ask for a second password. The account is non-administrative with dashboard-only access, one per person; the platform rotates its password monthly and deactivates it when your access ends. It is not your single sign-on password and it grants nothing outside this product.',
+      clicks: 2,
+    },
+  },
+  /*
    * Metabase — the fourth relayed product. Its login is an email address rather than a username, so
    * the platform creates a product-local account and signs in with that address. The account is
    * non-administrative, the password is rotated on the same schedule as the others, and offboarding
@@ -110,6 +144,17 @@ const PER_ENTRY: Readonly<Record<string, Partial<Record<SignInShape, SignInPath>
     // redirect, and the account is provisioned on first use.
     'native-oidc': {
       note: 'OpenProject offers "Sign in with Keycloak"; that click is the only redirect, and the account is created on first use. Administrators keep a local password as the break-glass path if the provider is unavailable.',
+      clicks: 2,
+    },
+  },
+  /*
+   * Redash — the eighth relayed product. The platform drives its own login form and manages a
+   * non-administrative account; rotation changes the password in place and offboarding sets the
+   * account's `disabled_at` rather than deleting the row, keeping the person's query history.
+   */
+  'D11-02': {
+    local: {
+      note: 'The platform signs you in and gates the route, then signs you in to Redash with an account it created for you, so Redash does not ask for a second password. The account is non-administrative, one per person; the platform rotates its password monthly and disables it when your access ends. It is not your single sign-on password and it grants nothing outside this product.',
       clicks: 2,
     },
   },

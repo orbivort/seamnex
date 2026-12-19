@@ -42,6 +42,53 @@ describe('signInPathFor', () => {
     expect(signInPathFor('D9', 'forwarded')).toEqual(signInPathFor('D3', 'forwarded'));
   });
 
+  it('describes Atomic CRM as a relayed product with a platform-managed account', () => {
+    const local = signInPathFor('D01-03', 'local');
+    expect(local.clicks).toBe(2);
+    expect(local.note).not.toMatch(/never stores|provisioned outside/);
+    expect(local.note).toMatch(/does not ask for a second password/);
+    expect(local.note).toMatch(/non-administrative/);
+    expect(local.note).toMatch(/rotated.*monthly|rotates its password monthly/);
+    expect(local.note).toMatch(/deactivates it/);
+    expect(signInPathFor('D01-03', 'forwarded')).toEqual(signInPathFor('D3', 'forwarded'));
+  });
+
+  it('describes Krayin CRM as a relayed product with a platform-managed account', () => {
+    const local = signInPathFor('D01-02', 'local');
+    expect(local.clicks).toBe(2);
+    expect(local.note).not.toMatch(/never stores|provisioned outside/);
+    expect(local.note).toMatch(/does not ask for a second password/);
+    expect(local.note).toMatch(/non-administrative/);
+    expect(signInPathFor('D01-02', 'forwarded')).toEqual(signInPathFor('D3', 'forwarded'));
+  });
+
+  it('describes Dolibarr as a relayed product with a platform-managed account', () => {
+    const local = signInPathFor('D06-02', 'local');
+    expect(local.clicks).toBe(2);
+    expect(local.note).not.toMatch(/never stores|provisioned outside/);
+    expect(local.note).toMatch(/does not ask for a second password/);
+    expect(local.note).toMatch(/non-administrative/);
+    expect(local.note).toMatch(/no permissions by default/);
+    expect(local.note).toMatch(/rotates its password monthly/);
+    expect(local.note).toMatch(/deactivates it/);
+    expect(signInPathFor('D06-02', 'forwarded')).toEqual(signInPathFor('D3', 'forwarded'));
+  });
+
+  it('describes Redash as a relayed product with a platform-managed account', () => {
+    const local = signInPathFor('D11-02', 'local');
+    expect(local.clicks).toBe(2);
+    expect(local.note).not.toMatch(/never stores|provisioned outside/);
+    expect(local.note).toMatch(/does not ask for a second password/);
+    expect(local.note).toMatch(/Redash/);
+    expect(local.note).toMatch(/non-administrative/);
+    expect(local.note).toMatch(/rotates its password monthly/);
+    expect(local.note).toMatch(/disables it/);
+    expect(signInPathFor('D11-02', 'forwarded')).toEqual(signInPathFor('D3', 'forwarded'));
+    // The legacy D11 spelling stays on Metabase's override; Redash is the distinct D11-02 entry.
+    expect(signInPathFor('D11', 'local')).toEqual(signInPathFor('D11-01', 'local'));
+    expect(signInPathFor('D11', 'local').note).toMatch(/Metabase/);
+  });
+
   it('describes OrangeHRM as a relayed product, not one with an outside credential', () => {
     const local = signInPathFor('D7', 'local');
     expect(local.clicks).toBe(2);

@@ -106,7 +106,7 @@ export class CatalogSyncServiceImpl implements CatalogSyncService {
         code: 'SOURCE_REF_REQUIRED',
         detail:
           'No ref was supplied and SEAMNEX_CATALOG_SOURCE_REF is unset, so the sync would have to guess a revision.',
-        remediation: 'Name the tag to fetch, e.g. `catalog-2026.11.0`.',
+        remediation: 'Name the tag to fetch, e.g. `catalog-2026.12.0`.',
       });
     }
     if (!REF_PATTERN.test(ref) || ref.startsWith('refs/heads/')) {

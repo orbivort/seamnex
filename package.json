@@ -4,7 +4,7 @@
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",
-  "description": "Seamnex — self-hosted FOSS domain platform: portal, operator console and control plane",
+  "description": "Seamnex — self-hosted business app operations platform: portal, operator console and control plane",
   "packageManager": "pnpm@11.21.0",
   "engines": {
     "node": ">=24.15.0 <25"
@@ -71,8 +71,8 @@
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint && eslint --max-warnings=0 \"scripts/**/*.mjs\" \"*.mjs\"",
     "stylelint": "turbo run stylelint",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format": "prettier --write . \"!temp\"",
+    "format:check": "prettier --check . \"!temp\"",
     "test": "turbo run test",
     "test:coverage": "turbo run test:coverage",
     "test:workspace": "vitest run",

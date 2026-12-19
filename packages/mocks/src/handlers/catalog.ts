@@ -75,7 +75,7 @@ export const catalogHandlers = [
         'SOURCE_REF_NOT_FOUND',
         'The source has no such tag',
         `The source has no tag "${ref}".`,
-        'Use catalog-2026.11.0, or name a tag that exists in the mirror.',
+        'Use catalog-2026.12.0, or name a tag that exists in the mirror.',
       );
     }
 

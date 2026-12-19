@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { resolveComposeFile } from './lib/compose-file.mjs';
 import { ensureEdgeCertificate } from './lib/edge-cert.mjs';
@@ -91,6 +91,9 @@ const log = (message) => process.stdout.write(`[compose] ${message}\n`);
 // password.
 if (!existsSync(envPath)) {
   copyFileSync(join(root, production ? '.env.production.example' : '.env.example'), envPath);
+  // `.env` carries every credential the stack is given, so a seeded copy is not group- or
+  // world-readable even before an operator has edited it.
+  chmodSync(envPath, 0o600);
   if (production) {
     process.stderr.write(
       '[compose] created .env from .env.production.example. Every [required] value is a placeholder; ' +

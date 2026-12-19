@@ -50,6 +50,20 @@ const DERIVATIONS: Readonly<Record<string, Derivation>> = {
   }),
 
   /**
+   * Krayin CRM. The URL is written to Laravel's `APP_URL` on every start and is the base for
+   * redirects, links and the Secure-cookie decision; the catalog default names the deployment it
+   * was verified against (`krayin.seamnex.localhost`), not this instance's route.
+   */
+  'D01-02': (context) => ({ KRAYIN_APP_URL: origin(context) }),
+
+  /**
+   * Atomic CRM. The public origin is the base of GoTrue's issuer and redirect URLs, the browser's
+   * runtime config and the Edge Functions' public URL; the catalog default names the deployment it
+   * was verified against (`atomic-crm.seamnex.localhost`), not this instance's route.
+   */
+  'D01-03': (context) => ({ ATOMIC_CRM_PUBLIC_URL: origin(context) }),
+
+  /**
    * Mautic. Same reasoning as D1: the site URL is the base of every link the product mails out, and
    * the catalog default names one deployment's route.
    */
@@ -78,6 +92,13 @@ const DERIVATIONS: Readonly<Record<string, Derivation>> = {
   }),
 
   /**
+   * Dolibarr. `DOLI_URL_ROOT` is written into `conf.php` (`$dolibarr_main_url_root`) on start and
+   * is the base of its links and login redirects; the catalog default names the deployment it was
+   * verified against (`dolibarr.seamnex.localhost`), not this instance's route.
+   */
+  'D06-02': (context) => ({ DOLI_URL_ROOT: origin(context) }),
+
+  /**
    * OpenProject. `OPENPROJECT_HOST__NAME` is copied into Rails' `config.hosts` and Apache's
    * `ServerName`, and the platform's relay reaches the product by container alias with the *public*
    * host in the `Host` header. A catalog default that disagrees with the route is therefore not a
@@ -95,6 +116,13 @@ const DERIVATIONS: Readonly<Record<string, Derivation>> = {
    * stale value surfaces days later as a reset link that points at another host.
    */
   'D11-01': (context) => ({ MB_SITE_URL: origin(context) }),
+
+  /**
+   * Redash. `REDASH_HOST` is the base of every absolute link it emits (invitations, password
+   * resets), and the catalog default names the deployment it was verified against
+   * (`redash.seamnex.localhost`), not this instance's route.
+   */
+  'D11-02': (context) => ({ REDASH_HOST: origin(context) }),
 };
 
 export function derivedEnvValues(context: DerivedEnvContext): Record<string, string> {

@@ -9,6 +9,12 @@ describe('portal launcher', () => {
     render(<App />);
 
     expect(await screen.findByText(/Welcome back, Staff User/i)).toBeDefined();
+    expect(
+      await screen.findByText(
+        /Sign in once to the portal; each app states the sign-in it requires/i,
+      ),
+    ).toBeDefined();
+    expect(screen.queryByText(/You are signed in once/i)).toBeNull();
     expect(await screen.findByText('EspoCRM')).toBeDefined();
     expect(await screen.findByText('OpenProject')).toBeDefined();
     expect(screen.queryByText('Mautic')).toBeNull();

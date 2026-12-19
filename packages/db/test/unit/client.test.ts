@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Pool } from 'pg';
-import { FakePgPool } from '../fakes';
+import { FakePgClient, FakePgPool } from '../fakes';
 import {
   CONNECTION_TIMEOUT_MS,
   IDLE_IN_TRANSACTION_TIMEOUT_MS,
@@ -9,6 +9,7 @@ import {
   createPool,
   elapsedMs,
   probeDatabase,
+  withEphemeralClient,
 } from '../../src/client';
 
 /**
@@ -16,10 +17,14 @@ import {
  * to construct a `Pool` (ADR-BE-04), so the socket never needs to exist to assert what it is
  * configured with.
  */
-vi.mock('pg', async () => ({ Pool: (await import('../fakes')).FakePgPool }));
+vi.mock('pg', async () => {
+  const fakes = await import('../fakes');
+  return { Pool: fakes.FakePgPool, Client: fakes.FakePgClient };
+});
 
 beforeEach(() => {
   FakePgPool.reset();
+  FakePgClient.reset();
 });
 
 describe('createPool', () => {
@@ -93,6 +98,129 @@ describe('createPool', () => {
   it('swallows an idle-client error when no sink was supplied', () => {
     createPool({ connectionString: 'postgres://seamnex:seamnex@localhost:5432/seamnex' });
     expect(() => FakePgPool.last().emitError(new Error('ECONNRESET'))).not.toThrow();
+  });
+});
+
+const ephemeralOptions = {
+  host: 'seamnex-atomic-crm3-db-1',
+  port: 5432,
+  database: 'postgres',
+  user: 'postgres',
+  password: 'db-password-1',
+} as const;
+
+describe('withEphemeralClient', () => {
+  it('connects with only the required fields when no optional settings are supplied', async () => {
+    const result = await withEphemeralClient(ephemeralOptions, async (client) => {
+      expect(client).toBe(FakePgClient.last());
+      expect(FakePgClient.last().connected).toBe(true);
+      return 'operation-result';
+    });
+
+    expect(result).toBe('operation-result');
+    expect(FakePgClient.last().config).toEqual({
+      host: 'seamnex-atomic-crm3-db-1',
+      port: 5432,
+      database: 'postgres',
+      user: 'postgres',
+      password: 'db-password-1',
+    });
+    expect(FakePgClient.last().config).not.toHaveProperty('connectionTimeoutMillis');
+    expect(FakePgClient.last().config).not.toHaveProperty('query_timeout');
+    expect(FakePgClient.last().config).not.toHaveProperty('statement_timeout');
+    expect(FakePgClient.last().config).not.toHaveProperty('application_name');
+    expect(FakePgClient.last().connectCalls).toBe(1);
+    expect(FakePgClient.last().endCalls).toBe(1);
+    expect(FakePgClient.last().ended).toBe(true);
+  });
+
+  it('maps optional timeouts to pg config keys and passes the application name', async () => {
+    await withEphemeralClient(
+      {
+        ...ephemeralOptions,
+        connectionTimeoutMs: 1_500,
+        queryTimeoutMs: 2_500,
+        statementTimeoutMs: 3_500,
+        applicationName: 'seamnex-relay',
+      },
+      async () => undefined,
+    );
+
+    expect(FakePgClient.last().config).toEqual({
+      host: 'seamnex-atomic-crm3-db-1',
+      port: 5432,
+      database: 'postgres',
+      user: 'postgres',
+      password: 'db-password-1',
+      connectionTimeoutMillis: 1_500,
+      query_timeout: 2_500,
+      statement_timeout: 3_500,
+      application_name: 'seamnex-relay',
+    });
+  });
+
+  it('throws a connect failure before invoking the callback and does not close the socket', async () => {
+    const connectFailure = new Error('connect ECONNREFUSED 127.0.0.1:5432');
+    const connect = vi
+      .spyOn(FakePgClient.prototype, 'connect')
+      .mockRejectedValueOnce(connectFailure);
+    const fn = vi.fn(async () => 'never');
+
+    await expect(withEphemeralClient(ephemeralOptions, fn)).rejects.toBe(connectFailure);
+
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(fn).not.toHaveBeenCalled();
+    expect(FakePgClient.last().endCalls).toBe(0);
+  });
+
+  it('closes the socket and rethrows when the callback fails', async () => {
+    const operationFailure = new Error('query failed');
+    const fn = vi.fn(() => Promise.reject(operationFailure));
+
+    await expect(withEphemeralClient(ephemeralOptions, fn)).rejects.toBe(operationFailure);
+
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(FakePgClient.last().connectCalls).toBe(1);
+    expect(FakePgClient.last().endCalls).toBe(1);
+    expect(FakePgClient.last().ended).toBe(true);
+  });
+
+  it('keeps the callback result when closing the socket fails', async () => {
+    const end = vi
+      .spyOn(FakePgClient.prototype, 'end')
+      .mockRejectedValueOnce(new Error('socket already closed'));
+
+    await expect(
+      withEphemeralClient(ephemeralOptions, async () => 'operation-result'),
+    ).resolves.toBe('operation-result');
+
+    expect(end).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the callback error when closing the socket also fails', async () => {
+    const operationFailure = new Error('operation failed');
+    const end = vi
+      .spyOn(FakePgClient.prototype, 'end')
+      .mockRejectedValueOnce(new Error('socket already closed'));
+
+    await expect(
+      withEphemeralClient(ephemeralOptions, () => Promise.reject(operationFailure)),
+    ).rejects.toBe(operationFailure);
+
+    expect(end).toHaveBeenCalledTimes(1);
+  });
+
+  it('propagates a synchronous callback throw after closing the socket', async () => {
+    const operationFailure = new Error('synchronous failure');
+
+    await expect(
+      withEphemeralClient(ephemeralOptions, () => {
+        throw operationFailure;
+      }),
+    ).rejects.toBe(operationFailure);
+
+    expect(FakePgClient.last().endCalls).toBe(1);
+    expect(FakePgClient.last().ended).toBe(true);
   });
 });
 

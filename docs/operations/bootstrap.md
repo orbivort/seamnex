@@ -136,14 +136,14 @@ clean host therefore serves an empty catalogue until this step runs, and the boo
 so. Fetch a tag through the API — the same operation the console offers:
 
 ```bash
-SEAMNEX_API_TOKEN=<R1 token> pnpm catalog:sync --ref catalog-2026.11.0
+SEAMNEX_API_TOKEN=<R1 token> pnpm catalog:sync --ref catalog-2026.12.0
 ```
 
 With no token, use Catalog → "Sync from source" after the console is up. On an air-gapped host, place a
 checkout and project it instead; nothing needs a network:
 
 ```bash
-git clone --depth 1 --branch catalog-2026.11.0 https://github.com/orbivort/seamnex-catalog temp/catalog-repo
+git clone --depth 1 --branch catalog-2026.12.0 https://github.com/orbivort/seamnex-catalog temp/catalog-repo
 pnpm db:seed            # the documents, into an empty catalogue
 pnpm catalog:project    # the environment declarations
 ```
@@ -172,8 +172,8 @@ limitation, not a hidden convenience — see [what this does not do](#what-this-
 ### 5. Deploy one product
 
 This is S-9's second half and AC-19's evidence. From the console: **Deployments → New deployment**,
-choose a catalogue entry (the tag acquired in step 3 declares six — `D01-01`, `D02-01`, `D06-01`,
-`D07-01`, `D09-01`, `D11-01`), accept the plan and watch the job.
+choose a catalogue entry (the current catalogue declares eight — `D01-02`, `D01-03`, `D02-01`,
+`D06-01`, `D06-02`, `D07-01`, `D09-01`, `D11-02`), accept the plan and watch the job.
 
 A deployment that reaches `succeeded` proves the whole path: catalogue, render, policy, Docker, edge
 routing and the job queue. A deployment that stalls at `Resolve source` usually means the runtime

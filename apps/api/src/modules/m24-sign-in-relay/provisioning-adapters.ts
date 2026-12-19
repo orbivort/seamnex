@@ -4,6 +4,10 @@ import { ProductApiClient } from './product-api.client';
 import { OrangeHrmApiClient } from './adapters/orangehrm-api';
 import { MauticApiClient } from './adapters/mautic-api';
 import { MetabaseApiClient } from './adapters/metabase-api';
+import { KrayinApiClient } from './adapters/krayin-api';
+import { AtomicCrmApiClient } from './adapters/atomic-crm-api';
+import { DolibarrApiClient } from './adapters/dolibarr-api';
+import { RedashApiClient } from './adapters/redash-api';
 import type { ProductProvisioningAdapter } from './provisioning-adapter';
 
 /**
@@ -26,12 +30,20 @@ export class ProductApiAdapters {
     @Inject(OrangeHrmApiClient) orangehrm: OrangeHrmApiClient,
     @Inject(MauticApiClient) mautic: MauticApiClient,
     @Inject(MetabaseApiClient) metabase: MetabaseApiClient,
+    @Inject(KrayinApiClient) krayin: KrayinApiClient,
+    @Inject(AtomicCrmApiClient) atomicCrm: AtomicCrmApiClient,
+    @Inject(DolibarrApiClient) dolibarr: DolibarrApiClient,
+    @Inject(RedashApiClient) redash: RedashApiClient,
   ) {
     this.byEntry = new Map<string, ProductProvisioningAdapter>([
       ['D09-01', openproject],
       ['D07-01', orangehrm],
       ['D02-01', mautic],
       ['D11-01', metabase],
+      ['D01-02', krayin],
+      ['D01-03', atomicCrm],
+      ['D06-02', dolibarr],
+      ['D11-02', redash],
     ]);
   }
 

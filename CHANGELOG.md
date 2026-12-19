@@ -1,7 +1,7 @@
 # Changelog
 
-All notable changes to **Seamnex** — a self-hosted, open-source platform that gives a small business one
-identity, one portal and one operator console for the products it runs — are recorded here.
+All notable changes to **Seamnex** — a self-hosted, open-source business app operations platform that
+makes a small or medium-sized business's curated app portfolio accountable — are recorded here.
 
 Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) · Versioning:
 [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) · Licence: [GPL-3.0-only](LICENSE). The
@@ -73,6 +73,26 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 
 ### Fixed
 
+- **A readiness probe no longer follows a redirect out of its budget** (`FR-1.8`, `FR-1.32`) —
+  busybox `wget` followed a relative `Location` by retrying for about 8 s. The probe now sends one
+  `HTTP/1.0` request over `nc`, stops at the status and `Location` headers, never follows the
+  redirect, and still fails a 5xx or a port that answers nothing.
+- **Cancelling a job during readiness verification settles the instance** (`FR-1.6`, `FR-1.8`) —
+  the verify loop ignored the cancellation until its deadline expired, leaving the instance in
+  `verifying` while the job row was already `cancelled` and every lifecycle action was disabled. The
+  loop now returns when cancelled, so the worker marks the step skipped and moves the instance to
+  `failed` like a cancel between stages.
+- **The capacity board stops quoting a WSL virtual disk as host storage** — WSL exposes its ext4 root
+  as a sparse VHDX, so `statfs` reported the disk's 1 TB ceiling and every unallocated byte as free:
+  the board showed 935.9 GB free on a volume with 330.1 GB left, and admission would have allowed
+  906 GB of instance data into it. The host probe now caps the disk pool at what the volume behind the
+  virtual disk can still hold when that volume is visible (`FR-4.5`).
+- **A live product no longer reads as idle** — per-instance CPU below one percent renders
+  `<0.01 vCPU used · <1 %` instead of `0.00 vCPU` and `0 %`, while a genuine zero still reads as zero
+  (`FR-4.5`, `AC-39`).
+- **The capacity outlook says what it is** — the 14-day panel no longer claims "known upcoming
+  deployments"; it names the flat daily allowance it extrapolates and states that nothing scheduled
+  feeds the line.
 - **Every filesystem setting resolves from the repository root** — the root-key, Keycloak
   admin-secret, SSO-probe password and stub-directory settings join the paths that
   `apps/api/src/config/config.ts` already normalised, so the documented `./temp/…` values in
@@ -94,6 +114,12 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
   alone, and `NFR-4.6` stays in the source comment.
 - **Navigation under a subpath** — the shell's sign-in redirects now carry `VITE_BASE_PATH`, so the
   GitHub Pages build returns to `/seamnex/sign-in` and `/seamnex/` instead of a host 404.
+- **The image security list keeps concurrent images apart** — `current` now means a digest a service
+  is running, `previous` only a retained rollback artefact, and `available` a scanned candidate that
+  never started.
+- **A long build no longer looks stalled on the job screen** (`FR-1.10`, `AC-32`) — Build output
+  now streams line by line, the progress label names the running step and its elapsed time,
+  and a log quiet for more than 30 seconds explains that the step is still running.
 
 ## [0.2.0] - 2026-11-27
 

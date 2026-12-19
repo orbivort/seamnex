@@ -21,9 +21,17 @@ import {
   StatusPill,
   buttonVariants,
 } from '@seamnex/ui';
-import { cn, formatRelative } from '@seamnex/utils';
+import { cn, formatElapsed, formatRelative } from '@seamnex/utils';
 import { QueryError } from '@seamnex/shell';
 import { useSession } from '../../session';
+
+const QUIET_LOG_THRESHOLD_MS = 30_000;
+
+function quietExplanation(stepName: string | null): string {
+  return stepName !== null && /build/i.test(stepName)
+    ? 'Docker can stay quiet while it downloads base layers or runs a build step.'
+    : 'Long steps can stay quiet while they wait on an external process.';
+}
 
 function StepIcon({
   state,
@@ -71,6 +79,13 @@ export function JobProgressPanel({
    */
   const actionError = cancel.error ?? retry.error;
   const logRef = useRef<HTMLDivElement | null>(null);
+  // A live elapsed clock and last-output age are what separate "still working" from "frozen".
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!live) return;
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [live]);
 
   const logLines = logs.data ?? [];
   // Keyed on the sequence number, not the array length: the log is capped, so its length stops
@@ -123,6 +138,40 @@ export function JobProgressPanel({
   const state = JOB_STATE_LABELS[data.state];
   const terminal =
     data.state === 'succeeded' || data.state === 'failed' || data.state === 'cancelled';
+  const runningStep = data.steps.find((step) => step.state === 'running') ?? null;
+  const stepStartedAt = runningStep?.startedAt ?? data.startedAt;
+  const stepElapsedMs =
+    stepStartedAt === null || stepStartedAt === undefined
+      ? null
+      : Math.max(0, now - Date.parse(stepStartedAt));
+  const stepElapsed =
+    stepElapsedMs !== null && Number.isFinite(stepElapsedMs) ? formatElapsed(stepElapsedMs) : null;
+  const progressLabel =
+    data.state === 'running'
+      ? runningStep
+        ? `Step ${runningStep.seq} of ${data.steps.length} · ${runningStep.name}${stepElapsed ? ` · ${stepElapsed}` : ''}`
+        : stepElapsed
+          ? `Starting · ${stepElapsed}`
+          : 'Starting'
+      : state.label;
+
+  const lastLine = logLines[logLines.length - 1];
+  const lastOutputAt = lastLine === undefined ? null : Date.parse(lastLine.ts);
+  const quietMs =
+    live && lastOutputAt !== null && Number.isFinite(lastOutputAt)
+      ? Math.max(0, now - lastOutputAt)
+      : null;
+  const quiet = quietMs !== null && quietMs >= QUIET_LOG_THRESHOLD_MS;
+  const lastOutputLabel =
+    quietMs === null ? null : quietMs < 1_000 ? 'just now' : `${formatElapsed(quietMs)} ago`;
+  const logSummary = [
+    `${logLines.length} lines`,
+    live ? 'live' : 'final',
+    ...(live
+      ? [lastOutputLabel === null ? 'waiting for output' : `last output ${lastOutputLabel}`]
+      : []),
+    '30-day retention',
+  ].join(' · ');
 
   return (
     <Panel>
@@ -175,7 +224,7 @@ export function JobProgressPanel({
         ) : null}
         <ProgressBar
           value={data.progress}
-          label={data.state === 'running' ? 'Applying plan' : state.label}
+          label={progressLabel}
           showValue
           tone={
             data.state === 'failed' ? 'danger' : data.state === 'succeeded' ? 'positive' : 'accent'
@@ -207,10 +256,7 @@ export function JobProgressPanel({
           <div className="min-w-0">
             <div className="mb-1 flex items-center justify-between gap-2">
               <span className="font-mono text-faint label-caps">Job log</span>
-              <span className="font-mono text-micro text-faint">
-                {logLines.length} lines · {live ? 'streaming, polling fallback' : 'final'} · 30-day
-                retention
-              </span>
+              <span className="font-mono text-micro text-faint">{logSummary}</span>
             </div>
             {/*
               `role="log"` without `aria-live`: the region is readable and navigable, but it no
@@ -250,6 +296,14 @@ export function JobProgressPanel({
                 </p>
               ))}
             </div>
+            {live && quiet && quietMs !== null ? (
+              <p className="mt-2 text-micro leading-snug text-muted">
+                {`No new output for ${formatElapsed(quietMs)}. `}
+                {runningStep
+                  ? `${runningStep.name} is still running — ${quietExplanation(runningStep.name)}`
+                  : `The job is still running — ${quietExplanation(null).toLowerCase()}`}
+              </p>
+            ) : null}
           </div>
         </div>
 

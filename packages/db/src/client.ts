@@ -1,4 +1,4 @@
-import { Pool, type PoolConfig } from 'pg';
+import { Client, Pool, type ClientConfig, type PoolConfig } from 'pg';
 
 /**
  * The only place a pool is created (ADR-BE-04). Modules receive a `ModuleDatabase`; they never
@@ -64,6 +64,54 @@ export function createPool(options: PoolOptions): Pool {
   // a sink, because a silent reconnect loop is indistinguishable from a slow database.
   pool.on('error', (error: Error) => options.onError?.(error));
   return pool;
+}
+
+/** An unpooled connection to another PostgreSQL database, used for one bounded operation. */
+export type EphemeralClientOptions = {
+  readonly host: string;
+  readonly port: number;
+  readonly database: string;
+  readonly user: string;
+  readonly password: string;
+  readonly connectionTimeoutMs?: number;
+  readonly queryTimeoutMs?: number;
+  readonly statementTimeoutMs?: number;
+  readonly applicationName?: string;
+};
+
+/**
+ * Opens one short-lived PostgreSQL client, runs `fn`, and always closes the socket.
+ *
+ * Product databases live outside the platform pool, so the driver stays inside `@seamnex/db` and
+ * callers receive only this bounded helper. A connect failure is thrown before `fn` runs; a close
+ * failure never replaces the operation's result or error.
+ */
+export async function withEphemeralClient<T>(
+  options: EphemeralClientOptions,
+  fn: (client: Client) => Promise<T>,
+): Promise<T> {
+  const config: ClientConfig = {
+    host: options.host,
+    port: options.port,
+    database: options.database,
+    user: options.user,
+    password: options.password,
+    ...(options.connectionTimeoutMs === undefined
+      ? {}
+      : { connectionTimeoutMillis: options.connectionTimeoutMs }),
+    ...(options.queryTimeoutMs === undefined ? {} : { query_timeout: options.queryTimeoutMs }),
+    ...(options.statementTimeoutMs === undefined
+      ? {}
+      : { statement_timeout: options.statementTimeoutMs }),
+    ...(options.applicationName === undefined ? {} : { application_name: options.applicationName }),
+  };
+  const client = new Client(config);
+  await client.connect();
+  try {
+    return await fn(client);
+  } finally {
+    await client.end().catch(() => undefined);
+  }
 }
 
 /** Readiness probe. Bounded by the pool's statement timeout; never throws. */

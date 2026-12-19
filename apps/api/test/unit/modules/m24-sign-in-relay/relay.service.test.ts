@@ -86,6 +86,11 @@ type Setup = {
   failureResetFails?: boolean;
   /** The route table knows nothing about this instance and host. */
   noRoute?: boolean;
+  /** The already-rendered route slug and host; OpenProject unless a test names another product. */
+  slug?: string;
+  routeHost?: string;
+  /** Browser-storage entries in the cached session instead of (or beside) cookies. */
+  cachedStorage?: readonly { readonly key: string; readonly value: string }[];
   /** The instance's rendered payload; `null` is a row written before a render. */
   payload?: Record<string, unknown> | null;
   /** The instance's lifecycle state, as the launch card's readiness read sees it. */
@@ -124,12 +129,12 @@ function setup(options: Setup = {}) {
         : [
             {
               auth_mode: options.authMode ?? 'fa_gate',
-              slug: 'openproject',
+              slug: options.slug ?? 'openproject',
               entry_key: options.entryKey ?? 'D09-01',
               payload: options.payload === undefined ? { httpPort: 80 } : options.payload,
               session_max_minutes:
                 options.sessionMaxMinutes === undefined ? 120 : options.sessionMaxMinutes,
-              host: 'openproject.localhost',
+              host: options.routeHost ?? 'openproject.localhost',
               state: options.instanceState ?? 'ready',
             },
           ],
@@ -149,13 +154,17 @@ function setup(options: Setup = {}) {
   ] as Route[]);
 
   const key = relaySessionKey('instance-1', 'subject-1');
-  const redis = cacheRedis(
-    options.cachedCookies === undefined
+  const cached =
+    options.cachedCookies === undefined && options.cachedStorage === undefined
       ? {}
       : {
-          [key]: JSON.stringify({ cookies: options.cachedCookies, cachedAt: 1 }),
-        },
-  );
+          [key]: JSON.stringify({
+            cookies: options.cachedCookies ?? [],
+            ...(options.cachedStorage === undefined ? {} : { storage: options.cachedStorage }),
+            cachedAt: 1,
+          }),
+        };
+  const redis = cacheRedis(cached);
   if (options.lockAvailable === false) {
     redis.set.mockImplementation(async () => null as unknown as string);
   }
@@ -391,6 +400,101 @@ describe('RelaySignInService', () => {
     expect(audit.append).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'relay.signin.reused' }),
     );
+  });
+
+  it('relays Atomic CRM into a Supabase browser-storage entry and caches it', async () => {
+    const { service, redis } = setup({
+      entryKey: 'D01-03',
+      entryKeys: 'D01-03',
+      slug: 'atomic-crm3',
+      routeHost: 'atomic-crm3.localhost',
+    });
+    const configJs =
+      'window._atomicCrmConfig = {"supabaseUrl":"http://atomic-crm3.localhost:8020","supabasePublishableKey":"sb_publishable_test"};\n';
+    const session = {
+      access_token: 'access-1',
+      refresh_token: 'refresh-1',
+      expires_in: 3600,
+      expires_at: 1_700_003_600,
+      token_type: 'bearer',
+      user: { id: 'u1', email: 'jdoe@atomic-crm3.localhost' },
+    };
+    productFetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === 'http://atomic-crm3:80/config.js') {
+        return respond({ status: 200, body: configJs });
+      }
+      if (url === 'http://atomic-crm3:80/auth/v1/token?grant_type=password') {
+        expect(init?.method).toBe('POST');
+        return respond({ status: 200, body: JSON.stringify(session) });
+      }
+      throw new Error(`unexpected product request: ${url}`);
+    });
+
+    const outcome = await service.attempt({
+      ...input,
+      routeHost: 'atomic-crm3.localhost',
+      publicOrigin: 'http://atomic-crm3.localhost:8020',
+    });
+
+    expect(outcome).toEqual({
+      kind: 'relayed',
+      cookies: [],
+      storage: [{ key: 'sb-atomic-crm3-auth-token', value: JSON.stringify(session) }],
+    });
+    const stored = JSON.parse(
+      redis.store.get(relaySessionKey(input.instanceId, input.subjectIdpId)) ?? '{}',
+    ) as { cookies?: string[]; storage?: unknown[] };
+    expect(stored.cookies).toEqual([]);
+    expect(stored.storage).toEqual([
+      { key: 'sb-atomic-crm3-auth-token', value: JSON.stringify(session) },
+    ]);
+  });
+
+  it('reuses a cached Atomic CRM browser session without opening the credential', async () => {
+    const storage = [
+      {
+        key: 'sb-atomic-crm3-auth-token',
+        value: JSON.stringify({
+          access_token: 'access-1',
+          refresh_token: 'refresh-1',
+          expires_in: 3600,
+          expires_at: 1_700_003_600,
+          token_type: 'bearer',
+          user: { id: 'u1', email: 'jdoe@atomic-crm3.localhost' },
+        }),
+      },
+    ];
+    const { service, secrets } = setup({
+      entryKey: 'D01-03',
+      entryKeys: 'D01-03',
+      slug: 'atomic-crm3',
+      routeHost: 'atomic-crm3.localhost',
+      cachedStorage: storage,
+    });
+    productFetchMock.mockImplementation(async (url: string) => {
+      if (url === 'http://atomic-crm3:80/config.js') {
+        return respond({
+          status: 200,
+          body: 'window._atomicCrmConfig = {"supabaseUrl":"http://atomic-crm3.localhost:8020","supabasePublishableKey":"sb_publishable_test"};\n',
+        });
+      }
+      if (url === 'http://atomic-crm3:80/auth/v1/user') {
+        return respond({
+          status: 200,
+          body: JSON.stringify({ email: 'jdoe@atomic-crm3.localhost' }),
+        });
+      }
+      throw new Error(`unexpected product request: ${url}`);
+    });
+
+    const outcome = await service.attempt({
+      ...input,
+      routeHost: 'atomic-crm3.localhost',
+      publicOrigin: 'http://atomic-crm3.localhost:8020',
+    });
+
+    expect(outcome).toEqual({ kind: 'reused', cookies: [], storage });
+    expect(secrets.open).not.toHaveBeenCalled();
   });
 
   it('signs in, caches the product cookie and audits a relayed outcome', async () => {

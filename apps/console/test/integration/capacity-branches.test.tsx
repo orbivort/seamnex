@@ -211,4 +211,66 @@ describe('capacity consumption bands', () => {
     expect(await screen.findByText(/Alert bands: CPU 75 %, memory 90 %, disk 85 %/)).toBeDefined();
     expect(screen.getByText(/CPU 75 %, memory 90 % and disk 85 %/)).toBeDefined();
   });
+
+  it('keeps a sub-percent measurement visible instead of rounding it to idle', async () => {
+    const snapshot = getState().capacity;
+    /*
+     * A live container using 6 millicores of a 4 vCPU shape is under 1 %: `toFixed(2)` printed
+     * "0.00 vCPU" and `Math.round` printed "0 %", so the row read as if the product held nothing.
+     * Exactly zero must still say zero — the difference between "measured nothing" and "not
+     * measured" is the point of this board.
+     */
+    const rows: InstanceCapacity[] = [
+      {
+        instanceId: 'inst-live',
+        entryKey: 'D09-01',
+        product: 'OpenProject',
+        slug: 'openproject',
+        state: 'ready',
+        cpuCores: 4,
+        memoryMb: 4096,
+        diskMb: 51200,
+        diskQuotaMb: 51200,
+        cpuConsumedMilli: 6,
+        memoryConsumedMb: 4,
+        diskConsumedMb: 0,
+        measuredAt: snapshot.ts,
+      },
+      {
+        instanceId: 'inst-idle',
+        entryKey: 'D01-01',
+        product: 'EspoCRM',
+        slug: 'espocrm',
+        state: 'ready',
+        cpuCores: 2,
+        memoryMb: 1024,
+        diskMb: 1000,
+        diskQuotaMb: 1000,
+        cpuConsumedMilli: 0,
+        memoryConsumedMb: 0,
+        diskConsumedMb: 0,
+        measuredAt: snapshot.ts,
+      },
+    ];
+    server.use(
+      http.get('/api/v1/capacity', () => HttpResponse.json({ ...snapshot, instanceUsage: rows })),
+    );
+
+    openAs('R1', '/capacity');
+    render(<App />);
+
+    const live = present(
+      await screen.findByRole('link', { name: /OpenProject/ }),
+      'the OpenProject row',
+    );
+    const liveCells = within(present(live.closest('tr'), 'the OpenProject table row'));
+    expect(liveCells.getByText('<0.01 vCPU used · <1 %')).toBeDefined();
+
+    const idle = present(await screen.findByRole('link', { name: /EspoCRM/ }), 'the EspoCRM row');
+    const idleCells = within(present(idle.closest('tr'), 'the EspoCRM table row'));
+    expect(idleCells.getByText('0.00 vCPU used · 0 %')).toBeDefined();
+
+    // The outlook is a flat allowance, not a reading of scheduled deployments; say so.
+    expect(screen.getByText(/flat daily allowance/)).toBeDefined();
+  });
 });

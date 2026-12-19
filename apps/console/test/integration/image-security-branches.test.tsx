@@ -17,6 +17,7 @@ const digest = (seed: string): string => `sha256:${seed.repeat(64).slice(0, 64)}
 
 const IMAGE = {
   digest: digest('a'),
+  imageName: 'espocrm/espocrm',
   version: '10.0.11',
   state: 'current',
   builtAt: '2026-10-20T09:00:00.000Z',
@@ -193,5 +194,33 @@ describe('image security tab branches', () => {
     expect(screen.getByText('high')).toBeDefined();
     // The identifier is text, not a link: the advisory has no page to open.
     expect(screen.getByText('GHSA-2m7v-9f5p-4c9r').closest('a')).toBeNull();
+  });
+
+  it('names each image and keeps several running images current at once', async () => {
+    // A multi-service instance runs product, database and cache images concurrently; the version
+    // alone does not identify the row, and more than one image is legitimately current.
+    server.use(
+      http.get('/api/v1/instances/:id/images', () =>
+        HttpResponse.json([
+          { ...IMAGE, imageName: 'espocrm/espocrm', version: '10.1.6', state: 'current' },
+          {
+            ...IMAGE,
+            digest: digest('b'),
+            imageName: 'mariadb',
+            version: '11.4.14',
+            state: 'current',
+          },
+        ]),
+      ),
+    );
+
+    openAs('R1', '/instances/inst-crm');
+    render(<App />);
+
+    const panel = await tabPanel();
+    expect(await within(panel).findByText('espocrm/espocrm:10.1.6')).toBeDefined();
+    expect(within(panel).getByText('mariadb:11.4.14')).toBeDefined();
+    expect(within(panel).getAllByText('current')).toHaveLength(2);
+    expect(within(panel).queryByText('previous')).toBeNull();
   });
 });

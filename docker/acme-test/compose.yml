@@ -1,0 +1,46 @@
+# A private ACME server for verifying the production install on a host with no public DNS.
+#
+# Not part of the platform: `docker/images.json` and `pnpm check:images` govern the two shipped
+# stacks, so this is a separate compose project that joins the production network as an external
+# one. It exists to prove the edge's ACME path end to end on a private zone
+# (`docs/operations/production.md`, "Verify with a private CA").
+#
+# The network must exist first, created the way compose would create it — compose validates the
+# `com.docker.compose.network` label on a network it did not create:
+#
+#   docker network inspect seamnex-control >/dev/null 2>&1 || docker network create \
+#     --label com.docker.compose.network=seamnex-control \
+#     --label com.docker.compose.project=seamnex \
+#     --label com.docker.compose.version="$(docker compose version --short)" seamnex-control
+#   docker compose -f docker/acme-test/compose.yml up -d
+#
+# `PEBBLE_VA_ALWAYS_VALID` skips the HTTP-01 dial: a private zone resolves on this host and in the
+# browser, not inside the CA container, and a product slug is not known when the rig starts. The
+# certificate is real; only the reachability check is skipped, which is the one thing a public
+# install has and this dry run does not.
+#
+# The endpoint's certificate carries `DNS:pebble`, which is why the edge can reach the directory at
+# `https://pebble:14000/dir`; the bundle that signs *that* certificate is `pebble.minica.pem` and is
+# what `SEAMNEX_ACME_CA_CERTIFICATES` points at. The root the issued certificates chain to is a
+# different one, at `https://pebble:15000/roots/0`, and is what the host's Node and the browser trust.
+
+name: seamnex-acme-test
+
+services:
+  pebble:
+    image: ghcr.io/letsencrypt/pebble@sha256:0c81f05db371f436c97fb894bd6d2ab8fc9c8e2ce40f8bef8a8e15941bcd75ef
+    environment:
+      PEBBLE_VA_ALWAYS_VALID: '1'
+      PEBBLE_VA_NOSLEEP: '1'
+    ports:
+      # Loopback only, for the host-side checks. The edge reaches the container by name on
+      # `seamnex-control`; nothing off this machine may talk to a CA that signs whatever it is asked.
+      - '127.0.0.1:14000:14000'
+      - '127.0.0.1:15000:15000'
+    networks: [seamnex-control]
+    restart: unless-stopped
+
+networks:
+  seamnex-control:
+    external: true
+    name: seamnex-control

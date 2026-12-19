@@ -1241,7 +1241,12 @@ export class PostgresProductAccountService implements ProductAccountService {
     const credential = await this.adminCredential(adapter, instance.instance_id);
     if (credential === null) return null;
     const routeHost = instance.host ?? `${instance.slug}.${this.config.SEAMNEX_INGRESS_DOMAIN}`;
-    return { origin, publicOrigin: publicOriginFor(this.config, routeHost), credential };
+    return {
+      instanceId: instance.instance_id,
+      origin,
+      publicOrigin: publicOriginFor(this.config, routeHost),
+      credential,
+    };
   }
 
   /**

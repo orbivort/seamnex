@@ -4,7 +4,7 @@
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",
-  "description": "Seamnex — self-hosted FOSS domain platform: schema v1, migration runner and thin typed query layer",
+  "description": "Seamnex — self-hosted business app operations platform: schema v1, migration runner and thin typed query layer",
   "exports": {
     ".": {
       "types": "./src/index.ts",

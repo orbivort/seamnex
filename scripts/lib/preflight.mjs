@@ -5,6 +5,7 @@ import { renderPlatformRoutesFromRepo } from './edge-routes.mjs';
 import { assertHostname } from './hostname.mjs';
 import { renderProductionRealmFromRepo } from './realm.mjs';
 import { ensureSecretFile } from './secret-file.mjs';
+import { renderTraefikStaticFromRepo } from './traefik-static.mjs';
 
 /**
  * What a production host has to have before `docker/compose.prod.yml` can start (ADR-BE-46).
@@ -18,8 +19,9 @@ import { ensureSecretFile } from './secret-file.mjs';
  *
  *   1. the values `.env` must carry, checked with the same messages `assertHostname` gives;
  *   2. the state tree under `/var/lib/seamnex`, its ownership, and the two key files the API mounts;
- *   3. the two generated files the stack reads at start — the production realm and the platform
- *      routers — rendered from the tracked sources so a hostname change never means editing a copy.
+ *   3. the three generated files the stack reads at start — the production realm, the platform
+ *      routers and the edge's static configuration — rendered from the tracked sources so a
+ *      hostname or ACME setting never means editing a copy.
  *
  * `prepareProduction({ check: true })` performs (1) and nothing else, which is what `pnpm
  * bootstrap:production:check` reports.
@@ -41,6 +43,14 @@ import { ensureSecretFile } from './secret-file.mjs';
 export const PRODUCTION_STATE_DIR = '/var/lib/seamnex';
 export const PRODUCTION_SECRETS_DIR = `${PRODUCTION_STATE_DIR}/secrets`;
 export const PRODUCTION_TRAEFIK_DIR = `${PRODUCTION_STATE_DIR}/traefik-dynamic`;
+/**
+ * The edge's static configuration, rendered from `docker/traefik/traefik.prod.yml` because
+ * `--configFile` makes Traefik ignore every CLI flag. It is a file, not a directory: compose mounts
+ * it at `/etc/traefik/traefik.yml`, and a missing source would be created as a directory Docker
+ * cannot mount a file onto.
+ */
+export const PRODUCTION_TRAEFIK_STATIC_DIR = `${PRODUCTION_STATE_DIR}/traefik-static`;
+export const PRODUCTION_TRAEFIK_STATIC_FILE = `${PRODUCTION_TRAEFIK_STATIC_DIR}/traefik.yml`;
 
 /** A path inside the state tree, spelled the way the compose file and `.env` spell it. */
 const statePath = (name) => `${PRODUCTION_STATE_DIR}/${name}`;
@@ -63,6 +73,9 @@ const WRITABLE_DIRS = [
   'catalog-repo',
   'prometheus-targets',
   'traefik-dynamic',
+  // The edge mounts this even when it is empty: a private ACME endpoint's bundle lives here, and a
+  // missing bind source is a directory Docker creates silently rather than a file the edge can read.
+  'acme-ca',
 ];
 
 /**
@@ -111,6 +124,20 @@ export function checkProductionEnv(env) {
     } else if (PLACEHOLDER.test(current)) {
       fail(`${name} still holds the example placeholder; replace it with a real value in .env.`);
     }
+  }
+
+  /*
+   * Optional, and empty means the public directory. When it is set it is written verbatim into the
+   * edge's static configuration, so a value that is not a URL would only surface as a Traefik
+   * start-up failure after the whole stack was already recreated.
+   */
+  const caServer = value('SEAMNEX_TRAEFIK_ACME_CASERVER');
+  if (caServer.length > 0 && !/^https?:\/\/[^\s]+$/i.test(caServer)) {
+    fail(
+      `SEAMNEX_TRAEFIK_ACME_CASERVER is ${JSON.stringify(caServer)}; it must be the ACME ` +
+        'directory URL (for example https://acme-v02.api.letsencrypt.org/directory), because the ' +
+        "bootstrap writes it into the edge's static configuration.",
+    );
   }
 
   // Hostnames: validated by the same function the two renderers use, so a value that passes here
@@ -377,6 +404,14 @@ export function prepareProduction({ root, env, check = false, log = () => {}, wa
   mkdirSync(dirname(routesPath), { recursive: true });
   writeFileSync(routesPath, routes);
   log(`rendered the platform routers → ${routesPath}`);
+
+  const edgeStatic = renderTraefikStaticFromRepo(root, {
+    acmeEmail: env.SEAMNEX_TRAEFIK_ACME_EMAIL ?? '',
+    acmeCaServer: env.SEAMNEX_TRAEFIK_ACME_CASERVER ?? '',
+  });
+  mkdirSync(PRODUCTION_TRAEFIK_STATIC_DIR, { recursive: true });
+  writeFileSync(PRODUCTION_TRAEFIK_STATIC_FILE, edgeStatic);
+  log(`rendered the edge static configuration → ${PRODUCTION_TRAEFIK_STATIC_FILE}`);
 
   return { problems, warnings, created: state.created };
 }

@@ -12,6 +12,12 @@
 # routers for the console, the API and the identity provider, rendered by the bootstrap from
 # `platform.routes.template.yml`; and `instance-*.yml`, the per-product routers the control plane
 # projects. One directory, because Traefik has one file provider.
+#
+# This file is a template. The bootstrap substitutes the two `__SEAMNEX_TRAEFIK_ACME_*__` tokens
+# from `.env` and writes `/var/lib/seamnex/traefik-static/traefik.yml`, which
+# `docker/compose.prod.yml` mounts. Traefik's `--configFile` ignores every CLI flag, so the ACME
+# values cannot travel on the edge's command line — this rendered file is the only place they can be
+# set (scripts/lib/traefik-static.mjs).
 
 api:
   dashboard: false
@@ -51,9 +57,11 @@ certificatesResolvers:
       # HTTP-01 issues one certificate per host and needs no DNS-provider credential on the edge.
       httpChallenge:
         entryPoint: web
-      # The contact address and the CA directory travel as static flags from `docker/compose.prod.yml`
-      # (Traefik cannot interpolate a static YAML file). The staging directory is how a drill avoids
-      # spending the production CA's issuance budget.
+      # Substituted from `.env` before the edge starts. The staging directory is how a drill avoids
+      # spending the production CA's issuance budget, and a private CA needs its own directory here
+      # (`SEAMNEX_TRAEFIK_ACME_CASERVER`).
+      email: __SEAMNEX_TRAEFIK_ACME_EMAIL__
+      caServer: __SEAMNEX_TRAEFIK_ACME_CASERVER__
 
 providers:
   file:

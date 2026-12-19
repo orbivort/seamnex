@@ -1,4 +1,5 @@
 import { resolveKey } from '@seamnex/domain';
+import type { ProductStorageEntry } from './relay.contract';
 import {
   signInToProduct,
   verifyProductSession,
@@ -10,6 +11,10 @@ import {
 import { orangeHrmLogin } from './adapters/orangehrm-login';
 import { mauticLogin } from './adapters/mautic-login';
 import { metabaseLogin } from './adapters/metabase-login';
+import { krayinLogin } from './adapters/krayin-login';
+import { atomicCrmLogin } from './adapters/atomic-crm-login';
+import { dolibarrLogin } from './adapters/dolibarr-login';
+import { redashLogin } from './adapters/redash-login';
 
 /**
  * ADR-BE-22 §"One role, one hop" — the seam between the orchestration and a product's login form.
@@ -32,6 +37,8 @@ export type SessionVerifyInput = {
   /** The login this session is supposed to belong to. */
   readonly username: string;
   readonly cookies: readonly string[];
+  /** Browser-storage session material for a SPA product, beside or instead of cookies. */
+  readonly storage?: readonly ProductStorageEntry[];
 };
 
 export interface ProductLoginAdapter {
@@ -63,6 +70,10 @@ const ADAPTERS: Readonly<Record<string, ProductLoginAdapter>> = {
   'D07-01': orangeHrmLogin,
   'D02-01': mauticLogin,
   'D11-01': metabaseLogin,
+  'D01-02': krayinLogin,
+  'D01-03': atomicCrmLogin,
+  'D06-02': dolibarrLogin,
+  'D11-02': redashLogin,
 };
 
 /**

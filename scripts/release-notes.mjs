@@ -242,6 +242,9 @@ function renderAssetReadme({ root, version }) {
     [
       `# Seamnex ${version}`,
       '',
+      'Seamnex is the self-hosted business app operations platform for small and medium-sized businesses:',
+      'pinned deployment, auditable access, brokered workflows and verified recovery for open-source business apps.',
+      '',
       'These are the files published with this release. They are the artefacts of the release tag, and',
       'none of them is installed by copying it into a checkout: the install is one command.',
     ].join('\n'),
@@ -254,7 +257,7 @@ function renderAssetReadme({ root, version }) {
       '| File | What it is |',
       '| --- | --- |',
       `| \`seamnex-console-${version}.tar.gz\` | the operator console, a single-page application built at the site root |`,
-      `| \`seamnex-portal-${version}.tar.gz\` | the customer portal, a single-page application built at the site root |`,
+      `| \`seamnex-portal-${version}.tar.gz\` | the Seamnex portal, a single-page application built at the site root |`,
       '| `SHA256SUMS.txt` | a digest for each archive |',
       '',
       'Each archive carries `dist/`, `LICENSE` and `THIRD-PARTY-NOTICES.md`. They are static files: they',

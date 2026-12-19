@@ -48,9 +48,31 @@ export type RelayFailure =
   | 'account_failed'
   | 'account_disabled';
 
+/**
+ * One browser-storage entry a single-page product needs on its own origin.
+ *
+ * Most relayed products keep their session in a cookie, which the launch hop re-emits verbatim.
+ * Atomic CRM's Supabase client keeps the session JSON in `localStorage` instead, under a key
+ * derived from the public hostname. The value is credential material exactly like a product cookie:
+ * it is cached in Redis under the same TTL, never logged, and planted only on the product origin by
+ * the launch hop.
+ */
+export type ProductStorageEntry = {
+  readonly key: string;
+  readonly value: string;
+};
+
 export type RelayOutcome =
-  | { readonly kind: 'relayed'; readonly cookies: readonly string[] }
-  | { readonly kind: 'reused'; readonly cookies: readonly string[] }
+  | {
+      readonly kind: 'relayed';
+      readonly cookies: readonly string[];
+      readonly storage?: readonly ProductStorageEntry[];
+    }
+  | {
+      readonly kind: 'reused';
+      readonly cookies: readonly string[];
+      readonly storage?: readonly ProductStorageEntry[];
+    }
   | {
       readonly kind: 'skipped';
       /**

@@ -3,53 +3,68 @@
 [![CI](https://github.com/orbivort/seamnex/actions/workflows/ci.yml/badge.svg)](https://github.com/orbivort/seamnex/actions/workflows/ci.yml)
 [![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-blue.svg)](LICENSE)
 
-**One front door to the business apps you run yourself.**
+**Your apps. Your host. Your proof.**
 
-Seamnex is a self-hosted platform for the open-source business software a small company runs. It
-gives you one sign-in, one portal, one operator console and an audit trail for every change — on
-hardware you control, with no SaaS dependency.
+Seamnex is the self-hosted **business app operations platform** for small and medium-sized businesses
+(SMBs) that run open-source business software without a platform team. It makes a curated portfolio of
+business apps accountable: what you approve is what runs, access decisions and changes leave
+evidence, cross-app workflows keep credentials with the platform, and recovery is verified rather than
+assumed.
 
-It is not a Docker dashboard. It installs and manages the apps, and it sets up automated workflows
-between them — so data moves without custom code.
+Staff get one portal. Their operator gets one console and the record to show who got in, what changed
+and that the data can be restored — on hardware the company controls, with no vendor control plane or
+mandatory SaaS subscription.
+
+It is not a Docker dashboard. Docker is the substrate; Seamnex is the operating layer around the
+business apps: pinned deployment, honest sign-in, brokered workflows and tested recovery.
 
 ## Who it is for
 
-- **Small companies** (up to 250 staff) that would rather run their own tools than rent them.
-- **The part-time IT operator** — one person, no platform team — who deploys, upgrades, backs up and
-  audits them.
-- **Staff and department leads** who want one link, one password and a clear view of who can see
-  what.
+- **The accountable operator** — one person, an internal IT generalist or a trusted managed service
+  provider (MSP), with no platform team, who deploys, upgrades, controls access, backs up and answers
+  for the estate.
+- **The owner or manager** who signs off on self-hosting and needs more than a running container: who
+  can enter, what changed, and whether a restore works.
+- **Staff and department leads** who want one portal for the apps they are entitled to use, with clear
+  sign-in labels and no ambiguity about what SSO means.
 
-## Why it matters
+**Best fit today:** an SMB (roughly 10–250 staff) running at least two business-critical apps, with a
+named operator, a Linux host, DNS control and an off-host backup target. See the
+[production prerequisites](docs/operations/production.md#prerequisites) before committing.
 
-| Without a platform                | With Seamnex                         |
-| --------------------------------- | ------------------------------------ |
-| One login per app                 | One sign-in, one portal              |
-| Each app fitted and wired by hand | Deploy from a tagged catalogue       |
-| Access decided inside each app    | Roles set once, enforced at the edge |
-| No record of who changed what     | A log of every change                |
-| Rebuilds done from memory         | Backups and restores you can verify  |
-| Data on someone else's servers    | Your hardware, your data             |
+## What Seamnex makes provable
+
+| Question the operator must answer               | Evidence the platform provides                                                                                                                                                                                                                |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What is running, and can we undo a bad upgrade? | Deploy from a tagged catalogue with pinned image digests, pre-start policy checks, pre-flight refusals, a pre-upgrade backup and one-step rollback.                                                                                           |
+| Who can enter, and what happened?               | Roles and scopes enforced across the control plane and edge; denials and changes recorded in an append-only, hash-chained audit trail with signed daily anchors; scoped break-glass with a named approver; sign-in guarantees stated plainly. |
+| Can this backup actually be restored?           | Backups checked for the files they name; exports carry database dumps and volume archives; restore drills and a gated restore path that requires an authenticated operator.                                                                   |
+| How do apps exchange data safely?               | Workflows execute on n8n while credentials stay with the platform broker; writes require authority over every target product; runs keep history, retries and visible failures.                                                                |
 
 ## What runs on it
 
 Seamnex ships no apps of its own. The catalogue is not in this repository. It lives in
-[`orbivort/seamnex-catalog`](https://github.com/orbivort/seamnex-catalog) and arrives as a tag.
+[`orbivort/seamnex-catalog`](https://github.com/orbivort/seamnex-catalog) and arrives as a tag. The
+current catalogue declares eight entries across CRM, marketing, ERP, HR, projects and reporting.
 
-| App         | Used for            | Sign-in     |
-| ----------- | ------------------- | ----------- |
-| EspoCRM     | CRM and sales       | Seamnex SSO |
-| Mautic      | Marketing and leads | Own login   |
-| ERPNext     | ERP and operations  | Seamnex SSO |
-| OrangeHRM   | HR and people       | Own login   |
-| OpenProject | Projects and work   | Own login   |
-| Metabase    | Reporting and data  | Own login   |
+| App         | Used for            | Sign-in guarantee |
+| ----------- | ------------------- | ----------------- |
+| Krayin CRM  | CRM and sales       | Sign-in required  |
+| Atomic CRM  | CRM and sales       | Sign-in required  |
+| Mautic      | Marketing and leads | Sign-in required  |
+| ERPNext     | ERP and operations  | Seamnex SSO       |
+| Dolibarr    | ERP and operations  | Sign-in required  |
+| OrangeHRM   | HR and people       | Sign-in required  |
+| OpenProject | Projects and work   | Sign-in required  |
+| Redash      | Reporting and data  | Sign-in required  |
 
-An app with its own login is guarded by the platform edge, but never sold as single sign-on.
+Access to every app is guarded at the platform edge. **Sign-in required** means the app keeps its own
+login: where the deployment supports it, Seamnex can relay a per-user sign-in, but it is never labelled
+or sold as single sign-on. Only an entry whose sign-in is actually federated says **Seamnex SSO**.
 
 ## Quick start
 
-Needs Node.js 24, pnpm 11.21 through Corepack, and Docker with Compose v2.
+These development commands need Node.js 24, pnpm 11.21 through Corepack, and Docker with Compose v2.
 
 ```bash
 corepack enable pnpm
@@ -60,13 +75,20 @@ pnpm mocks:init   # writes a worker that is not committed
 Then fetch the catalogue — the platform ships none:
 
 ```bash
-SEAMNEX_API_TOKEN=<R1 token> pnpm catalog:sync --ref catalog-2026.11.2
+SEAMNEX_API_TOKEN=<R1 token> pnpm catalog:sync --ref catalog-2026.12.0
 ```
 
-No token, or no network? Use Catalog → "Sync from source" in the console, or place a checkout at
-`temp/catalog-repo` and run `pnpm db:seed` then `pnpm catalog:project`. That path is named by
-`SEAMNEX_CATALOG_REPO_PATH` and must be writable, because the platform also writes `instances/`
-there.
+Without a CLI token, use Catalog → "Sync from source" in the console. By default the catalogue comes
+from `github.com/orbivort/seamnex-catalog` and images come from public registries, so a clean host needs
+outbound HTTPS. On an air-gapped host, place a checkout at `temp/catalog-repo` and project it locally:
+
+```bash
+pnpm db:seed
+pnpm catalog:project
+```
+
+That path is named by `SEAMNEX_CATALOG_REPO_PATH` and must be writable, because the platform also writes
+`instances/` there.
 
 Then pick a mode:
 
@@ -80,15 +102,17 @@ Then pick a mode:
 the stack for metrics and logs. Settings live in the root `.env`, written from `.env.example` on
 first run; that file documents every key.
 
-For a host real people will use, there is one documented install:
+For a host real people will use, the documented operator path is:
 
 ```bash
 pnpm bootstrap
 ```
 
 It is safe to run twice, and it does not fetch the catalogue. That install is loopback-only; a host
-the internet reaches uses `pnpm bootstrap:production`, which publishes 80/443, issues real
-certificates and signs in real accounts — see [`docs/operations/production.md`](docs/operations/production.md).
+the internet reaches uses `pnpm bootstrap:production`, which publishes 80/443, issues real certificates
+and signs in real accounts. The [production runbook](docs/operations/production.md) lists the full
+operator prerequisites: Linux, DNS, host access, an `age` identity kept off-host, and the backup
+target.
 
 ## Documentation
 

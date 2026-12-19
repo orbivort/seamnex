@@ -1,6 +1,6 @@
 name: pages
 
-# The reviewer-facing demo: the operator console and the customer portal built in `--mode demo`,
+# The reviewer-facing demo: the operator console and the end-user portal built in `--mode demo`,
 # which run the in-browser mock platform instead of a control plane. No API, database or identity
 # provider is started or needed — the artifact is the whole deployment, which is why this lives
 # apart from `ci.yml` and `release.yml`. Both apps share one site: the console at the origin root of

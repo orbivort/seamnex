@@ -90,13 +90,34 @@ describe('derived identity environment values', () => {
     });
   });
 
-  it('derives the product URLs Mautic and Metabase print into their own output', () => {
+  it('derives the product URLs Krayin CRM, Mautic and Metabase print into their own output', () => {
+    expect(derivedEnvValues({ ...base, entryKey: 'D01-02' })).toEqual({
+      KRAYIN_APP_URL: 'http://crm.localhost:8020',
+    });
+    expect(derivedEnvValues({ ...base, entryKey: 'D01-03' })).toEqual({
+      ATOMIC_CRM_PUBLIC_URL: 'http://crm.localhost:8020',
+    });
     expect(derivedEnvValues({ ...base, entryKey: 'D02-01' })).toEqual({
       MAUTIC_SITE_URL: 'http://crm.localhost:8020',
     });
     expect(derivedEnvValues({ ...base, entryKey: 'D11-01' })).toEqual({
       MB_SITE_URL: 'http://crm.localhost:8020',
     });
+    expect(derivedEnvValues({ ...base, entryKey: 'D11-02' })).toEqual({
+      REDASH_HOST: 'http://crm.localhost:8020',
+    });
+    expect(derivedEnvValues({ ...base, entryKey: 'D06-02' })).toEqual({
+      DOLI_URL_ROOT: 'http://crm.localhost:8020',
+    });
+    expect(
+      derivedEnvValues({
+        ...base,
+        entryKey: 'D06-02',
+        host: 'erp.seamnex.localhost',
+        scheme: 'https',
+        port: '',
+      }),
+    ).toEqual({ DOLI_URL_ROOT: 'https://erp.seamnex.localhost' });
   });
 });
 

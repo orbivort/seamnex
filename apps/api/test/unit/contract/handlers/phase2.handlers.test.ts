@@ -105,13 +105,13 @@ function services() {
     catalogSync: {
       read: vi.fn().mockResolvedValue({
         revision: 'r1',
-        source: { configured: true, host: 'github.com/o/r', ref: 'catalog-2026.11.0' },
+        source: { configured: true, host: 'github.com/o/r', ref: 'catalog-2026.12.0' },
         commit: null,
         staged: null,
       }),
       sync: vi.fn().mockResolvedValue({
         url: 'github.com/o/r',
-        ref: 'catalog-2026.11.0',
+        ref: 'catalog-2026.12.0',
         commit: 'c0ffee',
         staged: null,
       }),
@@ -280,10 +280,10 @@ describe('catalog handlers', () => {
   });
 
   it('POST /catalog/sync fetches, reloads and audits inside one request', async () => {
-    const result = await call('POST /catalog/sync', { body: { ref: 'catalog-2026.11.0' } });
+    const result = await call('POST /catalog/sync', { body: { ref: 'catalog-2026.12.0' } });
 
     expect(s.catalogSync.sync).toHaveBeenCalledWith({
-      ref: 'catalog-2026.11.0',
+      ref: 'catalog-2026.12.0',
       actorId: 'sub-1',
     });
     // Fetch → swap → reload, so no caller sees a swapped tree with a stale projection.
@@ -294,7 +294,7 @@ describe('catalog handlers', () => {
         targetId: 'c0ffee',
         detail: expect.objectContaining({
           source: 'github.com/o/r',
-          ref: 'catalog-2026.11.0',
+          ref: 'catalog-2026.12.0',
           commit: 'c0ffee',
         }),
       }),
@@ -302,7 +302,7 @@ describe('catalog handlers', () => {
     expect(result).toEqual({
       kind: 'body',
       body: expect.objectContaining({
-        source: { url: 'github.com/o/r', ref: 'catalog-2026.11.0', commit: 'c0ffee' },
+        source: { url: 'github.com/o/r', ref: 'catalog-2026.12.0', commit: 'c0ffee' },
         staged: { pending: [] },
       }),
     });
@@ -311,7 +311,7 @@ describe('catalog handlers', () => {
   it('POST /catalog/sync reports a mixed tree instead of claiming success', async () => {
     s.catalogSync.sync.mockResolvedValueOnce({
       url: 'github.com/o/r',
-      ref: 'catalog-2026.11.0',
+      ref: 'catalog-2026.12.0',
       commit: 'c0ffee',
       staged: { pending: ['upstream', '.git'] },
     });

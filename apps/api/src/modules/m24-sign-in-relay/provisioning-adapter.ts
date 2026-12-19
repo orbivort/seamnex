@@ -22,6 +22,8 @@ export type ProductAdminCredential =
   | { readonly kind: 'password'; readonly username: string; readonly password: string };
 
 export type ProductProvisioningTarget = {
+  /** The platform instance id, so an adapter can open the instance's own declared secrets. */
+  readonly instanceId?: string;
   /** `http://<slug>:<httpPort>` on the instance network. */
   readonly origin: string;
   /** The product's public origin, so `Host` matches what it was configured with. */

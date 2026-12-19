@@ -1,6 +1,6 @@
 {
   "realm": "seamnex",
-  "displayName": "Seamnex — self-hosted FOSS domain platform",
+  "displayName": "Seamnex — self-hosted business app operations platform",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": false,

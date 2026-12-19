@@ -209,12 +209,23 @@ export class RelaySignInService implements SignInRelay {
     const cached = await readCachedSession(this.redis, input.instanceId, input.subjectIdpId);
     if (cached !== null) {
       const verified = await adapter.verify(
-        { origin, publicOrigin, cookies: cached.cookies, username: account.login },
+        {
+          origin,
+          publicOrigin,
+          cookies: cached.cookies,
+          storage: cached.storage ?? [],
+          username: account.login,
+        },
         { timeoutMs: this.config.SEAMNEX_RELAY_HTTP_TIMEOUT_MS },
       );
       if (verified.ok) {
         await this.recordReuse(input, target);
-        return { kind: 'reused', cookies: verified.cookies };
+        const storage = verified.storage ?? cached.storage;
+        return {
+          kind: 'reused',
+          cookies: verified.cookies,
+          ...(storage === undefined ? {} : { storage }),
+        };
       }
       // A stale cache is not a failure of the launch: drop it and sign in again below.
       await dropSubjectSessions(this.redis, input.subjectIdpId, input.instanceId);
@@ -278,6 +289,7 @@ export class RelaySignInService implements SignInRelay {
         input.subjectIdpId,
         result.cookies,
         relayTtlSeconds(target.productTtlSeconds, this.config.SEAMNEX_RELAY_SESSION_TTL_SECONDS),
+        result.storage ?? [],
       );
       // The credential works, so the breaker is closed again.
       await this.clearCredentialFailures(account.id);
@@ -290,7 +302,11 @@ export class RelaySignInService implements SignInRelay {
         true,
         `the product accepted a relayed sign-in as ${account.login}`,
       );
-      return { kind: 'relayed', cookies: result.cookies };
+      return {
+        kind: 'relayed',
+        cookies: result.cookies,
+        ...(result.storage === undefined ? {} : { storage: result.storage }),
+      };
     } finally {
       await release();
     }

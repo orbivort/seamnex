@@ -45,7 +45,7 @@ http:
       entryPoints: [websecure]
       priority: 100
       service: platform-idp
-      middlewares: [platform-headers]
+      middlewares: [platform-idp-headers]
       tls:
         certResolver: seamnex
 
@@ -75,4 +75,17 @@ http:
         stsIncludeSubdomains: true
         contentTypeNosniff: true
         frameDeny: true
+        referrerPolicy: no-referrer
+
+    # Keycloak owns its frame policy: `X-Frame-Options: SAMEORIGIN` and `frame-ancestors 'self'` on
+    # the login pages, and none at all on `/realms/*/protocol/openid-connect/3p-cookies/step1.html`,
+    # which the admin console frames cross-origin from the loopback port to test storage access. A
+    # `frameDeny` here turns that page into `DENY` and the console stops at "Timeout when waiting for
+    # 3rd party check iframe message", so the IdP keeps the rest of the set and drops the frame
+    # header rather than second-guessing what Keycloak already sends.
+    platform-idp-headers:
+      headers:
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        contentTypeNosniff: true
         referrerPolicy: no-referrer

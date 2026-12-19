@@ -10,19 +10,19 @@ import { at, daysAgo } from './context';
  * a mixed tree is a reported condition, and a mock that could never produce one would leave the
  * banner untested.
  */
-export const CATALOG_SYNC_TAGS = ['catalog-2026.11.0'] as const;
+export const CATALOG_SYNC_TAGS = ['catalog-2026.12.0'] as const;
 
 export const CATALOG_REPOSITORY: CatalogRepositoryView = {
   revision: 'c47a1e0d9b7f2c53a1e8d4b6f0a2c9e7d5b3f1a8',
   source: {
     configured: true,
     host: 'github.com/orbivort/seamnex-catalog',
-    ref: 'catalog-2026.11.0',
+    ref: 'catalog-2026.12.0',
   },
   commit: {
     sha: 'c47a1e0d9b7f2c53a1e8d4b6f0a2c9e7d5b3f1a8',
     actor: 'marta.nowak',
-    message: 'catalog sync catalog-2026.11.0 at c47a1e0d9b7f2c53a1e8d4b6f0a2c9e7d5b3f1a8',
+    message: 'catalog sync catalog-2026.12.0 at c47a1e0d9b7f2c53a1e8d4b6f0a2c9e7d5b3f1a8',
     recordedAt: daysAgo(3),
   },
   staged: null,

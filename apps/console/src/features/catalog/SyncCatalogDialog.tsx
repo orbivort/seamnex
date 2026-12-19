@@ -124,7 +124,7 @@ export function SyncCatalogDialog({
             value={ref}
             autoComplete="off"
             maxLength={255}
-            placeholder="catalog-2026.11.0"
+            placeholder="catalog-2026.12.0"
             onChange={(event) => setRef(event.target.value)}
           />
         </Field>

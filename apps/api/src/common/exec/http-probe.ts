@@ -8,24 +8,18 @@ import { BUSYBOX_IMAGE } from '../docker/images.generated';
  * forbids it), and the API process is not attached to any instance's bridge network, so an
  * in-process `fetch` cannot reach the product.
  *
- * Why `wget -S` and not a hand-rolled request over `nc`: the probe used to write
- * `GET / HTTP/1.0` + `Connection: close` into `nc -w 3`. That is a fine HTTP client in theory and a
- * silent liar in practice — against the nginx frontend of an ERPNext deployment (D6) every probe
- * was logged by nginx as `499` with `0` bytes sent and the probe reported "no HTTP answer", for
- * twenty minutes, while `curl`, Node's `http` and Node's raw socket all read `200 OK` in under
- * 100 ms from the same network, and `nc` against the gunicorn backend answered `HTTP/1.0 200 OK`.
- * The instance was healthy and the readiness signal was wrong — the worst possible failure for this
- * check, because "not ready" is what a sampler turns into a `degraded` badge and what a verify stage
- * turns into a failed deployment.
+ * Why `wget -S` piped into a header parser and not `nc`: busybox `nc` exits as soon as its stdin
+ * reaches EOF, which for a piped request is before the response headers are read, so every probe
+ * against a slow-ish frontend reported "no HTTP answer". `wget -S --spider` writes the response
+ * headers to stderr and never downloads the body; the parser prints the status line and the
+ * `Location` header (when present) and exits, closing the pipe. That also avoids the old `wget`
+ * timeout: `wget` follows redirects, and a *relative* `Location` cannot be resolved without a base
+ * URL, so EspoCRM's `install/` and OrangeHRM's `./web/index.php/auth/login` made it exit non-zero
+ * after retrying. The parser reads the first response instead of letting `wget` follow it.
  *
- * `wget -S` prints the status line it received on stderr whatever happens next, and the verdict is
- * read from that line, never from wget's exit code. That also removes the old reason this probe
- * avoided wget: wget follows redirects, and a *relative* `Location` cannot be resolved without a
- * base URL. EspoCRM answers `302 Found` with `Location: install/` until it is installed, so wget
- * exits non-zero with "bad address 'install'" — but the `302` it already printed is the answer this
- * probe needs. Any HTTP status below 500 proves what the probe is for: the product listens on its
- * port and speaks HTTP. A 5xx is still a failure, because that is the product answering in a broken
- * state.
+ * The probe only needs the status line and `Location`, never the body. Any HTTP status below 500
+ * proves what the probe is for: the product listens on its port and speaks HTTP. A 5xx is still a
+ * failure, because that is the product answering in a broken state.
  *
  * The target never appears inside the script: `sh -c` receives the host and the port as positional
  * parameters, so a slug cannot become shell syntax.
@@ -34,18 +28,16 @@ import { BUSYBOX_IMAGE } from '../docker/images.generated';
 const PROBE_IMAGE = BUSYBOX_IMAGE;
 
 const PROBE_SCRIPT = [
-  'out=$(wget -S -T 5 -O /dev/null "http://$1:$2/" 2>&1)',
-  'line=$(printf "%s\\n" "$out" | grep -m1 "HTTP/1")',
-  'code=$(printf "%s\\n" "$line" | tr -s " " | cut -d" " -f3)',
-  'case "$code" in 2*|3*|4*) ;; *) printf "%s\\n" "${line:-no HTTP answer}"; exit 1;; esac',
-  'echo "HTTP $code"',
-  // The redirect target is the difference between reachable and installed. The status code alone
-  // cannot tell them apart: a product that answers `302` and a product that answers `302 -> its own
-  // installer` both prove the port is open, and only one of them is usable. The header is emitted on
-  // its own line so the verdict stays one grep away and the parsing stays in TypeScript.
-  'loc=$(printf "%s\\n" "$out" | sed -n "s/^[[:space:]]*[Ll][Oo][Cc][Aa][Tt][Ii][Oo][Nn]:[[:space:]]*//p" | head -n 1)',
-  '[ -n "$loc" ] && echo "LOCATION $loc"',
-  'exit 0',
+  'out=$(wget -S --spider -T 5 "http://$1:$2/" 2>&1 |',
+  '  awk \'$1 ~ /^HTTP\\// { print "HTTP " $2; next }',
+  '       tolower($1) == "location:" { sub(/^[^:]*:[[:space:]]*/, ""); print "LOCATION " $0; exit }' +
+    "')",
+  "code=$(printf '%s\\n' \"$out\" | sed -n 's/^HTTP //p' | head -n 1)",
+  'case "$code" in',
+  '  2*|3*|4*) printf \'%s\\n\' "$out"; exit 0;;',
+  'esac',
+  '[ -n "$code" ] && printf \'%s\\n\' "$out" || echo "no HTTP answer"',
+  'exit 1',
 ].join('\n');
 
 export type HttpProbeResult = {

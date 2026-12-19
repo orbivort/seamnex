@@ -916,12 +916,15 @@ describe('deploy build stage', () => {
     await h.run('deploy', 'build', context);
 
     expect(context.log).toHaveBeenCalledWith('stdout', 'building repo/crm:dev from /work/crm');
-    expect(h.docker.build).toHaveBeenCalledWith({
-      context: '/work/crm',
-      dockerfile: '/work/crm/Dockerfile',
-      tag: 'repo/crm:dev',
-      labels: { 'seamnex.instance': INSTANCE_ID, 'seamnex.entry': 'D01-01' },
-    });
+    expect(h.docker.build).toHaveBeenCalledWith(
+      {
+        context: '/work/crm',
+        dockerfile: '/work/crm/Dockerfile',
+        tag: 'repo/crm:dev',
+        labels: { 'seamnex.instance': INSTANCE_ID, 'seamnex.entry': 'D01-01' },
+      },
+      expect.any(Function),
+    );
     // The id is the artefact: `apply` proves the tag against it, and `record` writes it for the review.
     expect(context.log).toHaveBeenCalledWith('stdout', `repo/crm:dev built as ${IMAGE_DIGEST}`);
   });
@@ -943,6 +946,7 @@ describe('deploy build stage', () => {
 
     expect(h.docker.build).toHaveBeenCalledWith(
       expect.objectContaining({ dockerfile: join('/work/scaffold', 'Dockerfile') }),
+      expect.any(Function),
     );
   });
 
@@ -1455,6 +1459,29 @@ describe('verify', () => {
     );
     expect(h.db.calls.some((call) => call.params[1] === 'ready')).toBe(true);
     expect(context.log).toHaveBeenCalledWith('stdout', '1 container(s) running');
+  });
+
+  it('returns without probing when the job was cancelled before the next poll', async () => {
+    const h = setup();
+    const context = ctx({ cancelled: vi.fn(async () => true) });
+    await reachVerify(h, context);
+
+    await h.run('deploy', 'verify', context);
+
+    expect(h.docker.runCli).not.toHaveBeenCalled();
+    expect(h.db.calls.some((call) => call.params[1] === 'ready')).toBe(false);
+  });
+
+  it('does not promote a cancelled job to ready when the cancel arrives during its probe', async () => {
+    const h = setup();
+    const cancelled = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const context = ctx({ cancelled });
+    await reachVerify(h, context);
+
+    await h.run('deploy', 'verify', context);
+
+    expect(h.docker.runCli).toHaveBeenCalledTimes(1);
+    expect(h.db.calls.some((call) => call.params[1] === 'ready')).toBe(false);
   });
 
   it('fails at once on a container the daemon reports dead, quoting its last output', async () => {
@@ -2588,11 +2615,14 @@ describe('prepull', () => {
 
       await h.run('prepull', 'resolve', context);
 
-      expect(h.docker.build).toHaveBeenCalledWith({
-        context: tree,
-        dockerfile: join(tree, 'Dockerfile'),
-        tag: 'seamnex/orangehrm:5.9',
-      });
+      expect(h.docker.build).toHaveBeenCalledWith(
+        {
+          context: tree,
+          dockerfile: join(tree, 'Dockerfile'),
+          tag: 'seamnex/orangehrm:5.9',
+        },
+        expect.any(Function),
+      );
       // The whole point: the artefact is produced, so nothing is fetched and nothing can contradict it.
       expect(h.docker.pull).not.toHaveBeenCalled();
       expect(context.log).toHaveBeenCalledWith(
@@ -2682,12 +2712,15 @@ describe('build', () => {
 
     await h.run('build', 'apply', context);
 
-    expect(h.docker.build).toHaveBeenCalledWith({
-      context: '/work/crm',
-      dockerfile: '/work/crm/Dockerfile',
-      tag: 'repo/crm:dev',
-      labels: { 'seamnex.instance': INSTANCE_ID, 'seamnex.entry': 'D01-01' },
-    });
+    expect(h.docker.build).toHaveBeenCalledWith(
+      {
+        context: '/work/crm',
+        dockerfile: '/work/crm/Dockerfile',
+        tag: 'repo/crm:dev',
+        labels: { 'seamnex.instance': INSTANCE_ID, 'seamnex.entry': 'D01-01' },
+      },
+      expect.any(Function),
+    );
   });
 
   it('refuses a build job with no image reference', async () => {
@@ -2853,6 +2886,7 @@ describe('the registered stage lists', () => {
 
     expect(source.docker.build).toHaveBeenCalledWith(
       expect.objectContaining({ tag: 'repo/crm:dev' }),
+      expect.any(Function),
     );
     expect(source.audit.append).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'instance.build.succeeded' }),
@@ -3444,11 +3478,14 @@ describe('prepull from a vendored tree', () => {
         ctx({ action: 'prepull', payload: { entryKey: 'D08-05' } }),
       );
 
-      expect(h.docker.build).toHaveBeenCalledWith({
-        context: tree,
-        dockerfile: join(tree, 'Dockerfile'),
-        tag: 'seamnex/str:1',
-      });
+      expect(h.docker.build).toHaveBeenCalledWith(
+        {
+          context: tree,
+          dockerfile: join(tree, 'Dockerfile'),
+          tag: 'seamnex/str:1',
+        },
+        expect.any(Function),
+      );
     } finally {
       rmSync(join(mirror, 'D08-05'), { recursive: true, force: true });
     }
@@ -3469,11 +3506,14 @@ describe('prepull from a vendored tree', () => {
         ctx({ action: 'prepull', payload: { entryKey: 'D08-06' } }),
       );
 
-      expect(h.docker.build).toHaveBeenCalledWith({
-        context: tree,
-        dockerfile: join(tree, 'Custom.Dockerfile'),
-        tag: 'seamnex/ctx:1',
-      });
+      expect(h.docker.build).toHaveBeenCalledWith(
+        {
+          context: tree,
+          dockerfile: join(tree, 'Custom.Dockerfile'),
+          tag: 'seamnex/ctx:1',
+        },
+        expect.any(Function),
+      );
     } finally {
       rmSync(join(mirror, 'D08-06'), { recursive: true, force: true });
     }
@@ -3498,6 +3538,7 @@ describe('prepull from a vendored tree', () => {
       expect(await h.docker.imageId('seamnex/anonymous:1')).toBeNull();
       expect(h.docker.build).toHaveBeenCalledWith(
         expect.objectContaining({ tag: 'seamnex/anonymous:1' }),
+        expect.any(Function),
       );
     } finally {
       rmSync(join(mirror, 'D08-07'), { recursive: true, force: true });

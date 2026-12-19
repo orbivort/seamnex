@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
 
 /**
  * Process execution for the Phase 4 adapters (ADR-BE-12).
@@ -15,6 +16,8 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process';
  * the database URL, and a child process has no business inheriting them by accident.
  */
 
+export type ExecStream = 'stdout' | 'stderr';
+
 export type ExecOptions = {
   readonly cwd?: string;
   readonly env?: NodeJS.ProcessEnv;
@@ -23,6 +26,13 @@ export type ExecOptions = {
   readonly maxOutputBytes?: number;
   /** Written to stdin, then the stream is closed. */
   readonly input?: string | Buffer;
+  /**
+   * Receives each complete line while the process is still running, instead of only at exit.
+   * Delivery is serialized and awaited before `done` settles, so a caller can persist lines in
+   * order without the child process waiting on the database. Callback failures are swallowed:
+   * losing a log line must not fail the command whose output it describes.
+   */
+  readonly onLine?: (line: string, stream: ExecStream) => void | Promise<void>;
 };
 
 export type ExecResult = {
@@ -111,8 +121,7 @@ export function spawnProcess(
    * Building`, its first progress frame, with the cause already discarded. `truncated` still tells
    * a caller that the document it received is incomplete, which is what a parser needs to know.
    */
-  const collect = (chunk: Buffer, target: 'stdout' | 'stderr'): void => {
-    const text = chunk.toString('utf8');
+  const collect = (text: string, target: ExecStream): void => {
     const combined = (target === 'stdout' ? stdout : stderr) + text;
     if (Buffer.byteLength(combined) > maxOutputBytes) truncated = true;
     const kept = tailWithin(combined, maxOutputBytes);
@@ -120,8 +129,40 @@ export function spawnProcess(
     else stderr = kept;
   };
 
-  child.stdout.on('data', (chunk: Buffer) => collect(chunk, 'stdout'));
-  child.stderr.on('data', (chunk: Buffer) => collect(chunk, 'stderr'));
+  const decoders: Record<ExecStream, StringDecoder> = {
+    stdout: new StringDecoder('utf8'),
+    stderr: new StringDecoder('utf8'),
+  };
+  const pendingLine: Record<ExecStream, string> = { stdout: '', stderr: '' };
+  let deliveries: Promise<void> = Promise.resolve();
+
+  const deliver = (line: string, stream: ExecStream): void => {
+    const sink = options.onLine;
+    if (sink === undefined || line.trim().length === 0) return;
+    deliveries = deliveries.then(() => sink(line, stream)).catch(() => undefined);
+  };
+
+  const consume = (chunk: Buffer, target: ExecStream): void => {
+    const text = decoders[target].write(chunk);
+    collect(text, target);
+    if (options.onLine === undefined) return;
+    const combined = pendingLine[target] + text;
+    const lines = combined.split(/\r\n|\n|\r/);
+    pendingLine[target] = lines.pop() ?? '';
+    for (const line of lines) deliver(line, target);
+  };
+
+  const flushLines = (): void => {
+    if (options.onLine === undefined) return;
+    for (const stream of ['stdout', 'stderr'] as const) {
+      const rest = pendingLine[stream] + decoders[stream].end();
+      pendingLine[stream] = '';
+      if (rest.trim().length > 0) deliver(rest, stream);
+    }
+  };
+
+  child.stdout.on('data', (chunk: Buffer) => consume(chunk, 'stdout'));
+  child.stderr.on('data', (chunk: Buffer) => consume(chunk, 'stderr'));
 
   if (options.input !== undefined) child.stdin.end(options.input);
   else child.stdin.end();
@@ -147,7 +188,8 @@ export function spawnProcess(
       settled = true;
       clearTimeout(timer);
       options.signal?.removeEventListener('abort', onAbort);
-      resolve({ code: code ?? -1, stdout, stderr, truncated });
+      flushLines();
+      void deliveries.finally(() => resolve({ code: code ?? -1, stdout, stderr, truncated }));
     });
   });
 

@@ -29,7 +29,7 @@ import { CAPACITY_SERVICE, type CapacityService } from '../m19-capacity/capacity
 import { PLANNER_SERVICE, type PlannerService } from '../m04-planner/planner.contract';
 import { AUDIT_SERVICE, type AuditService } from '../m17-audit/audit.contract';
 import { DockerEngineClient } from '../../common/docker/docker.client';
-import { imageTagOf } from '../../common/docker/image-ref';
+import { imageRepositoryOf, imageTagOf } from '../../common/docker/image-ref';
 import { InstanceLifecycleService } from './lifecycle.service';
 import type { ExecutorService } from './executor.contract';
 import {
@@ -527,6 +527,11 @@ export class PostgresExecutorService implements ExecutorService {
    * `image_artefact` (what was archived for rollback) and `image_scan_result` (what was scanned —
    * including a digest whose scan blocked the deployment before the `record` stage ran). One
    * statement, because the three are the same question asked of one instance.
+   *
+   * `state` comes from which of those three holds the digest, not from its sort position: an
+   * instance runs several images at once (product, database, cache), so more than one digest is
+   * `current`, and a freshly rescanned candidate must not displace the digest that is serving
+   * traffic. Timestamps only order rows inside a state.
    */
   async images(instanceId: string): Promise<Image[]> {
     if (!isUuid(instanceId)) throw notFound(instanceId);
@@ -536,6 +541,8 @@ export class PostgresExecutorService implements ExecutorService {
       object_key: string | null;
       image_ref: string | null;
       recorded_at: Date;
+      running: boolean;
+      archived: boolean;
     }>(
       `WITH artefact AS (
          SELECT DISTINCT ON (image_digest) image_digest, source_revision, object_key, created_at
@@ -561,13 +568,18 @@ export class PostgresExecutorService implements ExecutorService {
               a.source_revision,
               a.object_key,
               COALESCE(r.image_ref, s.image_ref) AS image_ref,
-              COALESCE(a.created_at, s.scanned_at, i.updated_at) AS recorded_at
+              COALESCE(a.created_at, s.scanned_at, i.updated_at) AS recorded_at,
+              (r.image_digest IS NOT NULL) AS running,
+              (a.image_digest IS NOT NULL) AS archived
          FROM digests d
          CROSS JOIN (SELECT updated_at FROM instance WHERE id = $1) i
          LEFT JOIN artefact a ON a.image_digest = d.image_digest
          LEFT JOIN scanned s ON s.image_digest = d.image_digest
          LEFT JOIN running r ON r.image_digest = d.image_digest
-        ORDER BY recorded_at DESC, d.image_digest`,
+        ORDER BY (r.image_digest IS NOT NULL) DESC,
+                 (a.image_digest IS NOT NULL) DESC,
+                 recorded_at DESC,
+                 d.image_digest`,
       [instanceId],
     );
     /*
@@ -575,11 +587,16 @@ export class PostgresExecutorService implements ExecutorService {
      * which the screen renders as such — an image with no report must not read as a passing one.
      */
     const scans = await this.scans.summaries(instanceId);
-    return result.rows.map((row, index) => ({
+    return result.rows.map((row) => ({
       digest: row.digest,
-      // The tag is what an operator recognises; a retained build records the revision it came from.
+      // The repository distinguishes the several images one instance runs at the same time; the
+      // tag is what an operator recognises, and a retained build records its source revision.
+      imageName:
+        row.image_ref === null || row.image_ref.length === 0
+          ? null
+          : imageRepositoryOf(row.image_ref),
       version: row.source_revision ?? imageTagOf(row.image_ref) ?? 'unversioned',
-      state: index === 0 ? 'current' : 'previous',
+      state: row.running ? 'current' : row.archived ? 'previous' : 'available',
       builtAt: row.recorded_at.toISOString(),
       // The archived object key when there is one, the pullable reference otherwise: a pulled
       // image's artefact *is* its registry reference, which is what a rollback re-pulls.

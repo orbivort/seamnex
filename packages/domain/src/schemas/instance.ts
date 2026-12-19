@@ -230,7 +230,18 @@ export const InstanceDetailSchema = InstanceSchema.extend({
 /** Built or pulled image retained for rollback (AC-22). */
 export const ImageSchema = z.object({
   digest: z.string().min(1),
+  /**
+   * Repository the reference names, without tag or digest (`espocrm/espocrm`, `mariadb`). An
+   * instance runs several images at once, so the version alone does not say which one a row is.
+   * `null` when only an archived build remains and its reference was not retained.
+   */
+  imageName: z.string().min(1).nullable(),
   version: z.string().min(1),
+  /**
+   * `current` = the digest a service is running now (`instance_service`), `previous` = retained
+   * for rollback (`image_artefact`), `available` = scanned but never started or archived, `pinned`
+   * = the catalogue pin. A single instance can have several `current` images, one per service.
+   */
   state: z.enum(['current', 'previous', 'available', 'pinned']),
   builtAt: TimestampSchema,
   artefact: z.string().min(1),

@@ -3,8 +3,13 @@ import type { AppConfig } from '../../../../src/config/config';
 import { OrangeHrmApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/orangehrm-api';
 import { MauticApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/mautic-api';
 import { MetabaseApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/metabase-api';
+import { KrayinApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/krayin-api';
+import { AtomicCrmApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/atomic-crm-api';
+import { DolibarrApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/dolibarr-api';
+import { RedashApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/redash-api';
 import { ProductApiClient } from '../../../../src/modules/m24-sign-in-relay/product-api.client';
 import { ProductApiAdapters } from '../../../../src/modules/m24-sign-in-relay/provisioning-adapters';
+import type { SecretsService } from '../../../../src/modules/m15-secrets/secrets.contract';
 import type {
   CreatedProductUser,
   FoundProductUser,
@@ -48,18 +53,39 @@ function adapters(): {
   orangehrm: ProductProvisioningAdapter;
   mautic: ProductProvisioningAdapter;
   metabase: ProductProvisioningAdapter;
+  krayin: ProductProvisioningAdapter;
+  atomicCrm: ProductProvisioningAdapter;
+  dolibarr: ProductProvisioningAdapter;
+  redash: ProductProvisioningAdapter;
   registry: ProductApiAdapters;
 } {
   const openproject = new ProductApiClient(config);
   const orangehrm = new OrangeHrmApiClient(config);
   const mautic = new MauticApiClient(config);
   const metabase = new MetabaseApiClient(config);
+  const krayin = new KrayinApiClient(config);
+  const atomicCrm = new AtomicCrmApiClient(config, {} as SecretsService);
+  const dolibarr = new DolibarrApiClient(config);
+  const redash = new RedashApiClient(config);
   return {
     openproject,
     orangehrm,
     mautic,
     metabase,
-    registry: new ProductApiAdapters(openproject, orangehrm, mautic, metabase),
+    krayin,
+    atomicCrm,
+    dolibarr,
+    redash,
+    registry: new ProductApiAdapters(
+      openproject,
+      orangehrm,
+      mautic,
+      metabase,
+      krayin,
+      atomicCrm,
+      dolibarr,
+      redash,
+    ),
   };
 }
 
@@ -131,7 +157,8 @@ describe('provisioning-adapter', () => {
   });
 
   it('declares, per adapter, the credential shape that product accepts', () => {
-    const { openproject, orangehrm, mautic, metabase } = adapters();
+    const { openproject, orangehrm, mautic, metabase, krayin, atomicCrm, dolibarr, redash } =
+      adapters();
 
     // OpenProject: one instance-scoped personal access token, named by config.
     expect(openproject.credentialKind).toBe('bearer');
@@ -159,11 +186,56 @@ describe('provisioning-adapter', () => {
     expect(metabase.credentialKind).toBe('bearer');
     expect(metabase.passwordVariables).toBeUndefined();
     expect(metabase.name).toBe('metabase');
+
+    // Krayin CRM signs its administrator in through its own form, so it takes the login pair.
+    expect(krayin.credentialKind).toBe('password');
+    expect(krayin.passwordVariables).toEqual({
+      username: 'KRAYIN_ADMIN_EMAIL',
+      password: 'KRAYIN_ADMIN_PASSWORD',
+    });
+    expect(krayin.name).toBe('krayin');
+
+    // Atomic CRM signs in through GoTrue with the seeded administrator's env names; its
+    // provisioning uses the instance database secret against the pinned Supabase schema.
+    expect(atomicCrm.credentialKind).toBe('password');
+    expect(atomicCrm.passwordVariables).toEqual({
+      username: 'ATOMIC_CRM_ADMIN_EMAIL',
+      password: 'ATOMIC_CRM_ADMIN_PASSWORD',
+    });
+    expect(atomicCrm.name).toBe('atomic-crm');
+
+    // Dolibarr signs its seeded administrator in through its own form; provisioning drives the
+    // user card with the same session.
+    expect(dolibarr.credentialKind).toBe('password');
+    expect(dolibarr.passwordVariables).toEqual({
+      username: 'DOLI_ADMIN_LOGIN',
+      password: 'DOLI_ADMIN_PASSWORD',
+    });
+    expect(dolibarr.name).toBe('dolibarr');
+
+    // Redash takes the administrator's API key, sent as `Authorization: Key …`; the setup wizard
+    // password is the break-glass secret the onboarding hook stores before the account exists.
+    expect(redash.credentialKind).toBe('bearer');
+    expect(redash.passwordVariables).toBeUndefined();
+    expect(redash.name).toBe('redash');
   });
 
   it('gives every registered adapter a credential descriptor it can actually be handed', () => {
     const { registry } = adapters();
-    const entries = ['D09-01', 'D07-01', 'D02-01', 'D11-01', 'D9', 'D7', 'D2', 'D11'];
+    const entries = [
+      'D09-01',
+      'D07-01',
+      'D02-01',
+      'D11-01',
+      'D01-02',
+      'D01-03',
+      'D06-02',
+      'D11-02',
+      'D9',
+      'D7',
+      'D2',
+      'D11',
+    ];
 
     const registered = entries.map((entry) => registry.for(entry));
     expect(registered.every((adapter) => adapter !== null)).toBe(true);
@@ -184,7 +256,8 @@ describe('provisioning-adapter', () => {
   });
 
   it('refuses the wrong half instead of sending it to the product', async () => {
-    const { openproject, orangehrm, mautic, metabase } = adapters();
+    const { openproject, orangehrm, mautic, metabase, krayin, atomicCrm, dolibarr, redash } =
+      adapters();
 
     const toTokenProduct = await openproject.createUser(
       { ...target, credential: { kind: 'password', username: 'admin', password: 'x' } },
@@ -199,6 +272,22 @@ describe('provisioning-adapter', () => {
       user,
     );
     const toMetabase = await metabase.createUser(
+      { ...target, credential: { kind: 'password', username: 'admin', password: 'x' } },
+      user,
+    );
+    const toKrayin = await krayin.createUser(
+      { ...target, credential: { kind: 'bearer', token: 'admin-token' } },
+      user,
+    );
+    const toAtomicCrm = await atomicCrm.createUser(
+      { ...target, credential: { kind: 'bearer', token: 'admin-token' } },
+      user,
+    );
+    const toDolibarr = await dolibarr.createUser(
+      { ...target, credential: { kind: 'bearer', token: 'admin-token' } },
+      user,
+    );
+    const toRedash = await redash.createUser(
       { ...target, credential: { kind: 'password', username: 'admin', password: 'x' } },
       user,
     );
@@ -223,13 +312,34 @@ describe('provisioning-adapter', () => {
       status: 0,
       detail: expect.stringContaining('API key'),
     });
+    expect(toKrayin).toEqual({
+      ok: false,
+      status: 0,
+      detail: expect.stringContaining('administrator login pair'),
+    });
+    expect(toAtomicCrm).toEqual({
+      ok: false,
+      status: 0,
+      detail: expect.stringContaining('administrator login pair'),
+    });
+    expect(toDolibarr).toEqual({
+      ok: false,
+      status: 0,
+      detail: expect.stringContaining('administrator login pair'),
+    });
+    expect(toRedash).toEqual({
+      ok: false,
+      status: 0,
+      detail: expect.stringContaining('API key'),
+    });
     // `status: 0` is "never asked", and the transport proves it: no credential reached a socket, so
     // no product can have logged another product's secret.
     expect(productFetchMock).not.toHaveBeenCalled();
   });
 
   it('applies the wrong-half refusal to every verb, not only to create', async () => {
-    const { openproject, orangehrm, mautic, metabase } = adapters();
+    const { openproject, orangehrm, mautic, metabase, krayin, atomicCrm, dolibarr, redash } =
+      adapters();
     const pair: ProductProvisioningTarget = {
       ...target,
       credential: { kind: 'password', username: 'admin', password: 'x' },
@@ -252,6 +362,18 @@ describe('provisioning-adapter', () => {
       metabase.findUserByLogin(pair, 'jdoe'),
       metabase.resetPassword(pair, '9', 'next-password'),
       metabase.disableUser(pair, '9'),
+      krayin.findUserByLogin(token, 'jdoe'),
+      krayin.resetPassword(token, '9', 'next-password'),
+      krayin.disableUser(token, '9'),
+      atomicCrm.findUserByLogin(token, 'jdoe'),
+      atomicCrm.resetPassword(token, '9', 'next-password'),
+      atomicCrm.disableUser(token, '9'),
+      dolibarr.findUserByLogin(token, 'jdoe'),
+      dolibarr.resetPassword(token, '9', 'next-password'),
+      dolibarr.disableUser(token, '9'),
+      redash.findUserByLogin(pair, 'jdoe'),
+      redash.resetPassword(pair, '9', 'next-password'),
+      redash.disableUser(pair, '9'),
     ]);
 
     for (const verdict of verdicts) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseEnv } from 'node:util';
@@ -206,6 +206,8 @@ function ensureEnvFile() {
   }
   const example = production ? '.env.production.example' : '.env.example';
   copyFileSync(join(root, example), envPath);
+  // `.env` holds every credential the install has, so the seeded copy is not group- or world-readable.
+  chmodSync(envPath, 0o600);
   log(
     production
       ? 'created .env from .env.production.example — every [required] value is a placeholder; ' +

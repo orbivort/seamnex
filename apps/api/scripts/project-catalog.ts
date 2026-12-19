@@ -50,8 +50,28 @@ function log(line: string): void {
   console.log(`[catalog] ${line}`);
 }
 
+/**
+ * Two values exist only for the containers: `docker/compose.prod.yml` derives `REDIS_URL` from
+ * `REDIS_PASSWORD` and `AUTH_ISSUER_URL` from `SEAMNEX_IDP_HOSTNAME`, so a production `.env` carries
+ * neither. The shared schema still requires both on the way to the pool, while this graph opens
+ * neither Redis (`StartupModule` excludes `RedisModule`) nor the identity provider. Supplying
+ * placeholders keeps the production guards — including ADR-BE-22's protected-store rule — intact
+ * instead of relaxing them for a command that never dials either address.
+ */
+const CONTAINER_ONLY_DEFAULTS: Readonly<Record<string, string>> = {
+  REDIS_URL: 'rediss://unused.invalid:6379',
+  AUTH_ISSUER_URL: 'https://unused.invalid/realms/unused',
+};
+
+function supplyContainerOnlyVariables(): void {
+  for (const [key, value] of Object.entries(CONTAINER_ONLY_DEFAULTS)) {
+    if ((process.env[key] ?? '').length === 0) process.env[key] = value;
+  }
+}
+
 async function project(): Promise<number> {
   loadRootEnv();
+  supplyContainerOnlyVariables();
 
   const app = await NestFactory.createApplicationContext(StartupModule, {
     // A bootstrap step reports its own summary; Nest's startup banner would bury it.

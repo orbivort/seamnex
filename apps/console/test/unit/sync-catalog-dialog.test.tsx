@@ -45,12 +45,12 @@ function repositoryView(overrides: Partial<CatalogRepositoryView> = {}): Catalog
     source: {
       configured: true,
       host: 'github.com/orbivort/seamnex-catalog',
-      ref: 'catalog-2026.11.0',
+      ref: 'catalog-2026.12.0',
     },
     commit: {
       sha: 'c47a1e0d9b7f2c53a1e8d4b6f0a2c9e7d5b3f1a8',
       actor: 'marta.nowak',
-      message: 'catalog sync catalog-2026.11.0',
+      message: 'catalog sync catalog-2026.12.0',
       recordedAt: '2026-11-25T09:30:00.000Z',
     },
     staged: null,
@@ -64,10 +64,10 @@ function refused(overrides: Partial<ProblemDetail> = {}): ApiError {
     type: 'https://platform.seamnex.local/problems/source-ref-not-found',
     title: 'The source has no such tag',
     status: 404,
-    detail: 'fatal: remote error: upload-pack: not our ref refs/tags/catalog-2026.10.9',
+    detail: 'fatal: remote error: upload-pack: not our ref refs/tags/catalog-2026.12.0',
     code: 'SOURCE_REF_NOT_FOUND',
     fieldErrors: [],
-    remediation: 'Use catalog-2026.11.0, or name a tag that exists in the mirror.',
+    remediation: 'Use catalog-2026.12.0, or name a tag that exists in the mirror.',
     ...overrides,
   });
 }
@@ -130,7 +130,7 @@ describe('SyncCatalogDialog', () => {
   it('seeds the ref from the source and links the host it will fetch from', () => {
     mount();
 
-    expect(refField()).toHaveProperty('value', 'catalog-2026.11.0');
+    expect(refField()).toHaveProperty('value', 'catalog-2026.12.0');
     // `host` never carries a scheme (ADR-BE-42 §10.3), so this link is the only place one is added —
     // and it points at deployment configuration, never at a host or URL the operator typed.
     const link = screen.getByRole('link', { name: 'github.com/orbivort/seamnex-catalog' });
@@ -159,7 +159,7 @@ describe('SyncCatalogDialog', () => {
 
   it('discards an unsent ref and the acknowledgement when it reopens', async () => {
     const { rerender, sync, onSynced } = mount();
-    fireEvent.change(refField(), { target: { value: 'catalog-2026.10.4' } });
+    fireEvent.change(refField(), { target: { value: 'catalog-2026.12.0' } });
     fireEvent.click(acknowledge());
     expect(syncNow().hasAttribute('disabled')).toBe(false);
 
@@ -217,13 +217,13 @@ describe('SyncCatalogDialog', () => {
 
   it('sends the trimmed ref and hands the receipt to the page when the sync lands', async () => {
     const { sync, onSynced } = mount();
-    fireEvent.change(refField(), { target: { value: '  catalog-2026.10.4  ' } });
+    fireEvent.change(refField(), { target: { value: '  catalog-2026.12.0  ' } });
     fireEvent.click(acknowledge());
     fireEvent.click(syncNow());
 
     const [variables, options] = present(sync.mutate.mock.calls[0], 'the sync variables');
     // Whitespace is an artefact of pasting, not part of the tag.
-    expect(variables).toEqual({ ref: 'catalog-2026.10.4' });
+    expect(variables).toEqual({ ref: 'catalog-2026.12.0' });
 
     // The receipt belongs to the page: the dialog reports that the action landed, then closes so the
     // page can show the one receipt on screen.
@@ -254,7 +254,7 @@ describe('SyncCatalogDialog', () => {
     const refusal = screen.getByRole('alert');
     expect(within(refusal).getByText('The source has no such tag')).toBeDefined();
     expect(within(refusal).getByText(/fatal: remote error/)).toBeDefined();
-    expect(within(refusal).getByText(/Use catalog-2026.11.0/)).toBeDefined();
+    expect(within(refusal).getByText(/Use catalog-2026.12.0/)).toBeDefined();
   });
 
   it('clears the refusal of the previous attempt when it reopens, and only then', async () => {

@@ -19,7 +19,7 @@ import {
  * depends on.
  */
 const MARKER = {
-  ref: 'catalog-2026.11.0',
+  ref: 'catalog-2026.12.0',
   commit: 'a'.repeat(40),
   actor: 'marta.nowak',
   startedAt: '2026-11-25T10:00:00.000Z',

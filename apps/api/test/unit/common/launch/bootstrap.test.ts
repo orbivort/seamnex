@@ -3,6 +3,7 @@ import {
   LAUNCH_BOOTSTRAP_PATH,
   launchBootstrapUrl,
   launchTicketKey,
+  storageBootstrapHtml,
 } from '../../../../src/common/launch/bootstrap';
 
 describe('launch bootstrap', () => {
@@ -35,5 +36,29 @@ describe('launch bootstrap', () => {
 
   it('refuses a product URL that is not a URL', () => {
     expect(() => launchBootstrapUrl('not-a-url', 't')).toThrow();
+  });
+});
+
+describe('storageBootstrapHtml', () => {
+  it('writes each storage entry on the product origin and replaces the location', () => {
+    const html = storageBootstrapHtml([
+      { key: 'sb-atomic-crm3-auth-token', value: '{"access_token":"a"}' },
+    ]);
+
+    expect(html).toContain('window.localStorage.setItem(items[i][0], items[i][1])');
+    expect(html).toContain("window.location.replace('/')");
+    expect(html).toContain('["sb-atomic-crm3-auth-token","{\\"access_token\\":\\"a\\"}"]');
+  });
+
+  it('escapes script-breaking characters in keys and values', () => {
+    const html = storageBootstrapHtml([
+      { key: '</script><script>alert(1)</script>', value: '&<>\u2028\u2029' },
+    ]);
+
+    expect(html).not.toContain('</script><script>');
+    expect(html).toContain('\\u003c/script\\u003e');
+    expect(html).toContain('\\u0026');
+    expect(html).toContain('\\u2028');
+    expect(html).toContain('\\u2029');
   });
 });

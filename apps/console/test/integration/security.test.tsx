@@ -298,6 +298,78 @@ describe('image security tab (NFR-4.6, S-10)', () => {
     expect(screen.getByText(/This image blocked a deployment/)).toBeDefined();
   });
 
+  it('orders findings worst severity first, then by package', async () => {
+    // The scanner reports per target, so the stored order is unrelated to what an operator triages;
+    // without a sort the table opened on whichever advisory Trivy happened to emit first.
+    const findings = [
+      { id: 'CVE-2026-0006', package: 'zlib', severity: 'low' },
+      { id: 'CVE-2026-0001', package: 'openssl', severity: 'critical' },
+      { id: 'CVE-2026-0005', package: 'bash', severity: 'medium' },
+      { id: 'CVE-2026-0002', package: 'apt', severity: 'high' },
+      { id: 'CVE-2026-0004', package: 'dpkg', severity: 'unknown' },
+      { id: 'CVE-2026-0003', package: 'busybox', severity: 'medium' },
+    ].map((finding) => ({
+      ...finding,
+      installedVersion: '1.0.0',
+      fixedVersion: null,
+      title: `Advisory ${finding.id}`,
+      url: null,
+    }));
+    const digest = `sha256:${'a'.repeat(64)}`;
+
+    server.use(
+      http.get('/api/v1/instances/:id/images', () =>
+        HttpResponse.json([
+          {
+            digest,
+            imageName: 'espocrm/espocrm',
+            version: '10.0.11',
+            state: 'current',
+            builtAt: '2026-10-20T09:00:00.000Z',
+            artefact: 'not-applicable',
+            scan: {
+              verdict: 'blocked',
+              scanner: 'aquasec/trivy',
+              scannerVersion: '0.58.0',
+              scannedAt: '2026-11-01T10:00:00.000Z',
+              severityCounts: { critical: 1, high: 1, medium: 2, low: 1, unknown: 1 },
+              blockingSeverities: ['critical'],
+            },
+          },
+        ]),
+      ),
+      http.get('/api/v1/instances/:id/image-scan', () =>
+        HttpResponse.json({
+          instanceId: 'inst-crm',
+          imageRef: 'espocrm/espocrm:10.0.11',
+          imageDigest: digest,
+          verdict: 'blocked',
+          scanner: 'aquasec/trivy',
+          scannerVersion: '0.58.0',
+          scannedAt: '2026-11-01T10:00:00.000Z',
+          severityCounts: { critical: 1, high: 1, medium: 2, low: 1, unknown: 1 },
+          blockingSeverities: ['critical'],
+          findings,
+          reportKey: null,
+        }),
+      ),
+    );
+
+    openAs('R1', '/instances/inst-crm');
+    render(<App />);
+
+    fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Image security' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Findings' }));
+
+    const table = await screen.findByRole('table');
+    // The first cell is the package, which is the sort's second key; the header row is skipped.
+    const packages = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell')[0]?.textContent);
+    expect(packages).toEqual(['openssl', 'apt', 'bash', 'busybox', 'zlib', 'dpkg']);
+  });
+
   it('gives a scoped reader the tab, because a scoped grant is still a grant', async () => {
     openAs('R3', '/instances/inst-crm');
     render(<App />);

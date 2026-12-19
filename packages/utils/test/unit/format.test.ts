@@ -7,6 +7,7 @@ import {
   formatDate,
   formatDateTime,
   formatDuration,
+  formatElapsed,
   formatLatency,
   formatNumber,
   formatPercent,
@@ -116,6 +117,17 @@ describe('durations and plain numbers', () => {
     expect(formatDuration(1_440)).toBe('1 d');
     expect(formatDuration(1_500)).toBe('1 d 1 h');
     expect(formatDuration(Number.NaN)).toBe('unknown');
+  });
+
+  it('renders an elapsed clock with seconds beneath the hour', () => {
+    expect(formatElapsed(0)).toBe('0s');
+    expect(formatElapsed(999)).toBe('0s');
+    expect(formatElapsed(8_000)).toBe('8s');
+    expect(formatElapsed(134_000)).toBe('2m 14s');
+    expect(formatElapsed(3_600_000)).toBe('1h');
+    expect(formatElapsed(3_725_000)).toBe('1h 2m');
+    expect(formatElapsed(-1)).toBe('0s');
+    expect(formatElapsed(Number.NaN)).toBe('0s');
   });
 
   it('formats percentages and grouped numbers through the configured locale', () => {
