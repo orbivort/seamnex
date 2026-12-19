@@ -11,6 +11,7 @@
     "docker.io/metabase",
     "docker.io/openproject",
     "docker.io/orangehrm",
+    "docker.io/webkul",
     "docker.io/seamnex",
     "ghcr.io/seamnex"
   ]

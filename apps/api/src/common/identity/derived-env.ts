@@ -50,6 +50,13 @@ const DERIVATIONS: Readonly<Record<string, Derivation>> = {
   }),
 
   /**
+   * Krayin CRM. The URL is written to Laravel's `APP_URL` on every start and is the base for
+   * redirects, links and the Secure-cookie decision; the catalog default names the deployment it
+   * was verified against (`krayin.seamnex.localhost`), not this instance's route.
+   */
+  'D01-02': (context) => ({ KRAYIN_APP_URL: origin(context) }),
+
+  /**
    * Mautic. Same reasoning as D1: the site URL is the base of every link the product mails out, and
    * the catalog default names one deployment's route.
    */

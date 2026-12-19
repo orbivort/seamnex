@@ -4,6 +4,7 @@ import { ProductApiClient } from './product-api.client';
 import { OrangeHrmApiClient } from './adapters/orangehrm-api';
 import { MauticApiClient } from './adapters/mautic-api';
 import { MetabaseApiClient } from './adapters/metabase-api';
+import { KrayinApiClient } from './adapters/krayin-api';
 import type { ProductProvisioningAdapter } from './provisioning-adapter';
 
 /**
@@ -26,12 +27,14 @@ export class ProductApiAdapters {
     @Inject(OrangeHrmApiClient) orangehrm: OrangeHrmApiClient,
     @Inject(MauticApiClient) mautic: MauticApiClient,
     @Inject(MetabaseApiClient) metabase: MetabaseApiClient,
+    @Inject(KrayinApiClient) krayin: KrayinApiClient,
   ) {
     this.byEntry = new Map<string, ProductProvisioningAdapter>([
       ['D09-01', openproject],
       ['D07-01', orangehrm],
       ['D02-01', mautic],
       ['D11-01', metabase],
+      ['D01-02', krayin],
     ]);
   }
 

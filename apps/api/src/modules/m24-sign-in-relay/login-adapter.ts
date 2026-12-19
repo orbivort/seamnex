@@ -10,6 +10,7 @@ import {
 import { orangeHrmLogin } from './adapters/orangehrm-login';
 import { mauticLogin } from './adapters/mautic-login';
 import { metabaseLogin } from './adapters/metabase-login';
+import { krayinLogin } from './adapters/krayin-login';
 
 /**
  * ADR-BE-22 §"One role, one hop" — the seam between the orchestration and a product's login form.
@@ -63,6 +64,7 @@ const ADAPTERS: Readonly<Record<string, ProductLoginAdapter>> = {
   'D07-01': orangeHrmLogin,
   'D02-01': mauticLogin,
   'D11-01': metabaseLogin,
+  'D01-02': krayinLogin,
 };
 
 /**

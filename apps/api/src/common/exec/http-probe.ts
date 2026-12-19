@@ -8,23 +8,18 @@ import { BUSYBOX_IMAGE } from '../docker/images.generated';
  * forbids it), and the API process is not attached to any instance's bridge network, so an
  * in-process `fetch` cannot reach the product.
  *
- * Why a header-delimited `nc` request and not `wget -S`: `wget` follows redirects, and a *relative*
- * `Location` cannot be resolved without a base URL. EspoCRM answers `302 Found` with
- * `Location: install/`, OrangeHRM with `Location: ./web/index.php/auth/login` or
- * `./installer/index.php`, so wget exits non-zero with "bad address '…'" after retrying for ~8 s.
- * The sampler's probe budget is 2 s, so that retry loop turned every reachable product into a
- * `timed out` probe before its real status line could be read. The probe only needs the status line
- * and `Location`, never the body, and it must not follow the redirect: `nc` writes the request and
- * `awk` prints the status line immediately, stops at the location header (if any), and closes the
- * pipe so the whole exchange ends as soon as the response headers arrive.
+ * Why `wget -S` piped into a header parser and not `nc`: busybox `nc` exits as soon as its stdin
+ * reaches EOF, which for a piped request is before the response headers are read, so every probe
+ * against a slow-ish frontend reported "no HTTP answer". `wget -S --spider` writes the response
+ * headers to stderr and never downloads the body; the parser prints the status line and the
+ * `Location` header (when present) and exits, closing the pipe. That also avoids the old `wget`
+ * timeout: `wget` follows redirects, and a *relative* `Location` cannot be resolved without a base
+ * URL, so EspoCRM's `install/` and OrangeHRM's `./web/index.php/auth/login` made it exit non-zero
+ * after retrying. The parser reads the first response instead of letting `wget` follow it.
  *
- * A plain "write request into `nc` and read everything" was not enough: nginx frontends can log a
- * request as `499` when the client closes before the body is read, and reading an unframed body can
- * wait for the server to close a keep-alive socket. `HTTP/1.0` + `Connection: close` + `-w 4` keeps
- * the exchange bounded while the header parser returns the verdict the probe exists to report.
- *
- * Any HTTP status below 500 proves what the probe is for: the product listens on its port and speaks
- * HTTP. A 5xx is still a failure, because that is the product answering in a broken state.
+ * The probe only needs the status line and `Location`, never the body. Any HTTP status below 500
+ * proves what the probe is for: the product listens on its port and speaks HTTP. A 5xx is still a
+ * failure, because that is the product answering in a broken state.
  *
  * The target never appears inside the script: `sh -c` receives the host and the port as positional
  * parameters, so a slug cannot become shell syntax.
@@ -33,16 +28,13 @@ import { BUSYBOX_IMAGE } from '../docker/images.generated';
 const PROBE_IMAGE = BUSYBOX_IMAGE;
 
 const PROBE_SCRIPT = [
-  'out=$(printf \'GET / HTTP/1.0\\r\\nHost: %s:%s\\r\\nConnection: close\\r\\n\\r\\n\' "$1" "$2" |',
-  '  nc -w 4 "$1" "$2" 2>/dev/null |',
-  "  tr -d '\\r' |",
-  '  awk \'NR == 1 { if ($1 !~ /^HTTP\\//) exit 1; print "HTTP " $2; next }',
-  '       tolower($1) == "location:" { sub(/^[^:]*:[[:space:]]*/, ""); print "LOCATION " $0; exit }',
-  '       $0 == "" { exit }\')',
-  'rc=$?',
+  'out=$(wget -S --spider -T 5 "http://$1:$2/" 2>&1 |',
+  '  awk \'$1 ~ /^HTTP\\// { print "HTTP " $2; next }',
+  '       tolower($1) == "location:" { sub(/^[^:]*:[[:space:]]*/, ""); print "LOCATION " $0; exit }' +
+    "')",
   "code=$(printf '%s\\n' \"$out\" | sed -n 's/^HTTP //p' | head -n 1)",
-  'case "$rc:$code" in',
-  '  0:2*|0:3*|0:4*) printf \'%s\\n\' "$out"; exit 0;;',
+  'case "$code" in',
+  '  2*|3*|4*) printf \'%s\\n\' "$out"; exit 0;;',
   'esac',
   '[ -n "$code" ] && printf \'%s\\n\' "$out" || echo "no HTTP answer"',
   'exit 1',
