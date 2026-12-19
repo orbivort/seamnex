@@ -6,6 +6,7 @@ import { MauticApiClient } from './adapters/mautic-api';
 import { MetabaseApiClient } from './adapters/metabase-api';
 import { KrayinApiClient } from './adapters/krayin-api';
 import { AtomicCrmApiClient } from './adapters/atomic-crm-api';
+import { DolibarrApiClient } from './adapters/dolibarr-api';
 import type { ProductProvisioningAdapter } from './provisioning-adapter';
 
 /**
@@ -30,6 +31,7 @@ export class ProductApiAdapters {
     @Inject(MetabaseApiClient) metabase: MetabaseApiClient,
     @Inject(KrayinApiClient) krayin: KrayinApiClient,
     @Inject(AtomicCrmApiClient) atomicCrm: AtomicCrmApiClient,
+    @Inject(DolibarrApiClient) dolibarr: DolibarrApiClient,
   ) {
     this.byEntry = new Map<string, ProductProvisioningAdapter>([
       ['D09-01', openproject],
@@ -38,6 +40,7 @@ export class ProductApiAdapters {
       ['D11-01', metabase],
       ['D01-02', krayin],
       ['D01-03', atomicCrm],
+      ['D06-02', dolibarr],
     ]);
   }
 

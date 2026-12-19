@@ -103,6 +103,18 @@ describe('derived identity environment values', () => {
     expect(derivedEnvValues({ ...base, entryKey: 'D11-01' })).toEqual({
       MB_SITE_URL: 'http://crm.localhost:8020',
     });
+    expect(derivedEnvValues({ ...base, entryKey: 'D06-02' })).toEqual({
+      DOLI_URL_ROOT: 'http://crm.localhost:8020',
+    });
+    expect(
+      derivedEnvValues({
+        ...base,
+        entryKey: 'D06-02',
+        host: 'erp.seamnex.localhost',
+        scheme: 'https',
+        port: '',
+      }),
+    ).toEqual({ DOLI_URL_ROOT: 'https://erp.seamnex.localhost' });
   });
 });
 

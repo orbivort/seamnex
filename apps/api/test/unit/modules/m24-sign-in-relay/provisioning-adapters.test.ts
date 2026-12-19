@@ -6,6 +6,7 @@ import type { MauticApiClient } from '../../../../src/modules/m24-sign-in-relay/
 import type { MetabaseApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/metabase-api';
 import type { KrayinApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/krayin-api';
 import type { AtomicCrmApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/atomic-crm-api';
+import type { DolibarrApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/dolibarr-api';
 
 /**
  * Which admin API answers for a catalogue entry.
@@ -22,9 +23,18 @@ const mautic = { name: 'mautic' } as unknown as MauticApiClient;
 const metabase = { name: 'metabase' } as unknown as MetabaseApiClient;
 const krayin = { name: 'krayin' } as unknown as KrayinApiClient;
 const atomicCrm = { name: 'atomic-crm' } as unknown as AtomicCrmApiClient;
+const dolibarr = { name: 'dolibarr' } as unknown as DolibarrApiClient;
 
 function adapters(): ProductApiAdapters {
-  return new ProductApiAdapters(openproject, orangehrm, mautic, metabase, krayin, atomicCrm);
+  return new ProductApiAdapters(
+    openproject,
+    orangehrm,
+    mautic,
+    metabase,
+    krayin,
+    atomicCrm,
+    dolibarr,
+  );
 }
 
 describe('ProductApiAdapters', () => {
@@ -39,12 +49,14 @@ describe('ProductApiAdapters', () => {
     expect(adapters().for('D11-01')).toBe(metabase);
     expect(adapters().for('D01-02')).toBe(krayin);
     expect(adapters().for('D01-03')).toBe(atomicCrm);
+    expect(adapters().for('D06-02')).toBe(dolibarr);
   });
 
   it('normalises case and surrounding whitespace before resolving', () => {
     expect(adapters().for('  d07-01 ')).toBe(orangehrm);
     expect(adapters().for('d9')).toBe(openproject);
     expect(adapters().for('  d02-01 ')).toBe(mautic);
+    expect(adapters().for('  d06-02 ')).toBe(dolibarr);
   });
 
   it('answers null for a product the platform does not provision', () => {

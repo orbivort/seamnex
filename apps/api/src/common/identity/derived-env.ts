@@ -92,6 +92,13 @@ const DERIVATIONS: Readonly<Record<string, Derivation>> = {
   }),
 
   /**
+   * Dolibarr. `DOLI_URL_ROOT` is written into `conf.php` (`$dolibarr_main_url_root`) on start and
+   * is the base of its links and login redirects; the catalog default names the deployment it was
+   * verified against (`dolibarr.seamnex.localhost`), not this instance's route.
+   */
+  'D06-02': (context) => ({ DOLI_URL_ROOT: origin(context) }),
+
+  /**
    * OpenProject. `OPENPROJECT_HOST__NAME` is copied into Rails' `config.hosts` and Apache's
    * `ServerName`, and the platform's relay reaches the product by container alias with the *public*
    * host in the `Host` header. A catalog default that disagrees with the route is therefore not a

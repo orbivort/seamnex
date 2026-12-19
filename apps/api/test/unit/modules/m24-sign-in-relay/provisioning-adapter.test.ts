@@ -5,6 +5,7 @@ import { MauticApiClient } from '../../../../src/modules/m24-sign-in-relay/adapt
 import { MetabaseApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/metabase-api';
 import { KrayinApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/krayin-api';
 import { AtomicCrmApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/atomic-crm-api';
+import { DolibarrApiClient } from '../../../../src/modules/m24-sign-in-relay/adapters/dolibarr-api';
 import { ProductApiClient } from '../../../../src/modules/m24-sign-in-relay/product-api.client';
 import { ProductApiAdapters } from '../../../../src/modules/m24-sign-in-relay/provisioning-adapters';
 import type { SecretsService } from '../../../../src/modules/m15-secrets/secrets.contract';
@@ -53,6 +54,7 @@ function adapters(): {
   metabase: ProductProvisioningAdapter;
   krayin: ProductProvisioningAdapter;
   atomicCrm: ProductProvisioningAdapter;
+  dolibarr: ProductProvisioningAdapter;
   registry: ProductApiAdapters;
 } {
   const openproject = new ProductApiClient(config);
@@ -61,6 +63,7 @@ function adapters(): {
   const metabase = new MetabaseApiClient(config);
   const krayin = new KrayinApiClient(config);
   const atomicCrm = new AtomicCrmApiClient(config, {} as SecretsService);
+  const dolibarr = new DolibarrApiClient(config);
   return {
     openproject,
     orangehrm,
@@ -68,7 +71,16 @@ function adapters(): {
     metabase,
     krayin,
     atomicCrm,
-    registry: new ProductApiAdapters(openproject, orangehrm, mautic, metabase, krayin, atomicCrm),
+    dolibarr,
+    registry: new ProductApiAdapters(
+      openproject,
+      orangehrm,
+      mautic,
+      metabase,
+      krayin,
+      atomicCrm,
+      dolibarr,
+    ),
   };
 }
 
@@ -140,7 +152,7 @@ describe('provisioning-adapter', () => {
   });
 
   it('declares, per adapter, the credential shape that product accepts', () => {
-    const { openproject, orangehrm, mautic, metabase, krayin, atomicCrm } = adapters();
+    const { openproject, orangehrm, mautic, metabase, krayin, atomicCrm, dolibarr } = adapters();
 
     // OpenProject: one instance-scoped personal access token, named by config.
     expect(openproject.credentialKind).toBe('bearer');
@@ -185,6 +197,15 @@ describe('provisioning-adapter', () => {
       password: 'ATOMIC_CRM_ADMIN_PASSWORD',
     });
     expect(atomicCrm.name).toBe('atomic-crm');
+
+    // Dolibarr signs its seeded administrator in through its own form; provisioning drives the
+    // user card with the same session.
+    expect(dolibarr.credentialKind).toBe('password');
+    expect(dolibarr.passwordVariables).toEqual({
+      username: 'DOLI_ADMIN_LOGIN',
+      password: 'DOLI_ADMIN_PASSWORD',
+    });
+    expect(dolibarr.name).toBe('dolibarr');
   });
 
   it('gives every registered adapter a credential descriptor it can actually be handed', () => {
@@ -196,6 +217,7 @@ describe('provisioning-adapter', () => {
       'D11-01',
       'D01-02',
       'D01-03',
+      'D06-02',
       'D9',
       'D7',
       'D2',
@@ -221,7 +243,7 @@ describe('provisioning-adapter', () => {
   });
 
   it('refuses the wrong half instead of sending it to the product', async () => {
-    const { openproject, orangehrm, mautic, metabase, krayin, atomicCrm } = adapters();
+    const { openproject, orangehrm, mautic, metabase, krayin, atomicCrm, dolibarr } = adapters();
 
     const toTokenProduct = await openproject.createUser(
       { ...target, credential: { kind: 'password', username: 'admin', password: 'x' } },
@@ -244,6 +266,10 @@ describe('provisioning-adapter', () => {
       user,
     );
     const toAtomicCrm = await atomicCrm.createUser(
+      { ...target, credential: { kind: 'bearer', token: 'admin-token' } },
+      user,
+    );
+    const toDolibarr = await dolibarr.createUser(
       { ...target, credential: { kind: 'bearer', token: 'admin-token' } },
       user,
     );
@@ -278,13 +304,18 @@ describe('provisioning-adapter', () => {
       status: 0,
       detail: expect.stringContaining('administrator login pair'),
     });
+    expect(toDolibarr).toEqual({
+      ok: false,
+      status: 0,
+      detail: expect.stringContaining('administrator login pair'),
+    });
     // `status: 0` is "never asked", and the transport proves it: no credential reached a socket, so
     // no product can have logged another product's secret.
     expect(productFetchMock).not.toHaveBeenCalled();
   });
 
   it('applies the wrong-half refusal to every verb, not only to create', async () => {
-    const { openproject, orangehrm, mautic, metabase, krayin, atomicCrm } = adapters();
+    const { openproject, orangehrm, mautic, metabase, krayin, atomicCrm, dolibarr } = adapters();
     const pair: ProductProvisioningTarget = {
       ...target,
       credential: { kind: 'password', username: 'admin', password: 'x' },
@@ -313,6 +344,9 @@ describe('provisioning-adapter', () => {
       atomicCrm.findUserByLogin(token, 'jdoe'),
       atomicCrm.resetPassword(token, '9', 'next-password'),
       atomicCrm.disableUser(token, '9'),
+      dolibarr.findUserByLogin(token, 'jdoe'),
+      dolibarr.resetPassword(token, '9', 'next-password'),
+      dolibarr.disableUser(token, '9'),
     ]);
 
     for (const verdict of verdicts) {
