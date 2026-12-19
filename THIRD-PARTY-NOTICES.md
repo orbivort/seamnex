@@ -184,12 +184,13 @@ interpolate). Every reference that carries a digest names its version in the tag
 the manifest index it pinned, so a row below is both what the manifest says and what runs; the digests
 live in `docker/images.json` rather than in this table, which stays readable.
 
-Two gaps remain. The six `observability` images name a full version but carry no digest yet, because
+Three gaps remain. The six `observability` images name a full version but carry no digest yet, because
 no index for them was on the host that recorded the others. Record one with
-`docker buildx imagetools inspect <ref>` before bumping it (§9.2). `postgres` and
-`docker-socket-proxy` are the other gap: the first follows the `18` line deliberately, the second
-has no published digest to name, so both rows are "the tag the compose file names", not "the
-version that runs".
+`docker buildx imagetools inspect <ref>` before bumping it (§9.2). `postgres`, `docker-socket-proxy`,
+`busybox` and `quay.io/keycloak/keycloak` are the other gap: the first follows the `18` line
+deliberately, the second has no published digest to name, and the last two carry the release tag alone
+after their pinned digests failed manifest verification, so those rows are "the tag the compose file
+or `docker/images.json` names", not "the version that runs".
 
 | Image                           | Version       | Licence                                                       | Maintainer                          | Role in this project                                                                                                                                                                                                                                  | Source                                                                            |
 | ------------------------------- | ------------- | ------------------------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -256,11 +257,12 @@ in the modules that use them, not entries in a manifest.
 row below names the default and not a guarantee — a host pointed at an internal mirror runs a
 different image.
 
-Each of the three is pinned `tag@sha256:…` in `docker/images.json`, and the API takes the value from
-the module generated from it (`apps/api/src/common/docker/images.generated.ts`) instead of carrying a
-literal — so a re-push of `3.24.4`, `1.38.0` or `0.76.2` is a pull error rather than different bytes
-producing a scan verdict, a probe answer or a backup archive. Those digests live in the manifest, not
-in this table, which stays readable. The `pg_dump`/`pg_restore` helper (`remote-database.ts` and
+`alpine` and `aquasec/trivy` are pinned `tag@sha256:…` in `docker/images.json`, and the API takes the
+value from the module generated from it (`apps/api/src/common/docker/images.generated.ts`) instead of
+carrying a literal — so a re-push of `3.24.4` or `0.76.2` is a pull error rather than different bytes
+producing a scan verdict or a backup archive. `busybox:1.38.0` carries the release tag alone after its
+pinned digest failed manifest verification, so a re-push of that tag is no longer caught. Those digests
+live in the manifest, not in this table, which stays readable. The `pg_dump`/`pg_restore` helper (`remote-database.ts` and
 `scripts/restore-platform-db.mjs`) runs §5's `postgres` pin unchanged — one entry, two consumers —
 which is why it has no row of its own.
 

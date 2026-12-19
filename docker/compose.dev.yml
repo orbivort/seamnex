@@ -416,7 +416,7 @@ services:
     #   - `realm-dev-users.json` sorted *before* `realm.json`, so users referencing `/seamnex-admins`
     #     were applied before the group existed and the whole import aborted. The users file is now
     #     `users-dev.json`, which sorts after the realm.
-    image: quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
+    image: quay.io/keycloak/keycloak:26.8.2
     command: ['start-dev', '--http-port=8080']
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}

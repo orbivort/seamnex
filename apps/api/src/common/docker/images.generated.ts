@@ -9,8 +9,7 @@
 export const ALPINE_IMAGE =
   'alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf';
 
-export const BUSYBOX_IMAGE =
-  'busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4';
+export const BUSYBOX_IMAGE = 'busybox:1.38.0';
 
 export const POSTGRES_IMAGE = 'postgres:18';
 
