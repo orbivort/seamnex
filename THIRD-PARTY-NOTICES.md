@@ -239,7 +239,7 @@ for every `build:` base and for the digest pins (ADR-BE-42; the design's §4 tre
 part of the mirror). It reaches an operator with the content, at
 `<SEAMNEX_CATALOG_REPO_PATH>/THIRD-PARTY-NOTICES.md`.
 
-**The tag this file was reviewed against is `catalog-2026.11.0`** — the default in `.env.example` and in
+**The tag this file was reviewed against is `catalog-2026.12.0`** — the default in `.env.example` and in
 the CI checkout, so a move of `SEAMNEX_CATALOG_SOURCE_REF` moves this line in the same commit. A tag
 whose notices file is missing is not releasable: this section keeps no inventory of its own to fall
 back on.
@@ -321,7 +321,7 @@ artefacts must satisfy.
 | MPL-2.0                                             | **Allowed with a check**              | File-level copyleft: a modified MPL file must be published under the MPL.                                                                                |
 | LGPL-2.1, LGPL-3.0                                  | **Review required**                   | Permitted only as an unmodified dynamic dependency; no static linking into a distributed artefact.                                                       |
 | GPL-2.0, GPL-3.0                                    | **Not permitted in first-party code** | Acceptable only for a separately deployed product that communicates over a network boundary.                                                             |
-| AGPL-3.0                                            | **Review required**                   | Only as an independent service (Grafana, Loki, Metabase), never linked into the platform; network users of a modified copy must be offered its source.   |
+| AGPL-3.0                                            | **Review required**                   | Only as an independent service (Grafana, Loki), never linked into the platform; network users of a modified copy must be offered its source.             |
 | SSPL-1.0, RSALv2, BUSL-1.1, Sustainable Use Licence | **Review required; never bundled**    | Source-available, not open source. Permitted only as an unmodified service the platform calls over HTTP — which is how n8n and Redis 7.4+ would be used. |
 | No licence / unknown / `UNLICENSED`                 | **Not permitted**                     | A package without a licence grants no rights, regardless of whether it is published.                                                                     |
 

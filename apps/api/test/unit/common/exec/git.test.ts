@@ -223,7 +223,7 @@ describe('commitOf / cloneBare / remoteUrlOf', () => {
 /*
  * ADR-BE-42 §10.2 rule 5 — a ref is a tag or a commit, never a branch.
  *
- * `cloneAtRevision` alone cannot tell them apart: `catalog-2026.11.0` and `main` both fetch, both
+ * `cloneAtRevision` alone cannot tell them apart: `catalog-2026.12.0` and `main` both fetch, both
  * check out a commit. Rejecting a branch is what keeps "the catalogue" from being whatever a branch
  * happened to point at on the day someone synced.
  */
@@ -246,7 +246,7 @@ describe('resolveRefKind', () => {
   });
 
   it('reports a tag, with one round trip in the happy path', async () => {
-    expect(await resolveRefKind({ url: URL, ref: 'catalog-2026.11.0', allowedHosts: HOSTS })).toBe(
+    expect(await resolveRefKind({ url: URL, ref: 'catalog-2026.12.0', allowedHosts: HOSTS })).toBe(
       'tag',
     );
     expect(state.runOrThrow).toHaveBeenCalledOnce();
@@ -255,7 +255,7 @@ describe('resolveRefKind', () => {
       '--refs',
       '--tags',
       URL,
-      'refs/tags/catalog-2026.11.0',
+      'refs/tags/catalog-2026.12.0',
     ]);
   });
 

@@ -4,7 +4,7 @@
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",
-  "description": "Seamnex — self-hosted FOSS domain platform: portal, operator console and control plane",
+  "description": "Seamnex — self-hosted business app operations platform: portal, operator console and control plane",
   "packageManager": "pnpm@11.21.0",
   "engines": {
     "node": ">=24.15.0 <25"

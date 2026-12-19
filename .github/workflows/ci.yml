@@ -37,7 +37,7 @@ env:
   # release candidate can be checked against its own tag without editing this file; the defaults are
   # the shipped mirror and the tag this release was cut from.
   CATALOG_MIRROR_REPOSITORY: ${{ vars.SEAMNEX_CATALOG_SOURCE_URL || 'https://github.com/orbivort/seamnex-catalog' }}
-  CATALOG_MIRROR_REF: ${{ vars.SEAMNEX_CATALOG_SOURCE_REF || 'catalog-2026.11.2' }}
+  CATALOG_MIRROR_REF: ${{ vars.SEAMNEX_CATALOG_SOURCE_REF || 'catalog-2026.12.0' }}
 
 # Actions are referenced by major version only (`@v7`, not `@v7.0.1`): every publisher used here
 # maintains that tag as a moving pointer across its minor and patch releases, so a major-only ref

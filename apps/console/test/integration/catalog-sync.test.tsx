@@ -140,7 +140,7 @@ describe('catalogue sync dialog', () => {
   it('accepts a hand-typed ref and reports the receipt for it', async () => {
     const dialog = await openDialog();
     fireEvent.change(within(dialog).getByLabelText(/Tag or commit/i), {
-      target: { value: 'catalog-2026.11.0' },
+      target: { value: 'catalog-2026.12.0' },
     });
     fireEvent.click(
       within(dialog).getByRole('checkbox', { name: /I understand a sync can remove entries/i }),
@@ -171,7 +171,7 @@ describe('catalogue sync dialog', () => {
           reconciled: [],
           source: {
             url: 'github.com/orbivort/seamnex-catalog',
-            ref: 'catalog-2026.11.0',
+            ref: 'catalog-2026.12.0',
             commit: '4c1f0d2ab9e7',
           },
           staged: { pending: [] },

@@ -97,7 +97,7 @@ describe('catalog sync', () => {
 
     // The ref is pre-filled from configuration, so the operator confirms rather than retypes.
     expect((within(dialog).getByLabelText(/Tag or commit/i) as HTMLInputElement).value).toBe(
-      'catalog-2026.11.0',
+      'catalog-2026.12.0',
     );
     fireEvent.click(
       within(dialog).getByRole('checkbox', { name: /I understand a sync can remove entries/i }),

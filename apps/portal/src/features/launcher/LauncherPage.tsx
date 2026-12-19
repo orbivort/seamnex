@@ -127,7 +127,7 @@ export function LauncherPage() {
           </h1>
           <p className="mt-1.5 max-w-2xl text-body leading-relaxed text-muted">
             {counts
-              ? `${counts.total} applications are entitled to your role. You are signed in once, with one identity and one audit trail.`
+              ? `${counts.total} applications are entitled to your role. Sign in once to the portal; each app states the sign-in it requires before you open it.`
               : 'Loading your entitled applications.'}
           </p>
         </div>

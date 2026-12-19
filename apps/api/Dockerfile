@@ -106,7 +106,7 @@ ARG GIT_SHA=unknown
 # derives it from the ref; nothing reads it from a manifest, because no manifest carries a version.
 ARG SEAMNEX_BUILD_VERSION=0.0.0
 LABEL org.opencontainers.image.title="Seamnex control plane" \
-      org.opencontainers.image.description="Seamnex — self-hosted FOSS domain platform: portal BFF, operator console API and the nine process roles" \
+      org.opencontainers.image.description="Seamnex — self-hosted business app operations platform: portal BFF, operator console API and the nine process roles" \
       org.opencontainers.image.licenses="GPL-3.0-only" \
       org.opencontainers.image.source="https://github.com/orbivort/seamnex" \
       org.opencontainers.image.revision="${GIT_SHA}" \

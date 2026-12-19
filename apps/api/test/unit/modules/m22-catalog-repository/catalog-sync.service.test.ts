@@ -32,7 +32,7 @@ const git = vi.hoisted(() => ({
 vi.mock('../../../../src/common/exec/git', () => git);
 
 const SHA = 'a'.repeat(40);
-const REF = 'catalog-2026.11.0';
+const REF = 'catalog-2026.12.0';
 
 const trees: string[] = [];
 let root = '';

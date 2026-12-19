@@ -13,7 +13,7 @@
  * that invented its own way to write the catalogue would be the second implementation this avoids.
  *
  * Usage:
- *   SEAMNEX_API_TOKEN=<r1 token> pnpm catalog:sync --ref catalog-2026.11.0
+ *   SEAMNEX_API_TOKEN=<r1 token> pnpm catalog:sync --ref catalog-2026.12.0
  *   SEAMNEX_API_URL=http://127.0.0.1:8080/api/v1   # override the published port/base
  */
 import { parseArgs } from 'node:util';

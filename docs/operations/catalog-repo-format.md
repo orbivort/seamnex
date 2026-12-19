@@ -25,7 +25,7 @@ The loader reads exactly two paths under that root:
 | `catalog/env/<KEY>.json` | one environment declaration per entry | `EnvSchemaFileSchema` |
 
 `env/` is a subdirectory, never a sibling: every `*.json` directly under `catalog/` is read as an
-entry, so `catalog/D01-01.env.json` would be reported as an invalid entry forever.
+entry, so `catalog/D01-02.env.json` would be reported as an invalid entry forever.
 
 If `catalog/` is absent the tree is "no catalogue": the revision is `absent` and nothing is
 reconciled. That is a legitimate state, not an error.
@@ -35,7 +35,7 @@ reconciled. That is a legitimate state, not an error.
 - **One document per identity.** `key` is the identity, so two files declaring the same key is a
   silent replacement rather than an addition. The loader resolves duplicates last-filename-wins,
   which is why the seed refuses to create one.
-- **A composed key is its filename.** For a key in the `D01-01` grammar, the filename stem must equal
+- **A composed key is its filename.** For a key in the `D01-02` grammar, the filename stem must equal
   the declared `key`; otherwise the artefact is refused by name and by declared key.
 - **A declaration names its entry.** `entryKey` must equal the filename stem. The projector refuses a
   mismatch at apply time.

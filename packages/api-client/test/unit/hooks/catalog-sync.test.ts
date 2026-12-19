@@ -73,13 +73,13 @@ describe('useSyncCatalog', () => {
   it('posts a ref and no URL', async () => {
     useSyncCatalog();
 
-    await recorded.mutations[0]?.mutationFn?.({ ref: 'catalog-2026.11.0' });
+    await recorded.mutations[0]?.mutationFn?.({ ref: 'catalog-2026.12.0' });
 
     // The source is configuration: the request cannot name a host (ADR-BE-42 §10.2 rule 1).
     expect(recorded.request).toHaveBeenCalledWith('/catalog/sync', {
       schema: expect.anything(),
       method: 'POST',
-      body: { ref: 'catalog-2026.11.0' },
+      body: { ref: 'catalog-2026.12.0' },
     });
   });
 

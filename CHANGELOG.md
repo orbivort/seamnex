@@ -1,7 +1,7 @@
 # Changelog
 
-All notable changes to **Seamnex** — a self-hosted, open-source platform that gives a small business one
-identity, one portal and one operator console for the products it runs — are recorded here.
+All notable changes to **Seamnex** — a self-hosted, open-source business app operations platform that
+makes a small or medium-sized business's curated app portfolio accountable — are recorded here.
 
 Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) · Versioning:
 [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) · Licence: [GPL-3.0-only](LICENSE). The

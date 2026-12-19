@@ -105,7 +105,7 @@ FROM nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e591939
 ARG GIT_SHA=unknown
 ARG SEAMNEX_BUILD_VERSION=0.0.0
 LABEL org.opencontainers.image.title="Seamnex web tier" \
-      org.opencontainers.image.description="Production static host for the Seamnex console and customer portal" \
+      org.opencontainers.image.description="Production static host for the Seamnex operator console and end-user portal" \
       org.opencontainers.image.licenses="GPL-3.0-only" \
       org.opencontainers.image.source="https://github.com/orbivort/seamnex" \
       org.opencontainers.image.revision="${GIT_SHA}" \
