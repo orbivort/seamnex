@@ -290,7 +290,10 @@ describe('deploy wizard', () => {
   it('uses the platform scaffold path where no upstream source exists', async () => {
     server.use(
       http.get('/api/v1/catalog/D02-01', () => {
-        const entry = present(getState().catalog.find((item) => item.key === 'D02-01'), 'the D02-01 entry');
+        const entry = present(
+          getState().catalog.find((item) => item.key === 'D02-01'),
+          'the D02-01 entry',
+        );
         return HttpResponse.json({ ...entry, packaging: 'none' });
       }),
     );

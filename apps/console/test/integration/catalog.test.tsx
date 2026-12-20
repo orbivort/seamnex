@@ -252,7 +252,10 @@ describe('catalog entry', () => {
   it('renders the generated artefacts of a scaffolded draft', async () => {
     server.use(
       http.get('/api/v1/catalog/D02-01', () =>
-        HttpResponse.json({ ...present(findEntry('D02-01'), 'the D02-01 entry'), packaging: 'none' }),
+        HttpResponse.json({
+          ...present(findEntry('D02-01'), 'the D02-01 entry'),
+          packaging: 'none',
+        }),
       ),
     );
 
@@ -273,7 +276,10 @@ describe('catalog entry', () => {
     expect(draft).toBeDefined();
     server.use(
       http.get('/api/v1/catalog/D02-01', () =>
-        HttpResponse.json({ ...present(findEntry('D02-01'), 'the D02-01 entry'), packaging: 'none' }),
+        HttpResponse.json({
+          ...present(findEntry('D02-01'), 'the D02-01 entry'),
+          packaging: 'none',
+        }),
       ),
       http.get('/api/v1/catalog/:key/scaffold', () =>
         HttpResponse.json({ ...draft, approvedBy: null, committedAt: null }),

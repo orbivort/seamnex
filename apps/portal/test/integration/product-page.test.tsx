@@ -66,9 +66,7 @@ describe('product page', () => {
     expect(
       screen.getByText(/Uses your existing portal session; opens in a new tab\./),
     ).toBeDefined();
-    expect(
-      screen.getByText(/identity-provider session is used directly/i),
-    ).toBeDefined();
+    expect(screen.getByText(/identity-provider session is used directly/i)).toBeDefined();
     expect(screen.queryByText('This is not single sign-on')).toBeNull();
   });
 
