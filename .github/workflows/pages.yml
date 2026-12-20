@@ -17,8 +17,8 @@ concurrency:
   group: cloudflare-pages
   cancel-in-progress: false
 
-# Least privilege. The build only reads the repository; the deploy job adds the GitHub deployment
-# status the action records, and Cloudflare access comes from its own API token secret.
+# Least privilege. The build only reads the repository; Cloudflare access comes from its own API
+# token secret, not from a repository write.
 permissions:
   contents: read
 
@@ -117,15 +117,12 @@ jobs:
     environment:
       name: cloudflare-pages
       url: ${{ steps.deploy.outputs.deployment-url }}
-    permissions:
-      contents: read
-      # `wrangler-action` records a GitHub deployment when `gitHubToken` is supplied.
-      deployments: write
     steps:
       - name: checkout
         uses: actions/checkout@v7
-      # `wrangler-action` detects the repository's package manager from `pnpm-lock.yaml`, so the
-      # deploy job installs the same pinned pnpm and Node runtime as the build before invoking it.
+      # `pnpm/action-setup` reads `packageManager` from the root manifest, so the deploy job checks
+      # out the tree and installs the same pinned pnpm and Node runtime as the build before running
+      # Wrangler through `pnpm dlx`.
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -137,25 +134,37 @@ jobs:
           path: dist-pages
       # Direct upload through Wrangler keeps the build in this workflow (and its typecheck and
       # artifact checks) instead of asking Cloudflare to run `pnpm install` on its own builder.
+      # Wrangler runs through `pnpm dlx` rather than `cloudflare/wrangler-action`: the action
+      # installs a missing Wrangler with `pnpm add`, which pnpm 11 refuses at a workspace root
+      # without `-w`, and passing `-w` would edit the locked workspace manifest to deploy.
       # Repository secrets supply `CLOUDFLARE_API_TOKEN` (Account · Cloudflare Pages · Edit) and
       # `CLOUDFLARE_ACCOUNT_ID`; attach a custom domain in the Pages project settings, then set
       # `vars.SEAMNEX_DEMO_URL` to that origin so the console links to it.
       - name: deploy to Cloudflare Pages
         id: deploy
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: '4'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PROJECT: ${{ env.CLOUDFLARE_PAGES_PROJECT }}
+          NO_COLOR: '1'
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/wrangler-pages-deploy.log"
           # `main` is the production branch of the Pages project, so a manual dispatch from a
           # feature branch cannot replace the published demo site by accident.
-          command: pages deploy dist-pages --project-name=${{ env.CLOUDFLARE_PAGES_PROJECT }} --branch=main
-          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+          pnpm dlx wrangler@4 pages deploy dist-pages --project-name="$PROJECT" --branch=main 2>&1 | tee "$log"
+          # Wrangler prints the immutable deployment URL in its completion line; keep it for the
+          # environment link and the job summary. Fall back to the project's stable alias if the
+          # output shape changes.
+          url=$(grep -Eo 'https://[A-Za-z0-9.-]+\.pages\.dev' "$log" | tail -n 1 || true)
+          if [[ -z "$url" ]]; then
+            url="https://${PROJECT}.pages.dev"
+          fi
+          echo "deployment-url=${url}" >> "$GITHUB_OUTPUT"
       - name: record the deployment
         env:
           PROJECT: ${{ env.CLOUDFLARE_PAGES_PROJECT }}
           DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment-url }}
-          ALIAS_URL: ${{ steps.deploy.outputs.pages-deployment-alias-url }}
           SITE_URL: ${{ env.SEAMNEX_DEMO_URL }}
         run: |
           set -euo pipefail
@@ -166,6 +175,5 @@ jobs:
             echo '| --- | --- |'
             echo "| Project | \`${PROJECT}\` |"
             echo "| Site | ${SITE_URL}/ |"
-            echo "| Deployment | ${DEPLOYMENT_URL:-unknown} |"
-            echo "| Alias | ${ALIAS_URL:-unknown} |"
+            echo "| Deployment | ${DEPLOYMENT_URL} |"
           } >> "$GITHUB_STEP_SUMMARY"
