@@ -48,7 +48,7 @@ async function openChangeDrawer(id: string, variable: string): Promise<HTMLEleme
 
 describe('EnvironmentTab', () => {
   it('renders the resolved value with its source, ceiling and apply advice', async () => {
-    renderTab('inst-crm');
+    renderTab('inst-krayin');
     await screen.findByText('ADMIN_EMAIL');
 
     // A profile-supplied value is overridable, so it carries the only "Change" affordance in the row.
@@ -83,19 +83,19 @@ describe('EnvironmentTab', () => {
   it('flags a row whose observed value drifted from the declaration', async () => {
     // The dataset ships no drift, so the flag is set on the value the API would return.
     const drifted = present(
-      getState().envValues['inst-crm']?.find((value) => value.name === 'ADMIN_EMAIL'),
+      getState().envValues['inst-krayin']?.find((value) => value.name === 'ADMIN_EMAIL'),
       'the ADMIN_EMAIL environment value',
     );
     drifted.drift = true;
 
-    renderTab('inst-crm');
+    renderTab('inst-krayin');
     await screen.findByText('ADMIN_EMAIL');
 
     expect(within(rowOf('ADMIN_EMAIL')).getByText('drift')).toBeDefined();
   });
 
   it('offers no override control to an operator who may not edit', async () => {
-    renderTab('inst-crm', false);
+    renderTab('inst-krayin', false);
     await screen.findByText('ADMIN_EMAIL');
 
     expect(screen.queryAllByRole('button', { name: 'Change' })).toHaveLength(0);
@@ -117,7 +117,7 @@ describe('EnvironmentTab', () => {
   it('reports an unreadable environment without inventing rows', async () => {
     server.use(http.get('/api/v1/instances/:id/env', () => HttpResponse.error()));
 
-    renderTab('inst-crm');
+    renderTab('inst-krayin');
 
     expect(await screen.findByText('The platform API could not be reached')).toBeDefined();
   });
@@ -129,7 +129,14 @@ describe('EnvironmentTab', () => {
         const body = (await request.json()) as { values: Record<string, string> };
         received.push(body.values);
         return HttpResponse.json({
-          diff: [{ name: 'SITE_NAME', from: null, to: 'ERPNext HQ', requiresRecreate: false }],
+          diff: [
+            {
+              name: 'ERPNEXT_SITE_NAME',
+              from: null,
+              to: 'erp.seamnex.local',
+              requiresRecreate: false,
+            },
+          ],
           requiresRecreate: false,
           applied: true,
           note: 'Stored and queued as a reconfigure job: the containers are recreated with these values.',
@@ -137,15 +144,15 @@ describe('EnvironmentTab', () => {
       }),
     );
 
-    const drawer = await openChangeDrawer('inst-erp', 'SITE_NAME');
+    const drawer = await openChangeDrawer('inst-erp', 'ERPNEXT_SITE_NAME');
     fireEvent.change(within(drawer).getByLabelText('New value'), {
-      target: { value: 'ERPNext HQ' },
+      target: { value: 'erp.seamnex.local' },
     });
     fireEvent.click(within(drawer).getByRole('button', { name: 'Save and render diff' }));
 
     expect(await screen.findByText('Reconfigure queued')).toBeDefined();
     expect(screen.getByText(/1 variable\(s\) changed/)).toBeDefined();
-    expect(received).toEqual([{ SITE_NAME: 'ERPNext HQ' }]);
+    expect(received).toEqual([{ ERPNEXT_SITE_NAME: 'erp.seamnex.local' }]);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
@@ -156,7 +163,14 @@ describe('EnvironmentTab', () => {
     server.use(
       http.put('/api/v1/instances/:id/env', () =>
         HttpResponse.json({
-          diff: [{ name: 'SITE_NAME', from: null, to: 'ERPNext HQ', requiresRecreate: false }],
+          diff: [
+            {
+              name: 'ERPNEXT_SITE_NAME',
+              from: null,
+              to: 'erp.seamnex.local',
+              requiresRecreate: false,
+            },
+          ],
           requiresRecreate: false,
           applied: false,
           note: 'Stored; the reconfigure job was not queued.',
@@ -164,9 +178,9 @@ describe('EnvironmentTab', () => {
       ),
     );
 
-    const drawer = await openChangeDrawer('inst-erp', 'SITE_NAME');
+    const drawer = await openChangeDrawer('inst-erp', 'ERPNEXT_SITE_NAME');
     fireEvent.change(within(drawer).getByLabelText('New value'), {
-      target: { value: 'ERPNext HQ' },
+      target: { value: 'erp.seamnex.local' },
     });
     fireEvent.click(within(drawer).getByRole('button', { name: 'Save and render diff' }));
 
@@ -184,7 +198,7 @@ describe('EnvironmentTab', () => {
             type: 'https://platform.seamnex.local/problems/invalid',
             title: 'That value is not allowed',
             status: 422,
-            detail: 'SITE_NAME must be between 1 and 60 characters.',
+            detail: 'ERPNEXT_SITE_NAME must be between 1 and 60 characters.',
             code: 'ENV_INVALID',
             fieldErrors: [],
             remediation: 'Correct the value.',
@@ -194,7 +208,7 @@ describe('EnvironmentTab', () => {
       ),
     );
 
-    const drawer = await openChangeDrawer('inst-erp', 'SITE_NAME');
+    const drawer = await openChangeDrawer('inst-erp', 'ERPNEXT_SITE_NAME');
     fireEvent.change(within(drawer).getByLabelText('New value'), { target: { value: '' } });
     fireEvent.click(within(drawer).getByRole('button', { name: 'Save and render diff' }));
 
@@ -220,7 +234,7 @@ describe('EnvironmentTab', () => {
         return HttpResponse.json({
           diff: [
             {
-              name: 'ESPOCRM_CONFIG_OIDC_SYNC_TEAMS',
+              name: 'ERPNEXT_SSO_ENABLED',
               from: 'true',
               to: 'false',
               requiresRecreate: false,
@@ -233,11 +247,14 @@ describe('EnvironmentTab', () => {
       }),
     );
 
-    const drawer = await openChangeDrawer('inst-crm', 'ESPOCRM_CONFIG_OIDC_SYNC_TEAMS');
+    const drawer = await openChangeDrawer('inst-erp', 'ERPNEXT_SSO_ENABLED');
     const toggle = within(drawer).getByRole('checkbox', { name: 'Enabled' });
     expect(within(drawer).queryByLabelText('New value')).toBeNull();
 
-    // false → true → false: both spellings the checkbox can produce have to be sendable.
+    // true → false → true → false: both spellings the checkbox can produce have to be sendable.
+    expect((toggle as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(toggle);
+    expect((toggle as HTMLInputElement).checked).toBe(false);
     fireEvent.click(toggle);
     expect((toggle as HTMLInputElement).checked).toBe(true);
     fireEvent.click(toggle);
@@ -245,11 +262,11 @@ describe('EnvironmentTab', () => {
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Save and render diff' }));
 
-    await waitFor(() => expect(received).toEqual([{ ESPOCRM_CONFIG_OIDC_SYNC_TEAMS: 'false' }]));
+    await waitFor(() => expect(received).toEqual([{ ERPNEXT_SSO_ENABLED: 'false' }]));
   });
 
   it('asks before discarding an unapplied value and keeps it on "Keep editing"', async () => {
-    const drawer = await openChangeDrawer('inst-crm', 'TZ');
+    const drawer = await openChangeDrawer('inst-krayin', 'TZ');
     fireEvent.change(within(drawer).getByLabelText('New value'), { target: { value: 'UTC' } });
     fireEvent.click(within(drawer).getByRole('button', { name: 'Cancel' }));
 
@@ -266,7 +283,7 @@ describe('EnvironmentTab', () => {
   });
 
   it('closes without a confirmation when nothing was typed', async () => {
-    const drawer = await openChangeDrawer('inst-crm', 'ADMIN_EMAIL');
+    const drawer = await openChangeDrawer('inst-krayin', 'ADMIN_EMAIL');
     fireEvent.click(within(drawer).getByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -276,8 +293,8 @@ describe('EnvironmentTab', () => {
   it('keeps a half-typed override when a tab switch unmounts the panel', async () => {
     // PERF-08: a Radix tab panel unmounts when another tab is selected. The draft lives outside the
     // tree, keyed per instance, precisely so an accidental tab switch cannot discard it.
-    openAs('R1', '/instances/inst-crm');
-    const instance = detailOf('inst-crm');
+    openAs('R1', '/instances/inst-krayin');
+    const instance = detailOf('inst-krayin');
     const view = render(
       <ApiProvider>
         <EnvironmentTab instance={instance} canEdit />

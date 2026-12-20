@@ -19,7 +19,7 @@ const verify = vi.hoisted(() => ({
 
 function entry(overrides: Partial<CatalogEntry['integration']> = {}): CatalogEntry {
   return {
-    key: 'D01-01',
+    key: 'D01-02',
     integration: {
       apiBaseUrl: 'https://crm.example.test/api',
       authMethod: 'oidc',

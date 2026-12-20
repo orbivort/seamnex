@@ -52,6 +52,14 @@ describe('security posture', () => {
 
   it('reports stale integration metadata with its overdue age', async () => {
     openAs('R1', '/governance/posture');
+    getState().posture.staleMetadata = [
+      {
+        entryKey: 'D02-01',
+        product: 'Mautic',
+        verifiedAt: new Date(Date.now() - 42 * 86_400_000).toISOString(),
+        daysOverdue: 5,
+      },
+    ];
     render(<App />);
     await screen.findByRole('heading', { name: 'Security posture' });
 

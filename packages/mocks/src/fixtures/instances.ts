@@ -57,13 +57,20 @@ function buildServices(seed: InstanceSeed, version: string): InstanceService[] {
   if (entry?.dependencies.includes('database')) {
     // Tenant images, not the platform pin: the platform's own engine tags live in
     // docker/compose.dev.yml (PostgreSQL 18, Redis 7). A mixed fleet here is deliberate demo data.
+    const mariadb = new Set(['D02-01', 'D06-01', 'D06-02', 'D07-01']);
+    const imageRef =
+      entry.key === 'D01-02'
+        ? 'mysql:8.0'
+        : mariadb.has(entry.key)
+          ? 'mariadb:11.8'
+          : 'postgres:17.2';
     services.push({
       id: `${seed.id}-db`,
       serviceName: 'db',
       role: 'database',
-      imageRef: entry.key === 'D06-01' ? 'mariadb:11.8' : 'postgres:17.2',
+      imageRef,
       imageDigest: 'sha256:4bd2ee81da6c0f37a9e15b2d84c0f6173a9e2d5b8c04f71e6a3d90b2c58f147a',
-      internalUrl: `http://db.${net}:5432`,
+      internalUrl: `http://db.${net}:${imageRef.startsWith('postgres') ? 5432 : 3306}`,
     });
   }
   if (entry?.dependencies.includes('cache')) {
@@ -215,14 +222,22 @@ function derivedEnvValue(seed: InstanceSeed, name: string): string | null {
   switch (name) {
     case 'ADMIN_EMAIL':
       return 'portal-admin@seamnex.local';
-    case 'SITE_NAME':
-      // ERPNext takes a bare host; OrangeHRM takes a full base URL.
-      return seed.slug === 'erp' ? host : `https://${host}`;
+    case 'KRAYIN_APP_URL':
+    case 'ATOMIC_CRM_PUBLIC_URL':
     case 'MAUTIC_SITE_URL':
-    case 'MB_SITE_URL':
+    case 'DOLI_URL_ROOT':
+    case 'REDASH_HOST':
       return `https://${host}`;
+    case 'ORANGEHRM_BASE_URL':
+      return `https://${host}/web/index.php`;
+    case 'ERPNEXT_SITE_NAME':
     case 'OPENPROJECT_HOST__NAME':
+    case 'SERVER_NAME':
       return host;
+    case 'ERPNEXT_SITE_ORIGIN':
+      return `https://${host}`;
+    case 'ERPNEXT_SSO_CLIENT_ID':
+      return `seamnex-${seed.slug}`;
     default:
       return null;
   }
@@ -232,9 +247,8 @@ function buildEnv(seed: InstanceSeed): EnvValue[] {
   const vars = ENV_SCHEMAS[seed.entryKey] ?? [];
   return vars.map((variable) => {
     const isSecret = variable.secret;
-    const value = isSecret
-      ? '••••••••'
-      : (variable.defaultValue ?? derivedEnvValue(seed, variable.name));
+    const derived = derivedEnvValue(seed, variable.name);
+    const value = isSecret ? '••••••••' : (derived ?? variable.defaultValue);
     return {
       name: variable.name,
       purpose: variable.purpose,
@@ -242,7 +256,13 @@ function buildEnv(seed: InstanceSeed): EnvValue[] {
       secret: isSecret,
       value,
       masked: isSecret,
-      source: isSecret ? 'secret' : variable.defaultValue ? 'default' : 'profile',
+      source: isSecret
+        ? 'secret'
+        : derived
+          ? 'profile'
+          : variable.defaultValue
+            ? 'default'
+            : 'profile',
       overrideCeiling: variable.overrideCeiling,
       appliedAt: at(-(seed.createdDaysAgo * 24 * 60)),
       requiresRecreate: RECREATE_VARS.has(variable.name),
@@ -252,10 +272,10 @@ function buildEnv(seed: InstanceSeed): EnvValue[] {
 }
 
 /**
- * No deployment drifts in the six-product set: every observed environment matches what the catalog
- * declares and what the audit trail recorded. The drift screen still has both branches to render —
- * `inst-documents` used to carry the OCR-language mismatch — but inventing a mismatch for a healthy
- * deployment would make the demo claim a defect no change or audit row backs.
+ * No deployment drifts in the eight-product set: every observed environment matches what the
+ * catalog declares and what the audit trail recorded. The drift screen still has both branches to
+ * render — a mismatch would be reported rather than invented — because a healthy deployment with
+ * no backing change or audit row should not claim a defect.
  */
 export const DRIFT: Record<string, DriftRecord[]> = Object.fromEntries(
   INSTANCE_SEEDS.map((seed) => [seed.id, [] as DriftRecord[]]),

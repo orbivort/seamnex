@@ -7,10 +7,12 @@ const GB = 1024 ** 3;
 
 /** The engine each deployment actually runs, so a backup's manifest does not name the wrong dump. */
 const DATABASE_ENGINE: Record<string, string> = {
-  'inst-crm': 'MySQL',
-  'inst-marketing': 'MySQL',
+  'inst-krayin': 'MySQL',
+  'inst-atomic': 'PostgreSQL',
+  'inst-marketing': 'MariaDB',
   'inst-erp': 'MariaDB',
-  'inst-people': 'MySQL',
+  'inst-dolibarr': 'MariaDB',
+  'inst-people': 'MariaDB',
   'inst-projects': 'PostgreSQL',
   'inst-insights': 'PostgreSQL',
 };
@@ -32,9 +34,11 @@ type BackupSeed = {
 };
 
 const BACKUP_SEEDS: BackupSeed[] = [
-  { instanceId: 'inst-crm', sizeGb: 1.4, startedHoursAgo: 5, verifiedDaysAgo: 21 },
-  { instanceId: 'inst-marketing', sizeGb: 1.8, startedHoursAgo: 5, verifiedDaysAgo: 34 },
+  { instanceId: 'inst-krayin', sizeGb: 1.4, startedHoursAgo: 5, verifiedDaysAgo: 21 },
+  { instanceId: 'inst-atomic', sizeGb: 3.2, startedHoursAgo: 4, verifiedDaysAgo: 12 },
+  { instanceId: 'inst-marketing', sizeGb: 1.8, startedHoursAgo: 5, verifiedDaysAgo: 19 },
   { instanceId: 'inst-erp', sizeGb: 12.6, startedHoursAgo: 4, verifiedDaysAgo: 14 },
+  { instanceId: 'inst-dolibarr', sizeGb: 1.1, startedHoursAgo: 6, verifiedDaysAgo: 8 },
   { instanceId: 'inst-people', sizeGb: 1.2, startedHoursAgo: 6, verifiedDaysAgo: 97 },
   // Failed drill and failed restore run; no verified artefact exists for the deployment.
   { instanceId: 'inst-projects', sizeGb: 4.4, startedHoursAgo: 3, verifiedDaysAgo: null },
@@ -149,7 +153,7 @@ export const RESTORE_RUNS: RestoreRun[] = [
   },
   {
     id: 'rst-119',
-    backupId: 'bkp-crm-latest',
+    backupId: 'bkp-krayin-latest',
     kind: 'instance',
     phase: 'complete',
     state: 'succeeded',
@@ -169,8 +173,7 @@ export const RESTORE_RUNS: RestoreRun[] = [
     finishedAt: at(-97 * 24 * 60 + 12),
     loginVerifiedAt: null,
     concurrency: 4,
-    failedReason:
-      'Smoke test failed: work-package count 0 after restore; the attachments volume was excluded.',
+    failedReason: 'Smoke test found 0 work packages; the attachments volume was excluded.',
   },
 ];
 
@@ -183,9 +186,15 @@ type DrillSeed = {
 
 const DRILL_SEEDS: DrillSeed[] = [
   {
-    instanceId: 'inst-crm',
+    instanceId: 'inst-krayin',
     daysAgo: 8,
     smokeTest: 'Admin login and contact count within tolerance',
+    passed: true,
+  },
+  {
+    instanceId: 'inst-atomic',
+    daysAgo: 12,
+    smokeTest: 'Admin login and deal count within tolerance',
     passed: true,
   },
   {
@@ -197,6 +206,12 @@ const DRILL_SEEDS: DrillSeed[] = [
   {
     instanceId: 'inst-erp',
     daysAgo: 26,
+    smokeTest: 'Admin login and invoice count within tolerance',
+    passed: true,
+  },
+  {
+    instanceId: 'inst-dolibarr',
+    daysAgo: 21,
     smokeTest: 'Admin login and invoice count within tolerance',
     passed: true,
   },
@@ -215,7 +230,7 @@ const DRILL_SEEDS: DrillSeed[] = [
   {
     instanceId: 'inst-insights',
     daysAgo: 53,
-    smokeTest: 'Admin login and card count within tolerance',
+    smokeTest: 'Admin login and query count within tolerance',
     passed: true,
   },
 ];

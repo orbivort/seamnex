@@ -20,8 +20,8 @@ async function openTab(name: string) {
 
 function crmInstance(): Instance {
   return present(
-    getState().instances.find((item) => item.id === 'inst-crm'),
-    'the inst-crm instance',
+    getState().instances.find((item) => item.id === 'inst-krayin'),
+    'the inst-krayin instance',
   );
 }
 
@@ -72,29 +72,29 @@ function logsBody(instanceId: string, lines: InstanceLogs['lines']): InstanceLog
 
 describe('instance observability', () => {
   it('describes the persisted profile and the published scrape target', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Observability');
     expect(await within(panel).findByText('Telemetry profile')).toBeDefined();
     // "published", never "scraped": the control plane writes the file Prometheus watches.
     expect(await within(panel).findByText('Target published')).toBeDefined();
     expect(
-      within(panel).getByText(/api:8080\/api\/v1\/metrics\/instances\/inst-crm/),
+      within(panel).getByText(/api:8080\/api\/v1\/metrics\/instances\/inst-krayin/),
     ).toBeDefined();
-    expect(within(panel).getByText('instance_id=inst-crm')).toBeDefined();
-    expect(within(panel).getByText('entry_key=D01-01')).toBeDefined();
-    expect(within(panel).getByText(/EspoCRM — instance overview/)).toBeDefined();
-    expect(within(panel).getByText(/EspoCRM is down/)).toBeDefined();
+    expect(within(panel).getByText('instance_id=inst-krayin')).toBeDefined();
+    expect(within(panel).getByText('entry_key=D01-02')).toBeDefined();
+    expect(within(panel).getByText(/Krayin CRM — instance overview/)).toBeDefined();
+    expect(within(panel).getByText(/Krayin CRM is down/)).toBeDefined();
     expect(within(panel).getByText('critical')).toBeDefined();
     expect(within(panel).getByText(/retention 30 days/)).toBeDefined();
   });
 
   it('queries the log store per instance, masks the lines and narrows them on a filter', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Observability');
     expect(await within(panel).findByText(/queue: drained 12 jobs/)).toBeDefined();
@@ -117,11 +117,11 @@ describe('instance observability', () => {
 
   it('says the log store is not configured instead of showing an empty console', async () => {
     const instance = present(
-      getState().instances.find((item) => item.id === 'inst-crm'),
-      'the inst-crm instance',
+      getState().instances.find((item) => item.id === 'inst-krayin'),
+      'the inst-krayin instance',
     );
     server.use(
-      http.get('/api/v1/instances/inst-crm/observability', () =>
+      http.get('/api/v1/instances/inst-krayin/observability', () =>
         HttpResponse.json({
           instanceId: instance.id,
           entryKey: instance.entryKey,
@@ -148,9 +148,9 @@ describe('instance observability', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Observability');
     expect(await within(panel).findByText('Stack off')).toBeDefined();
@@ -170,14 +170,14 @@ describe('instance observability controls', () => {
     const instance = crmInstance();
     let reads = 0;
     server.use(
-      http.get('/api/v1/instances/inst-crm/observability', () => {
+      http.get('/api/v1/instances/inst-krayin/observability', () => {
         reads += 1;
         return HttpResponse.json(
           reportBody(instance, {
             dashboards: [
               {
                 uid: 'instance-overview',
-                title: 'EspoCRM — instance overview',
+                title: 'Krayin CRM — instance overview',
                 panels: ['Availability'],
               },
             ],
@@ -187,12 +187,12 @@ describe('instance observability controls', () => {
       }),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Observability');
-    expect(await within(panel).findByText('EspoCRM — instance overview')).toBeDefined();
+    expect(await within(panel).findByText('Krayin CRM — instance overview')).toBeDefined();
 
     // The profile is a snapshot of a persisted artefact, so it only moves when asked: a refresh
     // is one read, not a poll.
@@ -205,16 +205,16 @@ describe('instance observability controls', () => {
     const instance = crmInstance();
     let failing = true;
     server.use(
-      http.get('/api/v1/instances/inst-crm/observability', () =>
+      http.get('/api/v1/instances/inst-krayin/observability', () =>
         failing
           ? HttpResponse.error()
           : HttpResponse.json(reportBody(instance, { dashboards: [], rules: [] })),
       ),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Observability');
     expect(await within(panel).findByText('The platform API could not be reached')).toBeDefined();
@@ -229,11 +229,11 @@ describe('instance observability controls', () => {
   });
 
   it('reports a failed log query without hiding the profile above it', async () => {
-    server.use(http.get('/api/v1/instances/inst-crm/logs', () => HttpResponse.error()));
+    server.use(http.get('/api/v1/instances/inst-krayin/logs', () => HttpResponse.error()));
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Observability');
     // The profile is its own read and still answered; only the console failed.
@@ -242,9 +242,9 @@ describe('instance observability controls', () => {
   });
 
   it('clears an applied filter and goes back to the unfiltered window', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Observability');
     await within(panel).findByText(/queue: drained 12 jobs/);
@@ -263,13 +263,13 @@ describe('instance observability controls', () => {
   it('names an info-severity rule and renders a line whose container is unknown', async () => {
     const instance = crmInstance();
     server.use(
-      http.get('/api/v1/instances/inst-crm/observability', () =>
+      http.get('/api/v1/instances/inst-krayin/observability', () =>
         HttpResponse.json(
           reportBody(instance, {
             dashboards: [],
             rules: [
               {
-                name: 'EspoCRM plugin disabled',
+                name: 'Krayin CRM plugin disabled',
                 expression: 'seamnex_plugin_up == 0',
                 severity: 'info',
                 for: '30m',
@@ -278,7 +278,7 @@ describe('instance observability controls', () => {
           }),
         ),
       ),
-      http.get('/api/v1/instances/inst-crm/logs', () =>
+      http.get('/api/v1/instances/inst-krayin/logs', () =>
         HttpResponse.json(
           logsBody(instance.id, [
             {
@@ -292,9 +292,9 @@ describe('instance observability controls', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Observability');
     expect(await within(panel).findByText('info')).toBeDefined();
@@ -304,14 +304,14 @@ describe('instance observability controls', () => {
   it('says nothing matched rather than drawing an empty console', async () => {
     const instance = crmInstance();
     server.use(
-      http.get('/api/v1/instances/inst-crm/logs', () =>
+      http.get('/api/v1/instances/inst-krayin/logs', () =>
         HttpResponse.json(logsBody(instance.id, [])),
       ),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Observability');
     expect(await within(panel).findByText('No matching lines')).toBeDefined();
@@ -344,15 +344,17 @@ describe('capacity consumption', () => {
     expect(await screen.findByText(/Alert bands: CPU 75 %, memory 90 %, disk 85 %/)).toBeDefined();
 
     const crmRow = present(
-      await screen.findByRole('link', { name: /EspoCRM/ }),
-      'the EspoCRM row',
+      await screen.findByRole('link', { name: /Krayin CRM/ }),
+      'the Krayin CRM row',
     ).closest('tr');
-    expect(within(present(crmRow, 'the EspoCRM table row')).getByText(/vCPU used/)).toBeDefined();
-    expect(within(present(crmRow, 'the EspoCRM table row')).queryByText('no sample')).toBeNull();
+    expect(
+      within(present(crmRow, 'the Krayin CRM table row')).getByText(/vCPU used/),
+    ).toBeDefined();
+    expect(within(present(crmRow, 'the Krayin CRM table row')).queryByText('no sample')).toBeNull();
 
     // A deployment without a sample says "not measured", never a zero that reads as idle.
     const quietRow = present(
-      screen.getByRole('link', { name: /Metabase/ }),
+      screen.getByRole('link', { name: /Redash/ }),
       'the unmeasured instance row',
     ).closest('tr');
     expect(

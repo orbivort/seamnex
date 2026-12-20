@@ -56,7 +56,7 @@ describe('maintenance windows', () => {
     render(<App />);
     const item = present(
       (await screen.findByText('Reporting database vacuum and index rebuild')).closest('li'),
-      'the Metabase maintenance item',
+      'the Redash maintenance item',
     );
     fireEvent.click(within(item).getByRole('button', { name: 'Cancel' }));
 
@@ -132,7 +132,7 @@ describe('compose policy exceptions', () => {
 
     expect(await screen.findByText('Compose policy exceptions')).toBeDefined();
     expect(await screen.findByText('awaiting second party')).toBeDefined();
-    expect(screen.getAllByText('requested by Marketing Operator').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('requested by CRM Administrator').length).toBeGreaterThan(0);
   });
 
   it('approves a waiting exception and keeps the decision on screen', async () => {

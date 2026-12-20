@@ -15,7 +15,7 @@ import { INSTANCES } from './instances';
 
 /**
  * One deployment is deliberately left unreviewed so the demo always shows the state the register
- * exists to surface; every other row is cleared, because all six licences permit internal use.
+ * exists to surface; every other row is cleared, because all eight licences permit internal use.
  */
 const REVIEW_PENDING_ENTRY = 'D09-01';
 
@@ -78,8 +78,16 @@ type PatchSeed = {
 
 const PATCH_SEEDS: PatchSeed[] = [
   {
-    instanceId: 'inst-crm',
-    latestVersion: '10.0.11',
+    instanceId: 'inst-krayin',
+    latestVersion: '2.2.8',
+    severity: 'critical',
+    oldestUnappliedSecurityDays: 12,
+    advisory: 'CVE-2026-31884',
+    source: 'observed',
+  },
+  {
+    instanceId: 'inst-atomic',
+    latestVersion: '2.0.0',
     severity: 'info',
     oldestUnappliedSecurityDays: null,
     advisory: null,
@@ -87,23 +95,31 @@ const PATCH_SEEDS: PatchSeed[] = [
   },
   {
     instanceId: 'inst-marketing',
-    latestVersion: '6.0.3',
-    severity: 'critical',
-    oldestUnappliedSecurityDays: 12,
-    advisory: 'CVE-2026-31884',
+    latestVersion: '7.2.4',
+    severity: 'info',
+    oldestUnappliedSecurityDays: null,
+    advisory: null,
     source: 'observed',
   },
   {
     instanceId: 'inst-erp',
-    latestVersion: '15.42.0',
-    severity: 'warning',
-    oldestUnappliedSecurityDays: 16,
+    latestVersion: '16.63.0',
+    severity: 'info',
+    oldestUnappliedSecurityDays: null,
+    advisory: null,
+    source: 'observed',
+  },
+  {
+    instanceId: 'inst-dolibarr',
+    latestVersion: '24.0.4',
+    severity: 'info',
+    oldestUnappliedSecurityDays: null,
     advisory: null,
     source: 'observed',
   },
   {
     instanceId: 'inst-people',
-    latestVersion: '5.8.1',
+    latestVersion: '5.9.1',
     severity: 'info',
     oldestUnappliedSecurityDays: null,
     advisory: null,
@@ -111,7 +127,7 @@ const PATCH_SEEDS: PatchSeed[] = [
   },
   {
     instanceId: 'inst-projects',
-    latestVersion: '17.9.6',
+    latestVersion: '18.0.2',
     severity: 'info',
     oldestUnappliedSecurityDays: null,
     advisory: null,
@@ -121,7 +137,7 @@ const PATCH_SEEDS: PatchSeed[] = [
     // The one deployment whose row still comes from the catalogue document: the screen has to be
     // able to say "never observed" instead of printing two numbers and implying they were checked.
     instanceId: 'inst-insights',
-    latestVersion: '0.57.3',
+    latestVersion: '26.9.0',
     severity: 'info',
     oldestUnappliedSecurityDays: null,
     advisory: null,
@@ -135,7 +151,7 @@ export const PATCHES: PatchRecord[] = PATCH_SEEDS.map((seed, index) => {
   const behind = seed.latestVersion !== (instance?.currentVersion ?? seed.latestVersion);
   return {
     instanceId: seed.instanceId,
-    entryKey: instance?.entryKey ?? 'D01-01',
+    entryKey: instance?.entryKey ?? 'D01-02',
     product: instance?.product ?? 'Unknown product',
     currentVersion: instance?.currentVersion ?? seed.latestVersion,
     latestVersion: seed.latestVersion,
@@ -148,7 +164,7 @@ export const PATCHES: PatchRecord[] = PATCH_SEEDS.map((seed, index) => {
      * The product's own releases page (`<repoUrl>/releases`), not a synthetic
      * `github.com/releases/tag/…`: that path has no owner or repository, so it resolves to nothing.
      * The tag page is deliberately not guessed either — several of these products tag without a `v`
-     * prefix, and a link that works for OpenProject and 404s for EspoCRM is worse than the list page.
+     * prefix, and a link that works for OpenProject and 404s for Krayin CRM is worse than the list page.
      */
     releaseUrl: observed && behind ? releasesPageOf(instance?.entryKey ?? '') : null,
     source: seed.source,
@@ -168,13 +184,13 @@ export const BREAK_GLASS: BreakGlassSession[] = [
   {
     id: 'bg-2291',
     requester: { id: 'usr-r1-platform-admin', name: 'Platform Administrator' },
-    instanceId: 'inst-erp',
-    product: 'D06-01 ERPNext',
-    domainOwner: domainOwnerFor('inst-erp').name,
-    domainOwnerEmail: domainOwnerFor('inst-erp').email,
+    instanceId: 'inst-krayin',
+    product: 'D01-02 Krayin CRM',
+    domainOwner: domainOwnerFor('inst-krayin').name,
+    domainOwnerEmail: domainOwnerFor('inst-krayin').email,
     accessMode: 'read_only',
-    justification: 'Investigate the failed 15.42.0 readiness check before the vendor call.',
-    approver: domainOwnerFor('inst-erp').name,
+    justification: 'Investigate the failed 2.2.8 readiness check before the vendor call.',
+    approver: domainOwnerFor('inst-krayin').name,
     selfApproved: false,
     state: 'active',
     // Approved 45 minutes before the seed instant and expiring 15 minutes after it: the 60-minute
@@ -194,7 +210,7 @@ export const BREAK_GLASS: BreakGlassSession[] = [
     domainOwner: domainOwnerFor('inst-people').name,
     domainOwnerEmail: domainOwnerFor('inst-people').email,
     accessMode: 'read_write',
-    justification: 'Repair the leave-entitlement import that failed after the upgrade.',
+    justification: 'Repair the leave-entitlement import that failed after the data migration.',
     approver: null,
     selfApproved: false,
     state: 'requested',
@@ -237,7 +253,7 @@ export const BREAK_GLASS: BreakGlassSession[] = [
     domainOwner: domainOwnerFor('inst-projects').name,
     domainOwnerEmail: domainOwnerFor('inst-projects').email,
     accessMode: 'read_write',
-    justification: 'Repair the project template the opportunity workflow writes into.',
+    justification: 'Repair the project template the deal workflow writes into.',
     approver: domainOwnerFor('inst-projects').name,
     selfApproved: false,
     state: 'active',
@@ -270,16 +286,16 @@ export const POLICY_EXCEPTIONS: PolicyException[] = [
   {
     id: 'pe-105',
     rule: 'unpinned_image',
-    scope: 'D02-01',
+    scope: 'D01-02',
     justification:
-      'The marketing plugin image ships only a floating tag while its vendor finishes the digest-pinned release.',
-    requester: 'Marketing Operator',
+      'The Krayin CRM image ships only a floating tag while its vendor finishes the digest-pinned release.',
+    requester: 'CRM Administrator',
     approver: null,
     state: 'requested',
     requestedAt: at(-260),
     expiresAt: at(14 * 24 * 60),
     patchDiff:
-      '= unpinned_image kept as declared (mautic): the plugin image builds from mautic/plugin:latest.',
+      '= unpinned_image kept as declared (krayin): the Krayin image builds from webkul/krayin:latest.',
   },
 ];
 
@@ -288,7 +304,7 @@ export const MAINTENANCE_WINDOWS: MaintenanceWindow[] = [
     id: 'mw-441',
     scope: 'instance',
     instanceId: 'inst-insights',
-    scopeLabel: 'D11-01 Metabase — inst-insights',
+    scopeLabel: 'D11-02 Redash — inst-insights',
     title: 'Reporting database vacuum and index rebuild',
     startsAt: at(-30),
     endsAt: at(90),
@@ -323,7 +339,7 @@ export const DSAR_REQUESTS: DsarRequest[] = [
       'IDP export complete',
       'audit rows: 34',
       'job-log rows: 12',
-      'product scopes queued for D01-01, D06-01, D07-01',
+      'product scopes queued for D01-03, D06-01, D07-01',
     ],
   },
 ];
@@ -333,7 +349,7 @@ export const ACCESS_REQUESTS: AccessRequest[] = [
     id: 'ar-3204',
     requester: { id: 'usr-r5-staff-user', name: 'Staff User' },
     kind: 'entitlement',
-    target: 'D11-01 Metabase — read',
+    target: 'D11-02 Redash — read',
     justification: 'Read access to the revenue dashboard for the quarterly business review.',
     state: 'approved',
     createdAt: at(-90),
@@ -392,14 +408,14 @@ const forwardAuthDeployments = deployed.filter(
 // Unclassified cannot be claimed as SSO; it joins the proxy-gate bucket so the counts partition.
 const signInRequiredDeployments = deployed.length - nativeDeployments - forwardAuthDeployments;
 /**
- * S-2 — the recorded owner decision that lowers the floor for this six-product catalogue. The
- * default floor is stated for twelve deployments; pretending six meet it would be a false claim, so
- * the demo records the decision instead of re-baselining silently.
+ * S-2 — the recorded owner decision that lowers the floor for this eight-product catalogue. The
+ * default floor is stated for twelve deployments; pretending eight meet it would be a false claim,
+ * so the demo records the decision instead of re-baselining silently.
  */
 const OWNER_FLOOR_DECISION = {
-  floor: 2,
+  floor: 1,
   reason:
-    'Six-product demo catalogue: only EspoCRM and ERPNext expose native OIDC or SAML; the other four run behind the platform gate by design.',
+    'Eight-product demo catalogue: only ERPNext exposes native OIDC; the other seven run behind the platform gate by design.',
   recordedBy: 'usr-r1-platform-admin',
   recordedAt: daysAgo(7),
 };
@@ -421,8 +437,8 @@ export const POSTURE: PostureSummary = {
     forwardAuth: forwardAuthDeployments,
     signInRequired: signInRequiredDeployments,
     totalEntries: Object.keys(CATALOG_BY_KEY).length,
-    // ADR-BE-22: no deployment holds a platform-managed product credential in the fixture.
-    platformManagedCredentials: 0,
+    // ADR-BE-22: the relay carries all seven gated deployments; native OIDC needs no credential.
+    platformManagedCredentials: 7,
     // S-2 — the target travels with the counts, so a lowered floor renders as met rather than as a
     // shortfall the screen has to explain away.
     nativeFloor: {

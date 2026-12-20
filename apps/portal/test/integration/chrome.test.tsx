@@ -19,12 +19,12 @@ describe('portal chrome', () => {
     openAs('R5');
     render(<App />);
 
-    expect(await screen.findByText('Planned maintenance: Metabase')).toBeDefined();
-    expect(screen.getByText(/Metabase is unavailable for about two hours/)).toBeDefined();
+    expect(await screen.findByText('Planned maintenance: Redash')).toBeDefined();
+    expect(screen.getByText(/Redash is unavailable for about two hours/)).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss platform notice' }));
 
-    expect(screen.queryByText('Planned maintenance: Metabase')).toBeNull();
+    expect(screen.queryByText('Planned maintenance: Redash')).toBeNull();
   });
 
   it('renders a healthy platform without a notice banner', async () => {
@@ -32,7 +32,7 @@ describe('portal chrome', () => {
     openAs('R5', 'healthy');
     render(<App />);
 
-    await screen.findByText('EspoCRM');
+    await screen.findByText('Krayin CRM');
     expect(screen.queryByText('Restore verification is overdue')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Dismiss platform notice' })).toBeNull();
   });

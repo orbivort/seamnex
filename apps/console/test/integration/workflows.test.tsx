@@ -188,9 +188,9 @@ describe('workflow workspace', () => {
   });
 
   it('runs an active workflow and moves to the run history', async () => {
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Run now' }));
 
@@ -204,9 +204,9 @@ describe('workflow workspace', () => {
   });
 
   it('renames a workflow and records the change', async () => {
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
     const dialog = await screen.findByRole('dialog');
@@ -229,25 +229,23 @@ describe('workflow workspace', () => {
   });
 
   it('duplicates a workflow as a draft copy', async () => {
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
 
     // The banner names the copy and links to it: the list was a second screen to search.
     expect(
-      await screen.findByText(
-        'A draft copy was created: Won opportunity → project kickoff (copy).',
-      ),
+      await screen.findByText('A draft copy was created: Won deal → project kickoff (copy).'),
     ).toBeDefined();
     expect(await screen.findByRole('link', { name: 'Open the copy' })).toBeDefined();
   });
 
   it('disables an active workflow after confirmation of the consequence', async () => {
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
 
@@ -260,9 +258,9 @@ describe('workflow workspace', () => {
   });
 
   it('shows the canvas and the inspector for the selected node', async () => {
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     expect(await screen.findByText('Available operations')).toBeDefined();
     expect(screen.getByText('Workflow canvas')).toBeDefined();
@@ -283,19 +281,19 @@ describe('workflow workspace', () => {
   it('states the workflow as a sentence in run order', async () => {
     // The canvas is a diagram: reading it means simulating it. The sentence is the same definition
     // for a reader who does not think in boxes and arrows.
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
-    expect((await screen.findByText(/^Starts when a webhook arrives/)).textContent).toContain(
+    expect((await screen.findByText(/^Checks for changes on a timer/)).textContent).toContain(
       'writes to OpenProject',
     );
     // The trigger's label restates its type on a draft; naming the type once is the whole fact.
-    expect(screen.getByText('Trigger: Webhook — D01-01 EspoCRM — opportunity.won')).toBeDefined();
+    expect(screen.getByText('Trigger: Polling — D01-03 Atomic CRM — deals')).toBeDefined();
   });
 
   it('finds an operation by name in the discovered inventory', async () => {
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
     await screen.findByText('Available operations');
 
@@ -320,9 +318,9 @@ describe('workflow workspace', () => {
   });
 
   it('reports the run history and inspects one run', async () => {
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     const panel = await openRunsTab();
     expect(
@@ -341,7 +339,7 @@ describe('workflow workspace', () => {
   it('replays a failed run and keeps the idempotency key', async () => {
     openAs('R1', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Lead captured → CRM contact' });
+    await screen.findByRole('heading', { name: 'Marketing-qualified lead → ERPNext sales order' });
 
     const panel = await openRunsTab();
     const replay = await within(panel).findAllByRole('button', { name: 'Replay' });
@@ -372,7 +370,7 @@ describe('workflow workspace', () => {
 
     openAs('R2', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Lead captured → CRM contact' });
+    await screen.findByRole('heading', { name: 'Marketing-qualified lead → ERPNext sales order' });
 
     const panel = await openRunsTab();
     const replay = await within(panel).findAllByRole('button', { name: 'Replay' });
@@ -386,16 +384,16 @@ describe('workflow workspace', () => {
   it('renders a workflow that cannot be read as a problem', async () => {
     server.use(http.get('/api/v1/workflows/:id', () => HttpResponse.error()));
 
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
 
     expect(await screen.findByText('The platform API could not be reached')).toBeDefined();
   });
 
   it('keeps the rename control disabled for a role that may not author', async () => {
-    openAs('R2', '/workflows/wf-won-to-project');
+    openAs('R2', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     expect(screen.getByRole('button', { name: 'Rename' }).hasAttribute('disabled')).toBe(true);
   });

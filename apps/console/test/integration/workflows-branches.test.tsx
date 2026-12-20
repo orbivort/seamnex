@@ -54,7 +54,7 @@ describe('workflow inventory', () => {
     // (R4) is refused it. Building the options from it left both roles with an empty select, so
     // FR-5.9's "create a cross-product workflow" had no UI. A product the registry has not reported
     // is therefore not offered — the registry is the discovery surface the dialog claims to use.
-    getState().registry = getState().registry.filter((entry) => entry.instanceId !== 'inst-crm');
+    getState().registry = getState().registry.filter((entry) => entry.instanceId !== 'inst-krayin');
 
     openAs('R1', '/workflows');
     render(<App />);
@@ -67,8 +67,8 @@ describe('workflow inventory', () => {
 
     const options = (select: HTMLSelectElement) =>
       Array.from(select.options).map((option) => option.textContent ?? '');
-    expect(options(source).some((label) => label.includes('EspoCRM'))).toBe(false);
-    expect(options(target).some((label) => label.includes('EspoCRM'))).toBe(false);
+    expect(options(source).some((label) => label.includes('Krayin CRM'))).toBe(false);
+    expect(options(target).some((label) => label.includes('Krayin CRM'))).toBe(false);
     // The pickers are not empty: every other reported product still offers its eligible side.
     expect(options(source).length).toBeGreaterThan(1);
   });
@@ -217,7 +217,7 @@ describe('workflow inventory', () => {
   it('imports a document and opens the draft it created', async () => {
     // FR-5.11: an import lands as a disabled draft, and the operator is taken to it rather than
     // left staring at the list wondering whether anything happened.
-    const source = workflowById('wf-won-to-project');
+    const source = workflowById('wf-deal-to-project');
     const document = {
       apiVersion: 'seamnex.workflow/v1',
       exportedAt: new Date().toISOString(),
@@ -292,7 +292,7 @@ describe('workflow inventory', () => {
   it('says a definition without a description has none', async () => {
     // `null` is "no description was written"; an invented sentence would read as authored copy and
     // an empty line would read as a rendering defect.
-    workflowById('wf-won-to-project').description = null;
+    workflowById('wf-deal-to-project').description = null;
 
     openAs('R1', '/workflows');
     render(<App />);
@@ -311,6 +311,62 @@ describe('workflow inventory', () => {
     await screen.findByText('Workflow inventory');
 
     expect(await screen.findByText('1 error')).toBeDefined();
+  });
+
+  it('counts several validation errors with a plural', async () => {
+    const workflow = workflowById('wf-onboarding-to-project');
+    const [issue] = workflow.validation.issues;
+    if (issue === undefined) throw new Error('the fixture workflow has no validation issue');
+    workflow.validation.issues = [issue, { ...issue, id: 'vi-second' }];
+
+    openAs('R1', '/workflows');
+    render(<App />);
+    await screen.findByText('Workflow inventory');
+
+    expect(await screen.findByText('2 errors')).toBeDefined();
+  });
+
+  it('shows validated and disabled counts when definitions are in those states', async () => {
+    const [first, second] = getState().workflows;
+    if (first === undefined || second === undefined) {
+      throw new Error('the fixture needs at least two workflows');
+    }
+    first.state = 'validated';
+    second.state = 'disabled';
+
+    openAs('R1', '/workflows');
+    render(<App />);
+    await screen.findByText('Workflow inventory');
+
+    expect(await screen.findByText('1 validated')).toBeDefined();
+    expect(screen.getByText('1 disabled')).toBeDefined();
+  });
+
+  it('says "1 definition" when the inventory holds a single workflow', async () => {
+    getState().workflows = [workflowById('wf-deal-to-project')];
+
+    openAs('R1', '/workflows');
+    render(<App />);
+    await screen.findByText('Workflow inventory');
+
+    expect(await screen.findByText('1 definition')).toBeDefined();
+  });
+
+  it('tells a role without elevation authority to ask for withheld write targets', async () => {
+    openAs('R4', '/workflows');
+    render(<App />);
+    await screen.findByText('Workflow inventory');
+
+    fireEvent.click(screen.getByRole('button', { name: 'New workflow' }));
+    const dialog = await screen.findByRole('dialog');
+
+    expect(
+      await within(dialog).findByText('Write targets outside your authority are withheld'),
+    ).toBeDefined();
+    expect(within(dialog).queryByRole('link', { name: /Request elevation/ })).toBeNull();
+    expect(
+      within(dialog).getByText(/Ask the platform administrator for authority over that product/),
+    ).toBeDefined();
   });
 
   it('tones a last run that is neither a success nor a failure as neutral', async () => {
@@ -342,18 +398,18 @@ describe('workflow workspace branches', () => {
             status: 404,
           });
         }
-        return HttpResponse.json(workflowById('wf-won-to-project'));
+        return HttpResponse.json(workflowById('wf-deal-to-project'));
       }),
     );
 
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
 
     expect(await screen.findByText('Workflow not found')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
     expect(
-      await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' }),
+      await screen.findByRole('heading', { name: 'Won deal → project kickoff' }),
     ).toBeDefined();
   });
 
@@ -369,7 +425,7 @@ describe('workflow workspace branches', () => {
 
     openAs('R1', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Lead captured → CRM contact' });
+    await screen.findByRole('heading', { name: 'Marketing-qualified lead → ERPNext sales order' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Validate' }));
 
@@ -433,9 +489,9 @@ describe('workflow workspace branches', () => {
       ),
     );
 
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
 
@@ -455,7 +511,7 @@ describe('workflow workspace branches', () => {
 
     openAs('R1', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Lead captured → CRM contact' });
+    await screen.findByRole('heading', { name: 'Marketing-qualified lead → ERPNext sales order' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
@@ -469,7 +525,7 @@ describe('workflow workspace branches', () => {
     // Delete is offered on the workspace header; a mis-click must be survivable.
     openAs('R1', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Lead captured → CRM contact' });
+    await screen.findByRole('heading', { name: 'Marketing-qualified lead → ERPNext sales order' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
@@ -494,12 +550,12 @@ describe('workflow workspace branches', () => {
         return HttpResponse.json(workflow);
       }),
     );
-    const workflow = workflowById('wf-won-to-project');
+    const workflow = workflowById('wf-deal-to-project');
     workflow.description = null;
 
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
     const dialog = await screen.findByRole('dialog');
@@ -517,12 +573,12 @@ describe('workflow workspace branches', () => {
     await waitFor(() => expect(sent.length).toBe(1));
     expect(sent[0]?.description).toBeNull();
     await waitFor(() =>
-      expect(getState().workflows.find((item) => item.id === 'wf-won-to-project')?.name).toBe(
+      expect(getState().workflows.find((item) => item.id === 'wf-deal-to-project')?.name).toBe(
         'Kickoff automation',
       ),
     );
     expect(
-      getState().workflows.find((item) => item.id === 'wf-won-to-project')?.description,
+      getState().workflows.find((item) => item.id === 'wf-deal-to-project')?.description,
     ).toBeNull();
   });
 
@@ -536,9 +592,9 @@ describe('workflow workspace branches', () => {
       ),
     );
 
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
     const dialog = await screen.findByRole('dialog');
@@ -548,9 +604,9 @@ describe('workflow workspace branches', () => {
   });
 
   it('cancels the rename dialog without saving', async () => {
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
     const dialog = await screen.findByRole('dialog');
@@ -558,17 +614,17 @@ describe('workflow workspace branches', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(workflowById('wf-won-to-project').name).toBe('Won opportunity → project kickoff');
+    expect(workflowById('wf-deal-to-project').name).toBe('Won deal → project kickoff');
   });
 
   it('calls out a workflow that writes nowhere', async () => {
     // A read-only workflow needs no write-target authority (FR-5.9); the governance panel says so
     // rather than showing an empty list.
-    workflowById('wf-won-to-project').writeTargets = [];
+    workflowById('wf-deal-to-project').writeTargets = [];
 
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     expect(await screen.findByText(/No write target: this workflow is read-only/)).toBeDefined();
   });

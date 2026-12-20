@@ -63,7 +63,7 @@ describe('security posture (FR-4.8)', () => {
       http.get('/api/v1/posture', () =>
         HttpResponse.json(
           posture({
-            missingHealthChecks: [{ instanceId: 'inst-metabase', product: 'Metabase' }],
+            missingHealthChecks: [{ instanceId: 'inst-metabase', product: 'Redash' }],
             instancesWithoutHealthCheck: 1,
             // Keep the SSO counts consistent with a real fleet: the gate class is separate.
             sso: { native: 2, forwardAuth: 3, signInRequired: 1, totalEntries: 6 },
@@ -76,7 +76,7 @@ describe('security posture (FR-4.8)', () => {
     render(<App />);
 
     expect(await screen.findByText('No health check observed')).toBeDefined();
-    const link = screen.getByRole('link', { name: 'Inspect Metabase' });
+    const link = screen.getByRole('link', { name: 'Inspect Redash' });
     expect(link.getAttribute('href')).toBe('/instances/inst-metabase');
   });
 
@@ -116,9 +116,9 @@ describe('security posture (FR-4.8)', () => {
     resetState('degraded');
     const { posture: mockPosture } = getState();
 
-    // 7 catalog entries, 6 deployments: D5 and D6 share the ERPNext deployment.
-    expect(mockPosture.totalInstances).toBe(6);
-    expect(mockPosture.sso.totalEntries).toBe(7);
+    // 8 catalog entries and 8 deployments: one deployment per product.
+    expect(mockPosture.totalInstances).toBe(8);
+    expect(mockPosture.sso.totalEntries).toBe(8);
     expect(
       mockPosture.sso.native + mockPosture.sso.forwardAuth + mockPosture.sso.signInRequired,
     ).toBe(mockPosture.totalInstances);

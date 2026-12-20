@@ -44,10 +44,10 @@ describe('trusted-registry panel (NFR-4.16)', () => {
     const panel = await panelByTitle('Trusted registry allow-list');
     // The header states the revision in force, broken across text nodes, so the assertion is on the
     // concatenated content of one element.
-    expect(await within(panel).findByText(/Revision 4, 8 entries/)).toBeDefined();
+    expect(await within(panel).findByText(/Revision 5, 12 entries/)).toBeDefined();
     // The entry table, not a comma-separated blob: an operator reads it row by row.
     expect(await within(panel).findByText('docker.io/mautic')).toBeDefined();
-    expect(await within(panel).findByText(/History: 4 recorded revisions/)).toBeDefined();
+    expect(await within(panel).findByText(/History: 5 recorded revisions/)).toBeDefined();
   });
 
   it('refuses a change with no namespaces and no reason, naming both', async () => {
@@ -63,7 +63,7 @@ describe('trusted-registry panel (NFR-4.16)', () => {
     expect(text).toContain('Enter at least one namespace.');
     expect(text).toContain('State why the allow-list is changing.');
     // Nothing was sent: the store still holds revision 4.
-    expect(getState().trustedRegistries.current.version).toBe(4);
+    expect(getState().trustedRegistries.current.version).toBe(5);
   });
 
   it('records a revision with the reason the operator typed', async () => {
@@ -80,7 +80,7 @@ describe('trusted-registry panel (NFR-4.16)', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Record revision' }));
 
-    expect(await screen.findByText(/rev 5 · 10 entries/)).toBeDefined();
+    expect(await screen.findByText(/rev 6 · 14 entries/)).toBeDefined();
     expect(getState().trustedRegistries.current.entries).toContain('ghcr.io/acme');
     // The revision carries the reason, which is what makes it evidence rather than a diff.
     expect(getState().trustedRegistries.history[0]?.note).toContain('Acme namespaces');
@@ -89,8 +89,8 @@ describe('trusted-registry panel (NFR-4.16)', () => {
   it('names the products a removal would cost their image', async () => {
     // The attribution comes from the catalogue, so the case states the one entry it needs rather than
     // depending on how many fixture entries happen to carry an `imageRef`.
-    const template = getState().catalog.find((entry) => entry.key === 'D01-01');
-    if (template === undefined) throw new Error('the mock catalogue has no D01-01 to derive from');
+    const template = getState().catalog.find((entry) => entry.key === 'D01-02');
+    if (template === undefined) throw new Error('the mock catalogue has no D01-02 to derive from');
     server.use(
       http.get('/api/v1/catalog', () =>
         HttpResponse.json([
@@ -140,7 +140,7 @@ describe('trusted-registry panel: who may change it, and what a change costs', (
       ...seeded,
       current: {
         ...seeded.current,
-        version: 5,
+        version: 6,
         entries: [...seeded.current.entries, 'ghcr.io/acme'],
       },
     };
@@ -157,13 +157,13 @@ describe('trusted-registry panel: who may change it, and what a change costs', (
     render(<App />);
 
     const panel = await panelByTitle('Trusted registry allow-list');
-    expect(await within(panel).findByText(/Revision 4, 8 entries/)).toBeDefined();
+    expect(await within(panel).findByText(/Revision 5, 12 entries/)).toBeDefined();
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Refresh the allow-list' }));
 
     // The revision in force, and the entries it carries: a refresh that re-read only one of them
     // would leave the table and its header disagreeing.
-    expect(await within(panel).findByText(/Revision 5, 9 entries/)).toBeDefined();
+    expect(await within(panel).findByText(/Revision 6, 13 entries/)).toBeDefined();
     expect(await within(panel).findByText('ghcr.io/acme')).toBeDefined();
   });
 
@@ -175,7 +175,7 @@ describe('trusted-registry panel: who may change it, and what a change costs', (
             type: 'https://platform.seamnex.local/problems/validation',
             title: 'The allow-list already matches that change',
             status: 422,
-            detail: 'Version 4 already holds every entry in the request.',
+            detail: 'Version 5 already holds every entry in the request.',
             code: 'VALIDATION_FAILED',
             fieldErrors: [],
             remediation: 'Add an entry that is not present, or remove one that is.',
@@ -202,7 +202,7 @@ describe('trusted-registry panel: who may change it, and what a change costs', (
     // gave is what the operator acts on.
     expect(await screen.findByText('The allow-list already matches that change')).toBeDefined();
     expect(screen.getByRole('dialog')).toBeDefined();
-    expect(getState().trustedRegistries.current.version).toBe(4);
+    expect(getState().trustedRegistries.current.version).toBe(5);
   });
 
   it('records a removal as a new revision that no longer trusts the namespace', async () => {
@@ -225,7 +225,7 @@ describe('trusted-registry panel: who may change it, and what a change costs', (
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Record revision' }));
 
-    expect(await screen.findByText(/rev 5 · 7 entries/)).toBeDefined();
+    expect(await screen.findByText(/rev 6 · 11 entries/)).toBeDefined();
     expect(getState().trustedRegistries.current.entries).not.toContain('docker.io/mautic');
     // The removal is a revision like any other, and it carries the reason it was made.
     expect(getState().trustedRegistries.history[0]?.note).toContain('private registry');
@@ -248,7 +248,7 @@ describe('trusted-registry panel: who may change it, and what a change costs', (
     await screen.findByRole('dialog');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(getState().trustedRegistries.current.version).toBe(4);
+    expect(getState().trustedRegistries.current.version).toBe(5);
   });
 
   it('attributes a namespace once even when the catalog lists the same entry twice', async () => {
@@ -271,8 +271,8 @@ describe('trusted-registry panel: who may change it, and what a change costs', (
 
 describe('image security tab (NFR-4.6, S-10)', () => {
   it('reports a blocked image with its severity counts', async () => {
-    // Mautic is the deployment whose scan is blocked, so it is the one that carries findings.
-    openAs('R1', '/instances/inst-marketing');
+    // Krayin CRM is the deployment whose scan is blocked, so it is the one that carries findings.
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
 
     // The tab strip activates on mousedown (the house `Tabs` primitive), not on click.
@@ -287,7 +287,7 @@ describe('image security tab (NFR-4.6, S-10)', () => {
   });
 
   it('shows the findings of the image whose drawer is open, and only then', async () => {
-    openAs('R1', '/instances/inst-marketing');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
 
     fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Image security' }));
@@ -322,8 +322,8 @@ describe('image security tab (NFR-4.6, S-10)', () => {
         HttpResponse.json([
           {
             digest,
-            imageName: 'espocrm/espocrm',
-            version: '10.0.11',
+            imageName: 'webkul/krayin',
+            version: '2.2.0',
             state: 'current',
             builtAt: '2026-10-20T09:00:00.000Z',
             artefact: 'not-applicable',
@@ -340,8 +340,8 @@ describe('image security tab (NFR-4.6, S-10)', () => {
       ),
       http.get('/api/v1/instances/:id/image-scan', () =>
         HttpResponse.json({
-          instanceId: 'inst-crm',
-          imageRef: 'espocrm/espocrm:10.0.11',
+          instanceId: 'inst-krayin',
+          imageRef: 'webkul/krayin:2.2.0',
           imageDigest: digest,
           verdict: 'blocked',
           scanner: 'aquasec/trivy',
@@ -355,7 +355,7 @@ describe('image security tab (NFR-4.6, S-10)', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
 
     fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Image security' }));
@@ -371,7 +371,7 @@ describe('image security tab (NFR-4.6, S-10)', () => {
   });
 
   it('gives a scoped reader the tab, because a scoped grant is still a grant', async () => {
-    openAs('R3', '/instances/inst-crm');
+    openAs('R3', '/instances/inst-krayin');
     render(<App />);
 
     // R3 holds `instance.view_logs` scoped, and the report binds to that same capability. A tab

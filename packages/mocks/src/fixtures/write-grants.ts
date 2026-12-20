@@ -4,7 +4,7 @@ import { at, daysAgo } from './context';
 /**
  * ADR-BE-45 — the seed grants the mock console shows.
  *
- * One granted operation on the OpenProject deployment, so the worked example (an EspoCRM opportunity
+ * One granted operation on the OpenProject deployment, so the worked example (an Atomic CRM deal
  * creating an OpenProject project) has a bounded target out of the box: `D09-01` is `account`, and
  * without this row the picker would correctly offer it for nothing.
  *
@@ -20,7 +20,7 @@ export const WRITE_GRANTS: WriteGrantState[] = [
     operation: 'projects.write',
     grantedBy: 'Project Administrator',
     justification:
-      'Create a delivery project when an opportunity is qualified in EspoCRM. The body is bounded to name, identifier and description (ADR-BE-45).',
+      'Create a delivery project when a deal is qualified in Atomic CRM. The body is bounded to name, identifier and description (ADR-BE-45).',
     fieldsDigest: '4f9c2d7e5a1b8c3d0e6f2a4b9c8d7e5f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d',
     maxPerHour: 60,
     grantedAt: daysAgo(2),

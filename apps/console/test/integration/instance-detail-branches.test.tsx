@@ -30,11 +30,11 @@ describe('the whole-screen gate', () => {
   it('keeps the last good read on screen when the refresh of it fails', async () => {
     // ERR-04: `isError` is also true for a failed *refetch*. Replacing the page with an error panel
     // then would throw away a detail surface that is still the last thing the API said.
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
-    server.use(http.get('/api/v1/instances/inst-crm', () => HttpResponse.error()));
+    server.use(http.get('/api/v1/instances/inst-krayin', () => HttpResponse.error()));
     fireEvent.click(screen.getByRole('button', { name: /Refresh status/ }));
 
     expect(await screen.findByText('Showing the last data that loaded')).toBeDefined();
@@ -54,21 +54,21 @@ describe('the whole-screen gate', () => {
     openAs('R1', '/instances/inst-insights', 'maintenance');
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: 'Metabase' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Redash' })).toBeDefined();
     expect(screen.getAllByText('maintenance').length).toBeGreaterThan(1);
   });
 
   it('says a deployment has never been backed up rather than printing an empty date', async () => {
     // A missing `lastSuccessAt` is a fact about the deployment, not a formatting accident: the
     // header facts and the overview both have to name it.
-    const crm = getState().instances.find((instance) => instance.id === 'inst-crm');
+    const crm = getState().instances.find((instance) => instance.id === 'inst-krayin');
     expect(crm).toBeDefined();
-    if (!crm) throw new Error('the inst-crm fixture is missing');
+    if (!crm) throw new Error('the inst-krayin fixture is missing');
     crm.backup.lastSuccessAt = null;
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     expect(screen.getAllByText('Never').length).toBeGreaterThan(0);
   });
@@ -80,9 +80,9 @@ describe('the upgrade dialog', () => {
     // rather than emptying the dialog the operator just opened.
     server.use(http.get('/api/v1/instances/:id/plan', () => HttpResponse.error()));
 
-    openAs('R1', '/instances/inst-marketing');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Mautic' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade' }));
     const dialog = await screen.findByRole('dialog');
@@ -102,9 +102,9 @@ describe('the upgrade dialog', () => {
       http.get('/api/v1/instances/:id/plan', () =>
         HttpResponse.json({
           action: 'upgrade',
-          instanceId: 'inst-marketing',
-          from: '6.0.2',
-          to: '6.0.3',
+          instanceId: 'inst-krayin',
+          from: '2.2.0',
+          to: '2.2.8',
           changes: [],
           preUpgradeBackup: true,
           capacityVerdict: {
@@ -117,9 +117,9 @@ describe('the upgrade dialog', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-marketing');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Mautic' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade' }));
     const dialog = await screen.findByRole('dialog');
@@ -134,9 +134,9 @@ describe('the upgrade dialog', () => {
   it('runs the upgrade and opens the job it was accepted as', async () => {
     // Confirming the dialog is a 202 hand-off, not a local state change: the operator has to land
     // on the job that carries the step-by-step log of the upgrade.
-    openAs('R1', '/instances/inst-marketing');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Mautic' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade' }));
     const dialog = await screen.findByRole('dialog');
@@ -146,11 +146,11 @@ describe('the upgrade dialog', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const accepted = getState().jobs.find(
-      (job) => job.kind === 'upgrade' && job.instanceId === 'inst-marketing',
+      (job) => job.kind === 'upgrade' && job.instanceId === 'inst-krayin',
     );
     expect(accepted).toBeDefined();
     if (!accepted) throw new Error('the upgrade job was not queued');
-    expect(accepted.instanceId).toBe('inst-marketing');
+    expect(accepted.instanceId).toBe('inst-krayin');
   });
 
   it('reports a catalogue pin that moved while the dialog was open', async () => {
@@ -165,7 +165,7 @@ describe('the upgrade dialog', () => {
             title: 'The catalogue pin moved',
             status: 409,
             code: 'STATE_CONFLICT',
-            detail: 'You confirmed 6.0.3, but the catalogue now pins 6.0.4.',
+            detail: 'You confirmed 2.2.8, but the catalogue now pins 2.2.9.',
             remediation: 'Re-open the upgrade dialog: the version and the render set have changed.',
             correlationId: 'corr-1',
             timestamp: '2026-02-01T00:00:00.000Z',
@@ -175,9 +175,9 @@ describe('the upgrade dialog', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-marketing');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Mautic' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
     const queued = getState().jobs.length;
 
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade' }));
@@ -186,7 +186,7 @@ describe('the upgrade dialog', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Run upgrade' }));
 
     expect(
-      await screen.findByText(/You confirmed 6\.0\.3, but the catalogue now pins 6\.0\.4\./),
+      await screen.findByText(/You confirmed 2\.2\.8, but the catalogue now pins 2\.2\.9\./),
     ).toBeDefined();
     // Nothing was queued: a refusal is not a job that failed later.
     expect(getState().jobs).toHaveLength(queued);
@@ -196,32 +196,32 @@ describe('the upgrade dialog', () => {
     // The dialog can outlive the catalog revision it was opened against: a poll can take the
     // available version away while the plan stays open. The "to" tag must fall back to the version
     // the instance is actually on instead of rendering `undefined`.
-    openAs('R1', '/instances/inst-marketing');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Mautic' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade' }));
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByText('pre-upgrade backup');
-    expect(within(dialog).getByText('6.0.3')).toBeDefined();
+    expect(within(dialog).getByText('2.2.8')).toBeDefined();
 
-    const marketing = getState().instances.find((instance) => instance.id === 'inst-marketing');
-    expect(marketing).toBeDefined();
-    if (!marketing) throw new Error('the inst-marketing fixture is missing');
-    marketing.availableVersion = null;
+    const krayin = getState().instances.find((instance) => instance.id === 'inst-krayin');
+    expect(krayin).toBeDefined();
+    if (!krayin) throw new Error('the inst-krayin fixture is missing');
+    krayin.availableVersion = null;
     // The header sits behind the modal, so the control is aria-hidden: it is still the operator's
     // "Refresh status" and clicking it is what re-reads the instance.
     fireEvent.click(screen.getByRole('button', { name: /Refresh status/, hidden: true }));
 
-    await waitFor(() => expect(within(dialog).getAllByText('6.0.2').length).toBe(2));
+    await waitFor(() => expect(within(dialog).getAllByText('2.2.0').length).toBe(2));
   });
 });
 
 describe('dialog dismissal', () => {
   it('closes the upgrade dialog from Cancel and from Escape without queueing a job', async () => {
-    openAs('R1', '/instances/inst-marketing');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Mautic' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
     const jobsBefore = getState().jobs.length;
 
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade' }));
@@ -242,9 +242,9 @@ describe('dialog dismissal', () => {
   it('closes the delete dialog from Cancel and from Escape without deleting', async () => {
     // Deletion is irreversible, so an accidental click on the header control must be undoable
     // through every dismissal path the overlay offers.
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
     const jobsBefore = getState().jobs.length;
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
@@ -263,9 +263,9 @@ describe('dialog dismissal', () => {
   it('closes a destructive confirmation from Escape without acting', async () => {
     // The confirmation is a `ConfirmDialog`, whose own wrapper forwards the parent's handler: the
     // Escape path has to reach the page or the dialog would be impossible to dismiss.
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
     const jobsBefore = getState().jobs.length;
 
     fireEvent.click(screen.getByRole('button', { name: 'Roll back' }));

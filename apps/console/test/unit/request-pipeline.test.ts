@@ -67,7 +67,7 @@ describe('request pipeline contract enforcement', () => {
       }),
     );
 
-    await request('/instances/inst-crm/backups', { schema: JobAcceptedSchema, method: 'POST' });
+    await request('/instances/inst-krayin/backups', { schema: JobAcceptedSchema, method: 'POST' });
     expect(sent).toBeNull();
   });
 
@@ -105,7 +105,7 @@ describe('request pipeline contract enforcement', () => {
     // `/instances/:id/backups` and `/instances/:id/:action` both match three segments. The
     // exact declaration must win: it has no request body, so a body is not validated against
     // the lifecycle schema and the call reaches the backup handler.
-    const accepted = await request('/instances/inst-crm/backups', {
+    const accepted = await request('/instances/inst-krayin/backups', {
       schema: JobAcceptedSchema,
       method: 'POST',
       body: { dataRetention: 'nonsense' },

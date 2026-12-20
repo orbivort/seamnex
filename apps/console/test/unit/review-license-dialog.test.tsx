@@ -266,7 +266,7 @@ describe('ReviewLicenseDialog', () => {
             title: 'The instance is still offered as a hosted service',
             status: 409,
             detail:
-              'EspoCRM is currently offered as a hosted service; disable that configuration before recording a restriction.',
+              'Krayin CRM is currently offered as a hosted service; disable that configuration before recording a restriction.',
             code: 'STATE_CONFLICT',
             fieldErrors: [
               {

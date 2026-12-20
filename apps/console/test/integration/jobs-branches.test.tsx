@@ -36,7 +36,7 @@ describe('failed-upgrade rollback offer', () => {
   it('rolls the instance back and opens the job it queued', async () => {
     // FR-1.7: the upgrade dialog promises a one-step rollback, so the page a failed upgrade lands on
     // has to be able to perform it — and follow the new job rather than staying on the failed one.
-    openAs('R1', '/jobs/job-1045');
+    openAs('R1', '/jobs/job-1049');
     render(<App />);
 
     // The offer renders with the job; its verdict needs the instance and its plan, so it arrives
@@ -52,18 +52,18 @@ describe('failed-upgrade rollback offer', () => {
     // The accepted job is a new one, so the page navigates to it instead of leaving the operator on
     // the failed upgrade.
     expect(
-      (await screen.findAllByRole('heading', { name: 'Rollback D06-01 ERPNext' })).length,
+      (await screen.findAllByRole('heading', { name: 'Rollback D01-02 Krayin CRM' })).length,
     ).toBeGreaterThan(0);
     expect(
       getState().jobs.some(
-        (job) => job.label === 'Rollback D06-01 ERPNext' && job.kind === 'rollback',
+        (job) => job.label === 'Rollback D01-02 Krayin CRM' && job.kind === 'rollback',
       ),
     ).toBe(true);
   });
 
   it('queues nothing when the confirmation is cancelled', async () => {
     // A dismissed dialog must not roll anything back: the confirm is the only path to the mutation.
-    openAs('R1', '/jobs/job-1045');
+    openAs('R1', '/jobs/job-1049');
     render(<App />);
 
     const before = getState().jobs.length;
@@ -75,15 +75,15 @@ describe('failed-upgrade rollback offer', () => {
 
     await waitFor(() => expect(screen.queryByText('Roll back this instance?')).toBeNull());
     expect(getState().jobs.length).toBe(before);
-    expect(getState().instances.find((item) => item.id === 'inst-erp')?.state).toBe('ready');
+    expect(getState().instances.find((item) => item.id === 'inst-krayin')?.state).toBe('ready');
   });
 
   it('waits for the instance state when the job names no instance', async () => {
     // `instanceId` is nullable: a platform-level job can fail and still be a failed upgrade, and the
     // page must say what it is waiting for instead of offering a rollback of nothing.
-    jobById('job-1045').instanceId = null;
+    jobById('job-1049').instanceId = null;
 
-    openAs('R1', '/jobs/job-1045');
+    openAs('R1', '/jobs/job-1049');
     render(<App />);
 
     expect(await screen.findByText('Waiting for the instance state.')).toBeDefined();
@@ -93,12 +93,12 @@ describe('failed-upgrade rollback offer', () => {
   it('explains that a stopped instance cannot be rolled back', async () => {
     // The lifecycle matrix, not the plan, decides this: a stopped instance has no running services
     // to restore, so the copy names the state the operator is actually looking at.
-    const erp = getState().instances.find((item) => item.id === 'inst-erp');
-    if (!erp) throw new Error('fixture instance inst-erp is missing');
-    erp.state = 'stopped';
-    erp.ready = false;
+    const krayin = getState().instances.find((item) => item.id === 'inst-krayin');
+    if (!krayin) throw new Error('fixture instance inst-krayin is missing');
+    krayin.state = 'stopped';
+    krayin.ready = false;
 
-    openAs('R1', '/jobs/job-1045');
+    openAs('R1', '/jobs/job-1049');
     render(<App />);
 
     // The page interpolates the state's label object, so the sentence is asserted by its prefix.
@@ -113,9 +113,9 @@ describe('failed-upgrade rollback offer', () => {
       http.get('/api/v1/instances/:id/plan', () =>
         HttpResponse.json({
           action: 'rollback',
-          instanceId: 'inst-erp',
-          from: '15.42.0',
-          to: '15.41.2',
+          instanceId: 'inst-krayin',
+          from: '2.2.0',
+          to: '2.2.0',
           changes: [
             { field: 'image.digest', from: 'sha256:2e94b7c1d05a', to: 'sha256:41ab9f02c7de' },
           ],
@@ -130,7 +130,7 @@ describe('failed-upgrade rollback offer', () => {
       ),
     );
 
-    openAs('R1', '/jobs/job-1045');
+    openAs('R1', '/jobs/job-1049');
     render(<App />);
 
     expect(
@@ -142,7 +142,7 @@ describe('failed-upgrade rollback offer', () => {
   it('keeps the offer but names the role that may use it', async () => {
     // R2 may read the job and the instance but holds no `instance.lifecycle` grant. The offer stays
     // visible so the failure is understandable, and the reason is the role, not the state.
-    openAs('R2', '/jobs/job-1045');
+    openAs('R2', '/jobs/job-1049');
     render(<App />);
 
     expect(
@@ -172,7 +172,7 @@ describe('failed-upgrade rollback offer', () => {
       ),
     );
 
-    openAs('R1', '/jobs/job-1045');
+    openAs('R1', '/jobs/job-1049');
     render(<App />);
 
     const offer = await screen.findByRole('button', { name: 'Roll back' });
@@ -279,13 +279,13 @@ describe('job progress panel', () => {
     openAs('R2', '/jobs/job-1041');
     render(<App />);
 
-    expect((await screen.findAllByText('Deploy D01-01 EspoCRM')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Deploy D01-02 Krayin CRM')).length).toBeGreaterThan(0);
     expect(screen.queryByText('lifecycle: platform administrator')).toBeNull();
   });
 
   it('keeps the lifecycle note on a failed job a read-only role cannot act on', async () => {
     // A failed job is the case where the missing retry matters, so the note stays.
-    openAs('R2', '/jobs/job-1045');
+    openAs('R2', '/jobs/job-1049');
     render(<App />);
 
     expect(await screen.findByText('lifecycle: platform administrator')).toBeDefined();

@@ -95,7 +95,7 @@ function resolution(
 
 function planOf(values: EnvPlan['values']): EnvPlan {
   return {
-    entryKey: 'D01-01',
+    entryKey: 'D01-02',
     profileKey: 'production',
     values,
     fieldErrors: [],
@@ -124,7 +124,7 @@ describe('environment step without a resolved value', () => {
     // is, and it is the only content of a step that would otherwise be blank.
     render(
       <EnvironmentStep
-        entry={entryFor('D01-01')}
+        entry={entryFor('D01-02')}
         vars={[]}
         values={wizardValues()}
         errors={{}}
@@ -141,7 +141,7 @@ describe('environment step without a resolved value', () => {
     // that looks like a cleared value.
     render(
       <EnvironmentStep
-        entry={entryFor('D01-01')}
+        entry={entryFor('D01-02')}
         vars={[declared({ name: 'UNTYPED' })]}
         values={wizardValues({ env: {} })}
         errors={{}}
@@ -159,7 +159,7 @@ describe('environment step without a resolved value', () => {
 
     render(
       <EnvironmentStep
-        entry={entryFor('D01-01')}
+        entry={entryFor('D01-02')}
         vars={[variable]}
         values={wizardValues({ env: { BLANK: '' } })}
         errors={{}}
@@ -182,7 +182,7 @@ describe('environment step without a resolved value', () => {
 
     render(
       <EnvironmentStep
-        entry={entryFor('D01-01')}
+        entry={entryFor('D01-02')}
         vars={[variable]}
         values={wizardValues({ env: { SMTP_USER: '' } })}
         errors={{}}
@@ -211,7 +211,7 @@ describe('environment step without a resolved value', () => {
 
     render(
       <EnvironmentStep
-        entry={entryFor('D01-01')}
+        entry={entryFor('D01-02')}
         vars={[required, secret]}
         values={wizardValues({ env: { ADMIN_EMAIL: '', DB_PASSWORD: '' } })}
         errors={{}}
@@ -239,7 +239,7 @@ describe('environment step controls', () => {
       const [env, setEnv] = useState<Record<string, string>>({ FLAG: 'false' });
       return (
         <EnvironmentStep
-          entry={entryFor('D01-01')}
+          entry={entryFor('D01-02')}
           vars={[flag]}
           values={wizardValues({ env })}
           errors={{}}
@@ -265,7 +265,7 @@ describe('environment step controls', () => {
 
     render(
       <EnvironmentStep
-        entry={entryFor('D01-01')}
+        entry={entryFor('D01-02')}
         vars={[mode]}
         values={wizardValues({ env: { MODE: '' } })}
         errors={{}}
@@ -288,7 +288,7 @@ describe('review step with nothing to report', () => {
     // never received.
     render(
       <ReviewStep
-        entry={entryFor('D01-01')}
+        entry={entryFor('D01-02')}
         values={wizardValues({ env: {} })}
         vars={[declared({ name: 'UNSET' })]}
         checks={[{ label: 'Slug is free and valid', ok: true, detail: 'espocrm is available.' }]}
@@ -328,7 +328,7 @@ describe('review step with a full pre-flight', () => {
 
     render(
       <ReviewStep
-        entry={entryFor('D01-01')}
+        entry={entryFor('D01-02')}
         values={wizardValues({ env: { ADMIN_EMAIL: 'ops@seamnex.local', DB_PASSWORD: 'typed' } })}
         vars={[
           declared({ name: 'ADMIN_EMAIL' }),
@@ -360,7 +360,7 @@ describe('review step with a full pre-flight', () => {
     // other override and never printed — the value here is already write-only in the secret store.
     render(
       <ReviewStep
-        entry={entryFor('D01-01')}
+        entry={entryFor('D01-02')}
         values={wizardValues({ env: { ADMIN_EMAIL: 'ops@seamnex.local', DB_PASSWORD: 'typed' } })}
         vars={[
           declared({ name: 'ADMIN_EMAIL' }),
@@ -385,7 +385,7 @@ describe('resources step verdicts', () => {
 
     render(
       <ResourcesStep
-        entry={entryFor('D01-01')}
+        entry={entryFor('D01-02')}
         values={wizardValues()}
         verdict={null}
         onChange={onChange}
@@ -411,7 +411,7 @@ describe('resources step verdicts', () => {
     // deployment the control plane had already refused.
     render(
       <ResourcesStep
-        entry={entryFor('D01-01')}
+        entry={entryFor('D01-02')}
         values={wizardValues()}
         verdict={outcome()}
         onChange={() => undefined}
@@ -433,7 +433,7 @@ describe('resources step verdicts', () => {
     // Advisory arithmetic still has to be legible: the shortfall is the list of axes to reduce.
     render(
       <ResourcesStep
-        entry={entryFor('D01-01')}
+        entry={entryFor('D01-02')}
         values={wizardValues()}
         verdict={outcome({
           admissible: false,
@@ -461,7 +461,7 @@ describe('identity and source steps', () => {
 
     render(
       <InstanceStep
-        entry={entryFor('D01-01')}
+        entry={entryFor('D01-02')}
         values={wizardValues()}
         errors={{}}
         profiles={envProfiles()}
@@ -513,7 +513,7 @@ describe('environment import drawer', () => {
   function stubbedImport(patch: Record<string, unknown>) {
     importer.stub = () => ({
       data: {
-        entryKey: 'D01-01',
+        entryKey: 'D01-02',
         source: 'dotenv',
         parsed: 0,
         fieldErrors: [],
@@ -532,7 +532,7 @@ describe('environment import drawer', () => {
     // The header close button and Escape both arrive as `onOpenChange(false)`, which is a different
     // path from the Cancel button: it must reset the import result and the textarea too.
     stubbedImport({ mapped: [], unmapped: [] });
-    render(<EnvImportControl entryKey="D01-01" onApply={() => undefined} />);
+    render(<EnvImportControl entryKey="D01-02" onApply={() => undefined} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Import .env' }));
     const drawer = await screen.findByRole('dialog');
@@ -559,7 +559,7 @@ describe('environment import drawer', () => {
       mutate: () => undefined,
       reset: () => undefined,
     });
-    render(<EnvImportControl entryKey="D01-01" onApply={() => undefined} />);
+    render(<EnvImportControl entryKey="D01-02" onApply={() => undefined} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Import .env' }));
     const drawer = await screen.findByRole('dialog');
@@ -578,7 +578,7 @@ describe('environment import drawer', () => {
       mutate: () => undefined,
       reset: () => undefined,
     });
-    render(<EnvImportControl entryKey="D01-01" onApply={() => undefined} />);
+    render(<EnvImportControl entryKey="D01-02" onApply={() => undefined} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Import .env' }));
     const drawer = await screen.findByRole('dialog');
@@ -593,7 +593,7 @@ describe('environment import drawer', () => {
     // The schema requires both lists, but the drawer reads them defensively: a response that is
     // short one of them must render an empty report, not throw.
     stubbedImport({});
-    render(<EnvImportControl entryKey="D01-01" onApply={() => undefined} />);
+    render(<EnvImportControl entryKey="D01-02" onApply={() => undefined} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Import .env' }));
     const drawer = await screen.findByRole('dialog');
@@ -617,7 +617,7 @@ describe('environment import drawer', () => {
       ],
       unmapped: [],
     });
-    render(<EnvImportControl entryKey="D01-01" onApply={onApply} />);
+    render(<EnvImportControl entryKey="D01-02" onApply={onApply} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Import .env' }));
     const drawer = await screen.findByRole('dialog');

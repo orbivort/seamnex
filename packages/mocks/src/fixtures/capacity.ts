@@ -9,7 +9,7 @@ import { at, daysAgo } from './context';
 import { PLATFORM_SETTINGS } from './identity';
 import { INSTANCES } from './instances';
 
-export const CAPACITY_HOST = { cpuCores: 16, memoryMb: 65_536, diskMb: 1_048_576 };
+export const CAPACITY_HOST = { cpuCores: 32, memoryMb: 65_536, diskMb: 1_048_576 };
 export const CAPACITY_RESERVE = { cpuCores: 4, memoryMb: 10_240, diskMb: 102_400 };
 
 /**

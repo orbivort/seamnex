@@ -19,8 +19,16 @@ const adminCredentials = new Map<string, number>();
 
 /** The provisioning shape of each demo entry, mirroring `ProductApiAdapters` in the API. */
 function provisioningKind(entryKey: string): 'bearer' | 'password' | 'none' {
-  if (entryKey === 'D09-01') return 'bearer';
-  if (entryKey === 'D07-01') return 'password';
+  if (entryKey === 'D09-01' || entryKey === 'D11-02') return 'bearer';
+  if (
+    entryKey === 'D01-02' ||
+    entryKey === 'D01-03' ||
+    entryKey === 'D02-01' ||
+    entryKey === 'D06-02' ||
+    entryKey === 'D07-01'
+  ) {
+    return 'password';
+  }
   return 'none';
 }
 

@@ -28,11 +28,11 @@ describe('scenario reset', () => {
 
   it('rebuilds a fresh platform rather than layering damage', () => {
     resetState('policy-exception');
-    const blocked = getState().instances.find((instance) => instance.id === 'inst-marketing');
+    const blocked = getState().instances.find((instance) => instance.id === 'inst-krayin');
     expect(blocked?.state).toBe('failed');
 
     resetState('healthy');
-    const repaired = getState().instances.find((instance) => instance.id === 'inst-marketing');
+    const repaired = getState().instances.find((instance) => instance.id === 'inst-krayin');
     expect(repaired?.state).not.toBe('failed');
   });
 });

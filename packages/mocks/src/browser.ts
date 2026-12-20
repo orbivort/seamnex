@@ -6,8 +6,9 @@ export const worker = setupWorker(...handlers);
 /**
  * Start the in-browser mock API. Static assets and fonts are passed through.
  *
- * The worker is fetched from the deployment base, and its scope is that directory: at `/seamnex/`
- * (GitHub Pages) a root-relative `/mockServiceWorker.js` is a 404 and nothing is intercepted.
+ * The worker is fetched from the deployment base, and its scope is that directory: at `/portal/`
+ * (the Cloudflare Pages demo's portal) a root-relative `/mockServiceWorker.js` is a 404 and
+ * nothing is intercepted.
  */
 export async function startMockWorker(): Promise<void> {
   await worker.start({

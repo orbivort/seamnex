@@ -164,9 +164,9 @@ export function createAppConfig({
       testing || demo || (!production && env.VITE_API_MODE?.trim().toLowerCase() !== 'live');
     /**
      * Where the bundle is served from. `/` for a server that owns the origin root; a subpath such as
-     * `/seamnex/` for a host that mounts the app under a prefix (GitHub Pages serves a project site
-     * at `/<repository>/`). Everything downstream reads `import.meta.env.BASE_URL`, so the router
-     * basename, the mock worker URL and the mock API prefix follow this one value.
+     * `/portal/` for an app mounted under a prefix (the Cloudflare Pages demo serves the console at
+     * `/` and the portal beneath it). Everything downstream reads `import.meta.env.BASE_URL`, so
+     * the router basename, the mock worker URL and the mock API prefix follow this one value.
      */
     const base = normalizeBase(env.VITE_BASE_PATH);
     // `||`, not `??`: `VITE_API_BASE_URL=` is an origin that was cleared, not one that was omitted,

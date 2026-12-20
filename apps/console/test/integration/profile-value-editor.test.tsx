@@ -52,7 +52,7 @@ function declarations(
   ][],
 ): Declarations {
   return new Map(
-    rows.map(([name, ceiling, secret]) => [name, [{ entryKey: 'D01-01', ceiling, secret }]]),
+    rows.map(([name, ceiling, secret]) => [name, [{ entryKey: 'D01-02', ceiling, secret }]]),
   );
 }
 

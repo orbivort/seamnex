@@ -36,24 +36,24 @@ describe('overview branches', () => {
 
     openAs('R1', '/instances/inst-insights');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Metabase' });
+    await screen.findByRole('heading', { name: 'Redash' });
 
     expect(await screen.findByText('Published')).toBeDefined();
     expect(screen.getByText(/No — route unpublished/)).toBeDefined();
   });
 
   it('says an entry is up to date when no newer version exists', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-atomic');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Atomic CRM' });
 
     expect((await screen.findAllByText('Up to date')).length).toBeGreaterThan(0);
   });
 
   it('names the schedule and the digest of the running image', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     expect(await screen.findByText('Schedule')).toBeDefined();
     expect(screen.getByText('Image digest')).toBeDefined();
@@ -87,7 +87,7 @@ describe('container tab branches', () => {
 
     openAs('R1', '/instances/inst-insights');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Metabase' });
+    await screen.findByRole('heading', { name: 'Redash' });
 
     const panel = await openTab('Containers');
     expect((await within(panel).findAllByText('Exited')).length).toBeGreaterThan(0);
@@ -95,11 +95,11 @@ describe('container tab branches', () => {
   });
 
   it('explains a stack that has not been created', async () => {
-    getState().containers['inst-crm'] = [];
+    getState().containers['inst-krayin'] = [];
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Containers');
     expect(await within(panel).findByText('No containers reported')).toBeDefined();
@@ -108,9 +108,9 @@ describe('container tab branches', () => {
   it('reports an unreadable container list', async () => {
     server.use(http.get('/api/v1/instances/:id/containers', () => HttpResponse.error()));
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Containers');
     expect(await within(panel).findByText('The platform API could not be reached')).toBeDefined();
@@ -119,9 +119,9 @@ describe('container tab branches', () => {
 
 describe('backup tab branches', () => {
   it('offers a backup to a scoped operator but keeps the restore actions to the administrator', async () => {
-    openAs('R3', '/instances/inst-crm');
+    openAs('R3', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Backups');
     expect(await within(panel).findByText('Back up now')).toBeDefined();
@@ -131,9 +131,9 @@ describe('backup tab branches', () => {
   it('explains an instance with no backup set', async () => {
     getState().backups = [];
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Backups');
     expect(await within(panel).findByText('No backup set yet')).toBeDefined();
@@ -157,12 +157,12 @@ describe('backup tab branches', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Backups');
-    await within(panel).findByText('bkp-crm-latest');
+    await within(panel).findByText('bkp-krayin-latest');
     fireEvent.click(
       present(within(panel).getAllByRole('button', { name: 'Verify' })[0], 'a Verify action'),
     );
@@ -190,12 +190,12 @@ describe('backup tab branches', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Backups');
-    await within(panel).findByText('bkp-crm-latest');
+    await within(panel).findByText('bkp-krayin-latest');
     fireEvent.click(within(panel).getByRole('button', { name: 'Schedule' }));
 
     const drawer = await screen.findByRole('dialog');
@@ -212,9 +212,9 @@ describe('environment tab branches', () => {
   it('reports an unreadable environment', async () => {
     server.use(http.get('/api/v1/instances/:id/env', () => HttpResponse.error()));
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Environment');
     expect(await within(panel).findByText('The platform API could not be reached')).toBeDefined();
@@ -238,9 +238,9 @@ describe('environment tab branches', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Environment');
     await within(panel).findByText('ADMIN_EMAIL');
@@ -264,9 +264,9 @@ describe('other tab branches', () => {
   it('explains an instance with no jobs', async () => {
     getState().jobs = [];
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Jobs');
     expect(await within(panel).findByText('No jobs recorded for this instance.')).toBeDefined();
@@ -275,9 +275,9 @@ describe('other tab branches', () => {
   it('reports an unreadable drift report', async () => {
     server.use(http.get('/api/v1/instances/:id/drift', () => HttpResponse.error()));
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Drift');
     expect(await within(panel).findByText('The platform API could not be reached')).toBeDefined();

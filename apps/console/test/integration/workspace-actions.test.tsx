@@ -14,7 +14,7 @@ describe('workflow workspace actions', () => {
   it('validates a workflow and reports the pass', async () => {
     openAs('R1', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Lead captured → CRM contact' });
+    await screen.findByRole('heading', { name: 'Marketing-qualified lead → ERPNext sales order' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Validate' }));
 
@@ -41,7 +41,7 @@ describe('workflow workspace actions', () => {
 
     openAs('R1', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Lead captured → CRM contact' });
+    await screen.findByRole('heading', { name: 'Marketing-qualified lead → ERPNext sales order' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Validate' }));
 
@@ -96,9 +96,9 @@ describe('workflow workspace actions', () => {
   });
 
   it('exports the definition without surfacing a problem', async () => {
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
 
@@ -111,7 +111,7 @@ describe('workflow workspace actions', () => {
   it('activates a validated workflow', async () => {
     openAs('R1', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Lead captured → CRM contact' });
+    await screen.findByRole('heading', { name: 'Marketing-qualified lead → ERPNext sales order' });
 
     const activate = screen.getByRole('button', { name: 'Activate' });
     if (activate.hasAttribute('disabled')) return;
@@ -125,9 +125,9 @@ describe('workflow workspace actions', () => {
   it('explains an empty run history', async () => {
     getState().workflowRuns = [];
 
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Runs' }));
     const panel = await screen.findByRole('tabpanel');
@@ -142,9 +142,9 @@ describe('deployment lifecycle dialogs', () => {
   }
 
   it('confirms a stop and a reconfigure with their own copy', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const stop = await openDialog('Stop');
     expect(within(stop).getByText('Stop instance?')).toBeDefined();
@@ -169,7 +169,7 @@ describe('deployment lifecycle dialogs', () => {
 
     openAs('R1', '/instances/inst-insights');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Metabase' });
+    await screen.findByRole('heading', { name: 'Redash' });
 
     const start = await openDialog('Start');
     expect(within(start).getByText('Start instance?')).toBeDefined();
@@ -177,9 +177,9 @@ describe('deployment lifecycle dialogs', () => {
   });
 
   it('runs the upgrade plan and accepts the job', async () => {
-    openAs('R1', '/instances/inst-marketing');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Mautic' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const dialog = await openDialog('Upgrade');
     expect(await within(dialog).findByText('pre-upgrade backup')).toBeDefined();
@@ -190,9 +190,9 @@ describe('deployment lifecycle dialogs', () => {
   });
 
   it('deletes with an explicit data choice', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const dialog = await openDialog('Delete');
     fireEvent.click(within(dialog).getByRole('radio', { name: /Delete everything/ }));

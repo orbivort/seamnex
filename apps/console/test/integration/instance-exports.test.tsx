@@ -37,9 +37,9 @@ afterEach(() => {
 
 describe('the exports tab', () => {
   it('lists the archives with what each one holds and what it leaves out', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Exports');
 
@@ -57,9 +57,9 @@ describe('the exports tab', () => {
   });
 
   it('is not offered to a role that may not export', async () => {
-    openAs('R2', '/instances/inst-crm');
+    openAs('R2', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     expect(screen.queryByRole('tab', { name: 'Exports' })).toBeNull();
   });
@@ -80,9 +80,9 @@ describe('the exports tab', () => {
       renderSetId: null,
     };
     server.use(http.get('/api/v1/instances/:id/exports', () => HttpResponse.json([barren])));
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Exports');
 
@@ -93,9 +93,9 @@ describe('the exports tab', () => {
 
   it('explains an instance with no export yet instead of rendering an empty table', async () => {
     server.use(http.get('/api/v1/instances/:id/exports', () => HttpResponse.json([])));
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Exports');
 
@@ -119,9 +119,9 @@ describe('the exports tab', () => {
         ),
       ),
     );
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Exports');
 
@@ -136,9 +136,9 @@ describe('the exports tab', () => {
     server.use(
       http.get('/api/v1/instances/:id/exports/:exportId/archive', () => HttpResponse.error()),
     );
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Exports');
     const downloads = await within(panel).findAllByRole('button', { name: 'Download' });
@@ -159,9 +159,9 @@ describe('the exports tab', () => {
       saved = this.download;
     });
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Exports');
     // The seeded instance has more than one archive; the first row is enough to prove the path.

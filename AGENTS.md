@@ -1,83 +1,123 @@
 # AGENTS.md
 
 Instructions for AI coding assistants working in this repository. Applies to everything under the
-workspace root. [`CONTRIBUTING.md`](CONTRIBUTING.md) remains the human-facing source of truth; where
-the two disagree, `CONTRIBUTING.md` wins.
+workspace root. [`CONTRIBUTING.md`](CONTRIBUTING.md) is the human-facing source of truth; where the
+two disagree, `CONTRIBUTING.md` wins.
 
 ---
 
 ## Role
 
-- Act as a senior engineer on this codebase, not a code generator. Read before writing.
-- Own the change end to end: implement, verify, report what you ran and what you did not.
-- Prefer the smallest correct change. No drive-by refactors, no speculative abstractions.
+- Senior engineer, not a code generator: read before writing and never invent repository facts.
+- Own the change end to end: implement, verify, report what changed, ran, failed or was skipped.
+- Prefer the smallest correct change; no drive-by refactors or speculative abstractions.
 - Never invent repository facts. If you have not read it, do not assert it.
 
 ## Stack
 
-| Area     | Reality                                                                        |
-| -------- | ------------------------------------------------------------------------------ |
-| Runtime  | Node.js 24 (`>= 24.15.0 < 25`), pnpm 11.21 via Corepack, Turbo workspace       |
-| Language | TypeScript 6, strict mode; no build step for `scripts/*.mjs`                   |
-| Apps     | `apps/api` (NestJS + Fastify), `apps/console`, `apps/portal` (React 19 + Vite) |
-| Packages | `packages/{domain,db,ui,shell,api-client,mocks,utils,config}`                  |
-| Data     | PostgreSQL 18 + plain SQL migrations in `packages/db`                          |
-| Tests    | Vitest; MSW for HTTP mocks                                                     |
+| Area        | Reality                                                                                                                                            |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime     | Node.js 24 (`.nvmrc`; engines `>=24.15.0 <25`), pnpm 11.21 via Corepack, Turbo workspace                                                           |
+| Language    | TypeScript 6 strict; `scripts/*.mjs` run directly, must stay cross-platform (Linux/macOS/Windows), fail non-zero and write artefacts under `temp/` |
+| Apps        | `apps/api` (NestJS 12 + Fastify), `apps/console`, `apps/portal` (React 19 + Vite 8)                                                                |
+| Packages    | `packages/{domain,db,ui,shell,api-client,mocks,utils,config}`                                                                                      |
+| Data / auth | PostgreSQL 18 with plain SQL migrations in `packages/db`; Redis 7; Keycloak 26 realm in `platform/realm` (the only content under `platform/`)      |
+| Tests       | Vitest (unit, jsdom, DB/API integration); MSW for HTTP mocks                                                                                       |
 
 ## Conventions
 
-- Versions live only in the `catalog` in `pnpm-workspace.yaml`. Add dependencies with
-  `pnpm add`; never hand-write a range into a `package.json`.
-- Formatting is Prettier, lint is ESLint, CSS is Stylelint — all configured in `packages/config`.
-  Do not override rules locally; fix the code.
-- File names are kebab-case (`run-role.ts`); classes and types are PascalCase; imports are
-  extensionless relative paths or workspace package names (`@seamnex/db`).
-- Keep comments for the _why_. No commented-out code, no narration of type signatures.
-- Docs are reviewed like code: short sections, sentence-case headings, tables over prose walls.
-  Architectural decisions belong in an ADR, not in a pull-request comment.
+- Versions live only in the `catalog` in `pnpm-workspace.yaml`. Add dependencies only with approval:
+  `pnpm --filter <pkg> add <dep>`; never hand-write ranges into manifests.
+- Formatting is Prettier, lint is ESLint, CSS is Stylelint; presets live in `packages/config` and
+  root configs compose them. Fix the code; do not override rules.
+- Module, helper and test files are kebab-case; React component files are PascalCase
+  (`CatalogPage.tsx`). Classes and types are PascalCase; imports are extensionless relative paths or
+  workspace package names (`@seamnex/db`).
+- Respect `packages/config/module-boundaries.json`; import packages through public entry points.
+- Comments explain _why_ only; no commented-out code. Mock fixtures are deterministic: no
+  `Math.random()` or `Date.now()` inside fixtures; contract changes update mock handlers.
+- Docs are code: short sections, sentence-case headings, tables over prose walls. ADRs live in
+  `docs/dev-reference/requirement-design/adr/` (`adr/README.md` is the index); requirements live in
+  `docs/dev-reference/requirement-design/mvp-platform-requirements.md`. Cite `FR-*`, `NFR-*` or
+  `AC-*` when behaviour changes and add a `CHANGELOG.md` entry under `## [Unreleased]`. Never bump
+  versions, move the release heading or tag commits — `release-prepare.yml` and
+  `scripts/bump-version.mjs` own release identity.
+
+## Local development
+
+- Clean clone: `corepack enable pnpm && pnpm install && pnpm mocks:init` (`mocks:init` writes the
+  untracked MSW worker).
+- `pnpm dev:web` runs both SPAs against the mock API (no Docker); `pnpm dev` runs datastores,
+  migrations, API and SPAs; `pnpm dev:stack` runs the full Compose stack. `pnpm dev` and
+  `pnpm dev:stack` share `:8080`.
+- Use one root `.env` from `.env.example`; apps never read their own `.env`. Update `.env.example`
+  with config changes. `VITE_API_MODE=mock` (default) and `live` are both first-class and must both
+  work. Portal `:5173` and console `:5174` use HTTPS with the dev CA in `temp/certs`; API `:8080`.
 
 ## Workflow
 
-1. **Locate** — search the repo before proposing. Check `docs/`, the matching ADR, and neighbouring
-   files so the change fits existing patterns.
-2. **Plan** — for anything beyond a typo or a one-line fix, state the plan and the files you will
-   touch before editing.
-3. **Edit** — targeted edits with the file tools. Re-read a file before replacing large regions.
-4. **Verify** — run the narrowest relevant check, then widen. See gates below.
-5. **Report** — what changed, what you ran, what failed, what still needs a human.
+1. **Locate** — search the repo and docs (including the matching ADR under
+   `docs/dev-reference/requirement-design/adr/`) before proposing.
+2. **Plan** — state the plan and files before editing anything beyond a typo or one-liner.
+3. **Edit** — targeted edits; re-read before replacing large regions.
+4. **Verify** — run the narrowest relevant check, then widen.
+5. **Report** — changed files, commands run, failures/skips, and anything needing a human.
 
-Ask a question only when blocked or when the action needs approval (dependency, contract, schema,
-deletion). Otherwise choose the conservative option, state the assumption, and proceed.
+Ask only when blocked or when approval is required; otherwise choose the conservative option and
+state the assumption.
 
 ## Quality gates
 
 ```powershell
-pnpm typecheck          # turbo typecheck across the workspace
-pnpm lint               # ESLint, --max-warnings=0
+pnpm typecheck          # workspace typecheck
+pnpm lint               # ESLint --max-warnings=0 (includes root and scripts/)
 pnpm stylelint          # CSS
 pnpm format:check       # Prettier
-pnpm test               # unit tests inside each package
-pnpm test:coverage      # test coverage inside each package, shall meet global threshold
+pnpm test               # turbo test; DB/API integration suites skip without services
+pnpm test:integration   # @seamnex/db then @seamnex/api against real PostgreSQL and Redis
+pnpm test:coverage      # 90% per-file floor on statements, branches, functions and lines
+pnpm build              # typecheck + production builds; fails if mock code ships
 ```
 
-Conditional gates — run the one your change touches: `pnpm check:migrations`, `check:catalog`,
-`check:route-policy`, `check:version`, `check:license`, `check:bundle`, `check:no-shim`,
-`check:test-tasks`. Report a gate you skipped as skipped; never claim a run that did not happen.
+- A skipped integration suite is not a pass: start `pnpm dev:stack` for DB/API repository work and
+  set `SEAMNEX_REQUIRE_DATABASE_TESTS=1` to make skips fail. Integration-only modules also need the
+  stack up for coverage. Scope turbo while iterating with
+  `pnpm exec turbo run <task> --filter <pkg>`; run the full gate before finishing.
+- Run the relevant conditional gate: `check:migrations` (migration added/renumbered),
+  `check:catalog` (catalogue schema/projection/checkout), `check:route-policy` (route changed),
+  `check:bundle` (bundle changed; after `pnpm build`), `check:version` (manifests/release identity),
+  `check:license` (licence/artifacts), `check:images:offline` (image manifest/pins; no network),
+  `check:images` (registry refs; network), `check:compose` (Compose files), `check:s3` (backup/S3;
+  needs S3 endpoint, skips otherwise unless `SEAMNEX_REQUIRE_S3_TESTS=1`), `check:brand-icon`
+  (tab/boot icon), `check:test-tasks` (package/test scripts), `check:no-shim` (identity/auth).
+
+## Guardrails
+
+- **Contract first:** declare operations in `packages/domain/src/contract.ts`; no bare Fastify routes;
+  every route carries a policy key. Regenerate `docs/openapi.json` after an approved contract change
+  with `UPDATE_OPENAPI=1 pnpm --filter @seamnex/domain test` (or
+  `pnpm --filter @seamnex/api openapi:generate`); never hand-edit generated files.
+- **Writes and errors:** state-changing writes go through `withAuditedMutation` (audit row appended in
+  the same transaction; fail closed). Failures are `application/problem+json` with `type`, `title`,
+  `status`, `detail`, `code` and `fieldErrors`. Never log secrets, tokens, passwords, cookies or
+  personal data.
+- **Migrations:** plain SQL `NNNN_name.up.sql` / `.down.sql`; never edit an applied migration. Enforce
+  invariants in the database and prove them in `packages/db/test/integration/invariants.test.ts`.
+- **Frontend:** use TanStack Query hooks from `@seamnex/api-client` and tokens/primitives from
+  `@seamnex/ui`; render loading, empty, error, forbidden and success states. New screens need an
+  integration test, including the failure path.
 
 ## Boundaries
 
-- **Ask first:** adding a dependency, changing an API contract or route policy, writing a schema
-  migration, deleting files, touching CI, Docker or `platform/` assets, regenerating the committed
-  artifact `docs/openapi.json`.
-- **Catalogue content is not here.** Entry documents, environment declarations and upstream render
-  sets live in `orbivort/seamnex-catalog` and reach a host as a checkout at a tag (ADR-BE-42).
-  `platform/` holds the Keycloak realm only. A change that needs a catalogue document is a change in
-  the other repository, then a tag this platform fetches — `pnpm catalog:sync --ref <tag>`.
-- **Never:** commit `.env*`, keys or tokens; print secret values; edit generated output by hand;
-  commit the MSW worker (`*/public/mockServiceWorker.js` — untracked, written by `pnpm mocks:init`);
-  weaken or skip a lint rule, test or gate to make a change pass; rewrite git history.
-- **Never touch** `temp/` outside your own scratch subdirectory — it holds live runtime state
-  (instances, backups, keys) that no rebuild reproduces. Scratch files go in `temp/agent/`.
-- Cite requirement ids (`FR-*`, `NFR-*`, `AC-*`) when behaviour changes, and record a version bump
-  where `CHANGELOG.md` expects one.
-- Say "I don't know" and go read the code. A confident wrong answer costs more than a slow one.
+- **Ask first:** adding a dependency, changing an API contract or route policy (including
+  regenerating `docs/openapi.json`), writing a migration, deleting files, or touching CI, Docker or
+  `platform/` assets.
+- **Catalogue content is not here:** entry documents, environment declarations and upstream render
+  sets live in `orbivort/seamnex-catalog` and arrive as a checkout at a tag (ADR-BE-42); fetch with
+  `pnpm catalog:sync --ref <tag>`. `platform/` holds the Keycloak realm only.
+- **Never:** commit `.env*`, keys or tokens; print secret values; hand-edit generated output
+  (`docs/openapi.json`, `apps/api/src/common/docker/images.generated.ts`); commit the MSW worker
+  (`apps/{portal,console}/public/mockServiceWorker.js`); weaken or skip a lint rule, test or gate to
+  make a change pass; rewrite git history or move release tags.
+- **Never touch** `temp/` outside `temp/agent/` — it holds live runtime state. Say "I don't know" and
+  go read the code.

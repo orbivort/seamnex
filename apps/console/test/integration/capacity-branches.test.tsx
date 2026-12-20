@@ -168,9 +168,9 @@ describe('capacity consumption bands', () => {
      */
     const rows: InstanceCapacity[] = [
       {
-        instanceId: 'inst-crm',
-        entryKey: 'D01-01',
-        product: 'EspoCRM',
+        instanceId: 'inst-krayin',
+        entryKey: 'D01-02',
+        product: 'Krayin CRM',
         slug: 'espocrm',
         state: 'ready',
         cpuCores: 2,
@@ -190,8 +190,11 @@ describe('capacity consumption bands', () => {
     openAs('R1', '/capacity');
     render(<App />);
 
-    const link = present(await screen.findByRole('link', { name: /EspoCRM/ }), 'the EspoCRM row');
-    const cells = within(present(link.closest('tr'), 'the EspoCRM table row'));
+    const link = present(
+      await screen.findByRole('link', { name: /Krayin CRM/ }),
+      'the Krayin CRM row',
+    );
+    const cells = within(present(link.closest('tr'), 'the Krayin CRM table row'));
     expect(cells.getByText('1.90 vCPU used · 95 %').className).toContain('text-danger');
     expect(cells.getByText('0.9 GB used · 92 %').className).toContain('text-warning-strong');
     expect(cells.getByText('0.5 GB used · 50 %').className).toContain('text-muted');
@@ -238,8 +241,8 @@ describe('capacity consumption bands', () => {
       },
       {
         instanceId: 'inst-idle',
-        entryKey: 'D01-01',
-        product: 'EspoCRM',
+        entryKey: 'D01-02',
+        product: 'Krayin CRM',
         slug: 'espocrm',
         state: 'ready',
         cpuCores: 2,
@@ -266,8 +269,11 @@ describe('capacity consumption bands', () => {
     const liveCells = within(present(live.closest('tr'), 'the OpenProject table row'));
     expect(liveCells.getByText('<0.01 vCPU used · <1 %')).toBeDefined();
 
-    const idle = present(await screen.findByRole('link', { name: /EspoCRM/ }), 'the EspoCRM row');
-    const idleCells = within(present(idle.closest('tr'), 'the EspoCRM table row'));
+    const idle = present(
+      await screen.findByRole('link', { name: /Krayin CRM/ }),
+      'the Krayin CRM row',
+    );
+    const idleCells = within(present(idle.closest('tr'), 'the Krayin CRM table row'));
     expect(idleCells.getByText('0.00 vCPU used · 0 %')).toBeDefined();
 
     // The outlook is a flat allowance, not a reading of scheduled deployments; say so.

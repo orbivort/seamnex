@@ -20,9 +20,9 @@ async function openTab(name: string) {
 
 describe('deployment tabs', () => {
   it('shows container truth and the recent logs of one container', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Containers');
     expect(await within(panel).findByText('Container truth')).toBeDefined();
@@ -37,9 +37,9 @@ describe('deployment tabs', () => {
   });
 
   it('reports the resolved environment with its ceilings and sources', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Environment');
     expect(await within(panel).findByText('Resolved environment')).toBeDefined();
@@ -48,9 +48,9 @@ describe('deployment tabs', () => {
   });
 
   it('changes an override and reports the render diff it requires', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Environment');
     await within(panel).findByText('ADMIN_EMAIL');
@@ -73,9 +73,9 @@ describe('deployment tabs', () => {
   });
 
   it('asks before discarding an unapplied override', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Environment');
     await within(panel).findByText('ADMIN_EMAIL');
@@ -100,7 +100,7 @@ describe('deployment tabs', () => {
     // The dataset ships no drift; the two shapes the table distinguishes are seeded here so the
     // rendering is still exercised against a declared mismatch and an undeclared key.
     const detectedAt = new Date().toISOString();
-    getState().drift['inst-crm'] = [
+    getState().drift['inst-krayin'] = [
       {
         id: 'drift-crm-1',
         varName: 'ADMIN_EMAIL',
@@ -121,9 +121,9 @@ describe('deployment tabs', () => {
       },
     ];
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Drift');
     expect(await within(panel).findByText('Environment drift')).toBeDefined();
@@ -133,34 +133,34 @@ describe('deployment tabs', () => {
   });
 
   it('says a clean instance has no drift', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Drift');
     expect(await within(panel).findByText('No drift detected')).toBeDefined();
   });
 
   it('lists the backup sets and accepts a new backup job', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Backups');
     expect(await within(panel).findByText('Backup and restore')).toBeDefined();
-    await within(panel).findByText('bkp-crm-latest');
+    await within(panel).findByText('bkp-krayin-latest');
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Back up now' }));
     expect(await within(panel).findByText(/Backup job .* accepted/)).toBeDefined();
   });
 
   it('verifies and restores a backup set through accepted jobs', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Backups');
-    await within(panel).findByText('bkp-crm-latest');
+    await within(panel).findByText('bkp-krayin-latest');
 
     fireEvent.click(
       present(within(panel).getAllByRole('button', { name: 'Verify' })[0], 'a Verify action'),
@@ -174,12 +174,12 @@ describe('deployment tabs', () => {
   });
 
   it('saves the backup schedule after naming the cadence and zone', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Backups');
-    await within(panel).findByText('bkp-crm-latest');
+    await within(panel).findByText('bkp-krayin-latest');
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Schedule' }));
     const drawer = await screen.findByRole('dialog');
@@ -217,9 +217,9 @@ describe('deployment tabs', () => {
   });
 
   it('reports post-deployment integration health check by check', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Integration');
     expect(await within(panel).findByText('Post-deployment integration health')).toBeDefined();
@@ -234,13 +234,13 @@ describe('deployment tabs', () => {
    * fixture sits at 42 %, so both thresholds are exercised by replacing the measured figures.
    */
   it('flags a volume near its quota and one over it', async () => {
-    openAs('R1', '/instances/inst-crm');
-    present(getState().instanceDetails['inst-crm'], 'the crm instance detail').volumes = [
+    openAs('R1', '/instances/inst-krayin');
+    present(getState().instanceDetails['inst-krayin'], 'the crm instance detail').volumes = [
       { id: 'v-near', name: 'crm-data', mountPath: '/data', quotaMb: 1_000, usedMb: 950 },
       { id: 'v-over', name: 'crm-files', mountPath: '/files', quotaMb: 1_000, usedMb: 1_200 },
     ];
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Integration');
     expect(await within(panel).findByText('near quota')).toBeDefined();
@@ -248,10 +248,10 @@ describe('deployment tabs', () => {
   });
 
   it('says a backup is refused, not just quieter, when no volume is registered', async () => {
-    openAs('R1', '/instances/inst-crm');
-    present(getState().instanceDetails['inst-crm'], 'the crm instance detail').volumes = [];
+    openAs('R1', '/instances/inst-krayin');
+    present(getState().instanceDetails['inst-krayin'], 'the crm instance detail').volumes = [];
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Integration');
     expect(await within(panel).findByText('No data volume registered')).toBeDefined();

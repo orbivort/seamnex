@@ -8,11 +8,11 @@ describe('server-driven list behaviour', () => {
     openAs('R1', '/catalog');
     render(<App />);
 
-    expect(await screen.findByText('EspoCRM')).toBeDefined();
+    expect(await screen.findByText('Krayin CRM')).toBeDefined();
 
     fireEvent.change(screen.getByLabelText('Search catalog'), { target: { value: 'OpenProject' } });
 
-    await waitFor(() => expect(screen.queryByText('EspoCRM')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Krayin CRM')).toBeNull());
     expect(await screen.findByText('OpenProject')).toBeDefined();
     expect(await screen.findByText(/1 shown/)).toBeDefined();
   });

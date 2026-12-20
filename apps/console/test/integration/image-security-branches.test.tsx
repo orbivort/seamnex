@@ -17,8 +17,8 @@ const digest = (seed: string): string => `sha256:${seed.repeat(64).slice(0, 64)}
 
 const IMAGE = {
   digest: digest('a'),
-  imageName: 'espocrm/espocrm',
-  version: '10.0.11',
+  imageName: 'webkul/krayin',
+  version: '2.2.0',
   state: 'current',
   builtAt: '2026-10-20T09:00:00.000Z',
   artefact: 'not-applicable',
@@ -36,7 +36,7 @@ describe('image security tab branches', () => {
   it('says nothing has been recorded when the instance has no image', async () => {
     server.use(http.get('/api/v1/instances/:id/images', () => HttpResponse.json([])));
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
 
     const panel = await tabPanel();
@@ -50,7 +50,7 @@ describe('image security tab branches', () => {
       http.get('/api/v1/instances/:id/images', () => HttpResponse.json([{ ...IMAGE, scan: null }])),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
 
     const panel = await tabPanel();
@@ -83,7 +83,7 @@ describe('image security tab branches', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
 
     const panel = await tabPanel();
@@ -110,8 +110,8 @@ describe('image security tab branches', () => {
       ),
       http.get('/api/v1/instances/:id/image-scan', () =>
         HttpResponse.json({
-          instanceId: 'inst-crm',
-          imageRef: 'espocrm/espocrm:10.0.11',
+          instanceId: 'inst-krayin',
+          imageRef: 'webkul/krayin:2.2.0',
           imageDigest: IMAGE.digest,
           verdict: 'passed',
           scanner: 'aquasec/trivy',
@@ -125,7 +125,7 @@ describe('image security tab branches', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
 
     const panel = await tabPanel();
@@ -159,8 +159,8 @@ describe('image security tab branches', () => {
       ),
       http.get('/api/v1/instances/:id/image-scan', () =>
         HttpResponse.json({
-          instanceId: 'inst-crm',
-          imageRef: 'espocrm/espocrm:10.0.11',
+          instanceId: 'inst-krayin',
+          imageRef: 'webkul/krayin:2.2.0',
           imageDigest: IMAGE.digest,
           verdict: 'passed',
           scanner: 'aquasec/trivy',
@@ -184,7 +184,7 @@ describe('image security tab branches', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
 
     const panel = await tabPanel();
@@ -202,7 +202,7 @@ describe('image security tab branches', () => {
     server.use(
       http.get('/api/v1/instances/:id/images', () =>
         HttpResponse.json([
-          { ...IMAGE, imageName: 'espocrm/espocrm', version: '10.1.6', state: 'current' },
+          { ...IMAGE, imageName: 'webkul/krayin', version: '10.1.6', state: 'current' },
           {
             ...IMAGE,
             digest: digest('b'),
@@ -214,11 +214,11 @@ describe('image security tab branches', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
 
     const panel = await tabPanel();
-    expect(await within(panel).findByText('espocrm/espocrm:10.1.6')).toBeDefined();
+    expect(await within(panel).findByText('webkul/krayin:10.1.6')).toBeDefined();
     expect(within(panel).getByText('mariadb:11.4.14')).toBeDefined();
     expect(within(panel).getAllByText('current')).toHaveLength(2);
     expect(within(panel).queryByText('previous')).toBeNull();

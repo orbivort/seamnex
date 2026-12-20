@@ -10,7 +10,7 @@ import { openAs } from '../helpers';
  */
 describe('reconfigure lifecycle action', () => {
   it('is accepted by the mock lifecycle endpoint and queued as a job', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Reconfigure' }));

@@ -55,8 +55,8 @@ export function createPrototypeTransport(options: PrototypeTransportOptions): Tr
     /**
      * The mock platform runs in a service worker, and a worker only sees requests inside its own
      * scope — the deployment base. A root-relative `/api/v1` leaves that scope on a host that
-     * mounts the app under a prefix (GitHub Pages: `/seamnex/`), so the request would reach the
-     * network instead of a handler.
+     * mounts the app under a prefix (Cloudflare Pages: the portal at `/portal/`), so the request
+     * would reach the network instead of a handler.
      */
     baseUrl: `${import.meta.env.BASE_URL}api/v1`,
     headers: () => ({ 'x-seamnex-role': role, 'x-seamnex-scenario': scenario }),

@@ -3,7 +3,7 @@ import { appPath } from '../../src/app-path';
 
 /**
  * The deployment base is the one thing separating a build served at the origin root from one served
- * under a repository path, and a full-document navigation that ignores it leaves the application.
+ * under a subpath, and a full-document navigation that ignores it leaves the application.
  */
 describe('appPath', () => {
   afterEach(() => {
@@ -16,8 +16,8 @@ describe('appPath', () => {
   });
 
   it('mounts the path under a deployment base', () => {
-    vi.stubEnv('BASE_URL', '/seamnex/');
-    expect(appPath('/sign-in')).toBe('/seamnex/sign-in');
-    expect(appPath('/')).toBe('/seamnex/');
+    vi.stubEnv('BASE_URL', '/portal/');
+    expect(appPath('/sign-in')).toBe('/portal/sign-in');
+    expect(appPath('/')).toBe('/portal/');
   });
 });
