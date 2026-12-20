@@ -14,7 +14,7 @@
 declare const __SEAMNEX_CONTRACT_CHECKS__: boolean;
 
 /**
- * Vite's deployment base, always trailing-slashed (`/`, `/seamnex/`, …).
+ * Vite's deployment base, always trailing-slashed (`/`, `/portal/`, …).
  *
  * Declared here because this package is compiled as source inside the app that imports it and does
  * not depend on `vite/client` itself. The prototype transport prefixes its requests with it so mock

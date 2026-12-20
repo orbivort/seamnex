@@ -9,6 +9,7 @@ export default {
     '**/dist/**',
     '**/dist-demo/**',
     '**/dist-pages/**',
+    '**/.wrangler/**',
     '**/node_modules/**',
     '**/coverage/**',
     '**/temp/**',

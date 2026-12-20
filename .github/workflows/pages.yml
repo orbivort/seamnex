@@ -1,28 +1,26 @@
-name: pages
+name: cloudflare-pages
 
 # The reviewer-facing demo: the operator console and the end-user portal built in `--mode demo`,
 # which run the in-browser mock platform instead of a control plane. No API, database or identity
 # provider is started or needed — the artifact is the whole deployment, which is why this lives
-# apart from `ci.yml` and `release.yml`. Both apps share one site: the console at the origin root of
-# `/<repository>/`, the portal in the `portal/` directory beneath it, which is where the console's
-# "Open the portal" control leads.
+# apart from `ci.yml` and `release.yml`. Both apps share one Cloudflare Pages project: the console
+# at the origin root (`/`), the portal in the `portal/` directory beneath it (`/portal/`), which is
+# where the console's "Open the portal" control leads.
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
-# One deployment at a time, and a publish in flight is never cancelled: an abandoned artifact
-# upload leaves Pages serving the previous release until the next push.
+# One deployment at a time, and a publish in flight is never cancelled: an abandoned upload leaves
+# the previous deployment live until the next push.
 concurrency:
-  group: pages
+  group: cloudflare-pages
   cancel-in-progress: false
 
-# Least privilege. The build only reads the repository; publishing goes through the Pages API with
-# an OIDC token, not through a write to the repository.
+# Least privilege. The build only reads the repository; the deploy job adds the GitHub deployment
+# status the action records, and Cloudflare access comes from its own API token secret.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 env:
   # `--mode demo` already pins the mock platform in code; setting it here as well states the intent
@@ -30,6 +28,13 @@ env:
   # identical to a developer's `VITE_API_MODE=mock` demo.
   VITE_API_MODE: mock
   TURBO_TELEMETRY_DISABLED: '1'
+  # Repository variables keep the Pages project name and public origin out of the workflow.
+  # `CLOUDFLARE_PAGES_PROJECT` defaults to the repository name; `SEAMNEX_DEMO_URL` is the origin
+  # attached to that project — a custom domain, or `https://<project>.pages.dev` when none is set —
+  # with no trailing slash. The console compiles the portal URL into its bundle, so both apps must
+  # agree on this origin.
+  CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'seamnex' }}
+  SEAMNEX_DEMO_URL: ${{ vars.SEAMNEX_DEMO_URL || format('https://{0}.pages.dev', vars.CLOUDFLARE_PAGES_PROJECT || 'seamnex') }}
 
 jobs:
   build:
@@ -60,48 +65,107 @@ jobs:
       # `build:demo` is the mock bundle (`vite build --mode demo --outDir dist-demo`); the production
       # `build` would strip the mock platform on purpose.
       #
-      # GitHub Pages serves a project site under `/<repository>/`, never at the origin root. The base
-      # becomes `import.meta.env.BASE_URL`, which decides the asset URLs, the router basename, the
-      # mock worker URL and the mock API prefix together — one number, four consequences. The console
-      # owns that root; the portal is mounted in a directory beneath it.
+      # Cloudflare Pages serves the project at the origin root, so the console owns `/` and the
+      # portal is mounted under `/portal/`. The base becomes `import.meta.env.BASE_URL`, which
+      # decides the asset URLs, the router basename, the mock worker URL and the mock API prefix
+      # together — one number, four consequences.
       - name: build the console bundle
         env:
-          VITE_BASE_PATH: /seamnex/
+          VITE_BASE_PATH: /
           # The console's "Open the portal" control is the only link between the two apps, and it is
           # compiled into the bundle: an unset value falls back to the development origin
-          # (`https://localhost:5173`), which no visitor of this site can reach.
-          VITE_PORTAL_URL: https://orbivort.github.io/seamnex/portal
+          # (`https://localhost:5173`), which no visitor of this site can reach. Reading the origin
+          # from the repository variable keeps a custom domain attached to the project working
+          # without editing the workflow.
+          VITE_PORTAL_URL: ${{ env.SEAMNEX_DEMO_URL }}/portal
         run: pnpm --filter @seamnex/console build:demo
       - name: build the portal bundle
         env:
-          VITE_BASE_PATH: /seamnex/portal/
+          VITE_BASE_PATH: /portal/
         run: pnpm --filter @seamnex/portal build:demo
       # One artifact, two apps: the console at the site root, the portal in `portal/` beside it, each
       # with the `mockServiceWorker.js` its own build copied from `public/`. The worker scopes nest
       # the same way, so neither app's mock platform sees the other's requests.
       - name: assemble the site
         run: |
+          set -euo pipefail
+          rm -rf dist-pages
           mkdir -p dist-pages/portal
           cp -R apps/console/dist-demo/. dist-pages/
           cp -R apps/portal/dist-demo/. dist-pages/portal/
-          cp dist-pages/index.html dist-pages/404.html
-      # Pages has no rewrite rule and serves exactly one 404 document per site, so a deep link such
-      # as `/seamnex/instances/<id>` asks for a file that does not exist and receives the console
-      # shell: the browser reports a 404 status, then the router resolves the path it was given. The
-      # portal is entered from the console, so its own deep links are not in that fallback.
-      - uses: actions/upload-pages-artifact@v5
+          # Cloudflare Pages serves the root `index.html` for unmatched paths when there is no root
+          # `404.html`, which covers console deep links such as `/instances/<id>`. The portal lives
+          # beneath `/portal/`, so a `404.html` in that directory is the closest match for portal
+          # deep links and returns the portal shell instead of the console's.
+          cp dist-pages/portal/index.html dist-pages/portal/404.html
+      # `wrangler.json` names the same output directory, so a direct upload deployed locally uses
+      # the artifact this job assembled rather than a hand-built directory.
+      - name: upload the site artifact
+        uses: actions/upload-artifact@v7
         with:
+          name: demo-site
           path: dist-pages
+          retention-days: 1
+          if-no-files-found: error
 
   deploy:
-    name: publish to GitHub Pages
+    name: publish to Cloudflare Pages
     needs: build
     runs-on: ubuntu-latest
-    # The environment is what exposes the URL in the run summary and lets a reviewer approve a
+    # The environment exposes the deployment URL in the run summary and lets a reviewer approve a
     # publish from the repository's rules, without a workflow change.
     environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      name: cloudflare-pages
+      url: ${{ steps.deploy.outputs.deployment-url }}
+    permissions:
+      contents: read
+      # `wrangler-action` records a GitHub deployment when `gitHubToken` is supplied.
+      deployments: write
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5
+      - name: checkout
+        uses: actions/checkout@v7
+      # `wrangler-action` detects the repository's package manager from `pnpm-lock.yaml`, so the
+      # deploy job installs the same pinned pnpm and Node runtime as the build before invoking it.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: download the site artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: demo-site
+          path: dist-pages
+      # Direct upload through Wrangler keeps the build in this workflow (and its typecheck and
+      # artifact checks) instead of asking Cloudflare to run `pnpm install` on its own builder.
+      # Repository secrets supply `CLOUDFLARE_API_TOKEN` (Account · Cloudflare Pages · Edit) and
+      # `CLOUDFLARE_ACCOUNT_ID`; attach a custom domain in the Pages project settings, then set
+      # `vars.SEAMNEX_DEMO_URL` to that origin so the console links to it.
+      - name: deploy to Cloudflare Pages
+        id: deploy
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4'
+          # `main` is the production branch of the Pages project, so a manual dispatch from a
+          # feature branch cannot replace the published demo site by accident.
+          command: pages deploy dist-pages --project-name=${{ env.CLOUDFLARE_PAGES_PROJECT }} --branch=main
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+      - name: record the deployment
+        env:
+          PROJECT: ${{ env.CLOUDFLARE_PAGES_PROJECT }}
+          DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment-url }}
+          ALIAS_URL: ${{ steps.deploy.outputs.pages-deployment-alias-url }}
+          SITE_URL: ${{ env.SEAMNEX_DEMO_URL }}
+        run: |
+          set -euo pipefail
+          {
+            echo '### Cloudflare Pages demo deployment'
+            echo
+            echo '| Field | Value |'
+            echo '| --- | --- |'
+            echo "| Project | \`${PROJECT}\` |"
+            echo "| Site | ${SITE_URL}/ |"
+            echo "| Deployment | ${DEPLOYMENT_URL:-unknown} |"
+            echo "| Alias | ${ALIAS_URL:-unknown} |"
+          } >> "$GITHUB_STEP_SUMMARY"

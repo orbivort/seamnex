@@ -23,8 +23,11 @@ node_modules/
 
 dist/
 dist-demo/
-# The Pages artifact assembled from both apps' demo bundles (`.github/workflows/pages.yml`).
+# The Cloudflare Pages artifact assembled from both apps' demo bundles
+# (`.github/workflows/pages.yml`).
 dist-pages/
+# Local Wrangler state and caches; never a build input.
+.wrangler/
 build/
 *.tsbuildinfo
 

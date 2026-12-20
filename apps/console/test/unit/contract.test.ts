@@ -37,7 +37,8 @@ function servedOperations(): Set<string> {
     const info = (handler as { info?: { method?: string; path?: string | RegExp } }).info;
     if (!info?.method || typeof info.path !== 'string') continue;
     // Handler paths carry a leading wildcard so they also match a bundle served from a deployment
-    // base (`/seamnex/api/v1/...` on GitHub Pages); the contract names the path beneath the prefix.
+    // base (`/portal/api/v1/...` on Cloudflare Pages); the contract names the path beneath the
+    // prefix.
     const anchored = info.path.replace(/^\*/, '');
     if (anchored === '/api/v1/*') continue;
     const path = anchored.replace('/api/v1', '');

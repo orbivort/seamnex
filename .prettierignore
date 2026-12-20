@@ -37,6 +37,7 @@ platform/upstream
 **/dist-pages
 **/coverage
 **/.turbo
+**/.wrangler
 temp
 node_modules
 

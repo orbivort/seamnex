@@ -34,7 +34,7 @@ const RequirePortalCapability = portalGates.RequireCapability;
 
 /**
  * The router mounts under the deployment base, not the origin root. A host that serves the bundle
- * from a subpath — GitHub Pages publishes a project site at `/<repository>/` — reports that path as
+ * from a subpath — the Cloudflare Pages demo serves the portal at `/portal/` — reports that path as
  * `import.meta.env.BASE_URL`, and a route table keyed on the origin root would otherwise match
  * nothing and render the catch-all on every screen. The trailing slash is dropped because the
  * router adds its own when it joins a path.

@@ -12,6 +12,7 @@
 **/dist
 **/dist-demo
 **/dist-pages
+**/.wrangler
 **/build
 **/.turbo
 **/coverage

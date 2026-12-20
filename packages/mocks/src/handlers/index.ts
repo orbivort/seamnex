@@ -19,8 +19,8 @@ import { problem } from './utils';
  * Every path below carries a leading wildcard before its `/api/v1` segment.
  *
  * A handler path that starts with a slash is resolved against the current document, so it only
- * matches the origin root. The same bundle is also served from a deployment base — GitHub Pages
- * publishes a project site at `/<repository>/`, and the transport then asks for `<base>api/v1/...`
+ * matches the origin root. The same bundle is also served from a deployment base — the Cloudflare
+ * Pages demo serves the portal at `/portal/`, and the transport then asks for `<base>api/v1/...`
  * so the request stays inside the service worker's scope. The wildcard matches the base (and, in
  * development, the bare origin), so one handler list serves both without knowing which prefix it
  * is mounted under. MSW documents this form as "match any origin".
