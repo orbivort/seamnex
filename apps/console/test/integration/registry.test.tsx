@@ -32,7 +32,10 @@ describe('integration registry', () => {
     await screen.findByRole('heading', { name: 'Integration registry' });
 
     const search = screen.getByLabelText('Search registry');
-    const target = present(getState().registry[0], 'a registry entry');
+    const target = present(
+      getState().registry.find((entry) => entry.entryKey === 'D02-01'),
+      'the D02-01 registry entry',
+    );
 
     fireEvent.change(search, { target: { value: target.entryKey.toLowerCase() } });
     await waitFor(() => expect(screen.getByText('1 shown')).toBeDefined());
@@ -91,6 +94,8 @@ describe('integration registry', () => {
 
   it('reports stale metadata as a badge', async () => {
     openAs('R1', '/registry');
+    const target = present(getState().registry[0], 'a registry entry');
+    target.stale = true;
     render(<App />);
     await screen.findByRole('heading', { name: 'Integration registry' });
 

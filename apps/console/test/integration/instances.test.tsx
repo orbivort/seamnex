@@ -25,13 +25,13 @@ describe('deployment inventory', () => {
     openAs('R1', '/instances');
     render(<App />);
     await screen.findByRole('heading', { name: 'Instances' });
-    await screen.findByText('EspoCRM');
+    await screen.findByText('Krayin CRM');
 
     fireEvent.change(screen.getByLabelText('Search instances'), {
       target: { value: 'OpenProject' },
     });
 
-    await waitFor(() => expect(screen.queryByText('EspoCRM')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Krayin CRM')).toBeNull());
     expect(await screen.findByText('OpenProject')).toBeDefined();
   });
 
@@ -39,7 +39,7 @@ describe('deployment inventory', () => {
     openAs('R1', '/instances');
     render(<App />);
     await screen.findByRole('heading', { name: 'Instances' });
-    await screen.findByText('EspoCRM');
+    await screen.findByText('Krayin CRM');
 
     fireEvent.change(screen.getByLabelText('Search instances'), {
       target: { value: 'OpenProject' },
@@ -59,7 +59,7 @@ describe('deployment inventory', () => {
     openAs('R1', '/instances');
     render(<App />);
     await screen.findByRole('heading', { name: 'Instances' });
-    await screen.findByText('EspoCRM');
+    await screen.findByText('Krayin CRM');
 
     fireEvent.change(screen.getByLabelText('Search instances'), {
       target: { value: 'no-such-product' },
@@ -70,7 +70,7 @@ describe('deployment inventory', () => {
 
     // The regression: a value still inside the debounce window was written back over the clear, so
     // the button looked inert and the empty state stayed on screen.
-    expect(await screen.findByText('EspoCRM')).toBeDefined();
+    expect(await screen.findByText('Krayin CRM')).toBeDefined();
     expect((screen.getByLabelText('Search instances') as HTMLInputElement).value).toBe('');
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('q')).toBeNull());
   });
@@ -130,16 +130,16 @@ describe('deployment inventory', () => {
 
 describe('one deployment', () => {
   it('states the container truth, version and backup posture', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: 'EspoCRM' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Krayin CRM' })).toBeDefined();
     expect(screen.getByText('Instance facts')).toBeDefined();
     expect(screen.getByText('Resolved deployment source')).toBeDefined();
     expect(screen.getByText('Resource usage')).toBeDefined();
     expect(screen.getByText('Backup posture')).toBeDefined();
-    // EspoCRM runs the catalogued release, so the page prints one version and no pin.
-    expect(screen.getAllByText('10.0.11').length).toBeGreaterThan(0);
+    // Krayin CRM runs the catalogued release, so the page prints one version and no pin.
+    expect(screen.getAllByText('2.2.0').length).toBeGreaterThan(0);
   });
 
   it('reports a degraded instance with the reason it is not ready', async () => {
@@ -151,9 +151,9 @@ describe('one deployment', () => {
   });
 
   it('refreshes the status against the platform and records it as a manual observation', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     fireEvent.click(screen.getByRole('button', { name: /Refresh status/ }));
 
@@ -161,9 +161,9 @@ describe('one deployment', () => {
   });
 
   it('offers the lifecycle actions on a ready instance and confirms before acting', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     for (const name of [
       'Start',
@@ -205,7 +205,7 @@ describe('one deployment', () => {
 
     openAs('R1', '/instances/inst-insights');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Metabase' });
+    await screen.findByRole('heading', { name: 'Redash' });
 
     expect(screen.getByRole('button', { name: 'Start' }).hasAttribute('disabled')).toBe(false);
     expect(screen.getByRole('button', { name: 'Stop' }).hasAttribute('disabled')).toBe(true);
@@ -213,34 +213,34 @@ describe('one deployment', () => {
   });
 
   it('shows an administrator-only read-only lifecycle to an auditor', async () => {
-    openAs('R2', '/instances/inst-crm');
+    openAs('R2', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     expect(screen.getByText('read-only lifecycle')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
   });
 
   it('hides the environment tab from a role that may not read secrets', async () => {
-    openAs('R2', '/instances/inst-crm');
+    openAs('R2', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).not.toContain('Environment');
   });
 
   it('keeps the Environment tab for a role with a scoped grant', async () => {
-    openAs('R3', '/instances/inst-crm');
+    openAs('R3', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toContain('Environment');
   });
 
   it('warns before an irreversible delete and makes the data choice explicit', async () => {
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
@@ -253,10 +253,10 @@ describe('one deployment', () => {
   });
 
   it('plans an upgrade before running it', async () => {
-    // Mautic is the deployment that runs behind its catalog pin, so it has a target to upgrade to.
-    openAs('R1', '/instances/inst-marketing');
+    // Krayin CRM is the deployment that runs behind its catalog pin, so it has a target to upgrade to.
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Mautic' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade' }));
 
@@ -284,9 +284,9 @@ describe('one deployment', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
     const dialog = await screen.findByRole('dialog');
@@ -295,7 +295,7 @@ describe('one deployment', () => {
     expect(
       await screen.findByText('Lifecycle actions are not permitted for your role'),
     ).toBeDefined();
-    expect(screen.getByRole('heading', { name: 'EspoCRM' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Krayin CRM' })).toBeDefined();
   });
 
   it('reports a missing instance instead of an empty shell', async () => {
@@ -308,11 +308,11 @@ describe('one deployment', () => {
   });
 
   it('reports a failed status refresh next to the control that caused it', async () => {
-    server.use(http.get('/api/v1/instances/inst-crm/status', () => HttpResponse.error()));
+    server.use(http.get('/api/v1/instances/inst-krayin/status', () => HttpResponse.error()));
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     fireEvent.click(screen.getByRole('button', { name: /Refresh status/ }));
 

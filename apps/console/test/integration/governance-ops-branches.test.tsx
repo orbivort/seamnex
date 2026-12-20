@@ -35,7 +35,7 @@ const iso = (offsetMs: number) => new Date(Date.now() + offsetMs).toISOString();
 function patchRow(overrides: Partial<PatchRecord> = {}): PatchRecord {
   return {
     instanceId: 'inst-alpha',
-    entryKey: 'D01-01',
+    entryKey: 'D01-02',
     product: 'Alpha',
     currentVersion: '1.0.0',
     latestVersion: '1.0.0',
@@ -112,7 +112,7 @@ describe('license register in flight and with thin terms', () => {
       // Unreviewed, no restrictions, no obligations: the platform knows nothing about this term.
       record({
         instanceId: 'inst-alpha',
-        entryKey: 'D01-01',
+        entryKey: 'D01-02',
         product: 'Alpha',
         licenseId: 'MIT',
         obligations: [],
@@ -159,7 +159,7 @@ describe('patch register with missing and stale evidence', () => {
         HttpResponse.json([
           patchRow({
             instanceId: 'inst-a',
-            entryKey: 'D01-01',
+            entryKey: 'D01-02',
             product: 'Alpha',
             currentVersion: 'unknown',
             latestVersion: 'unknown',
@@ -224,20 +224,20 @@ describe('patch register with missing and stale evidence', () => {
     const table = await screen.findByRole('table');
     const row = within(table)
       .getAllByRole('row')
-      .find((candidate) => candidate.textContent?.includes('ERPNext'));
-    if (row === undefined) throw new Error('the fixture has no ERPNext row');
+      .find((candidate) => candidate.textContent?.includes('Krayin CRM'));
+    if (row === undefined) throw new Error('the fixture has no Krayin CRM row');
 
-    // The link is derived from the entry's repository. `https://github.com/releases/tag/v15.42.0`
+    // The link is derived from the entry's repository. `https://github.com/releases/tag/v2.2.8`
     // has no owner and no repository and resolves to nothing, which is worse than no link at all.
-    const link = within(row).getByText('15.42.0').closest('a');
-    expect(link?.getAttribute('href')).toBe('https://github.com/frappe/erpnext/releases');
+    const link = within(row).getByRole('link', { name: '2.2.8' });
+    expect(link.getAttribute('href')).toBe('https://github.com/krayin/laravel-crm/releases');
   });
 
   it('reports a fleet that is fully current without an alarm', async () => {
     server.use(
       http.get('/api/v1/patch-register', () =>
         HttpResponse.json([
-          patchRow({ instanceId: 'inst-a', entryKey: 'D01-01', product: 'Alpha' }),
+          patchRow({ instanceId: 'inst-a', entryKey: 'D01-02', product: 'Alpha' }),
           patchRow({ instanceId: 'inst-b', entryKey: 'D02-01', product: 'Beta' }),
         ]),
       ),
@@ -262,7 +262,7 @@ describe('security posture renewal and metadata backlog', () => {
           posture({
             sso: { native: 2, forwardAuth: 4, signInRequired: 1, totalEntries: 7 },
             unverifiedRestores: [
-              { instanceId: 'inst-metabase', product: 'Metabase', lastVerifiedAt: null },
+              { instanceId: 'inst-metabase', product: 'Redash', lastVerifiedAt: null },
               {
                 instanceId: 'inst-shop',
                 product: 'WooCommerce',
@@ -289,7 +289,7 @@ describe('security posture renewal and metadata backlog', () => {
                 daysOverdue: 12,
               },
             ],
-            missingHealthChecks: [{ instanceId: 'inst-metabase', product: 'Metabase' }],
+            missingHealthChecks: [{ instanceId: 'inst-metabase', product: 'Redash' }],
             instancesWithoutHealthCheck: 1,
           }),
         ),

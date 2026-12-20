@@ -87,11 +87,11 @@ function triggerNode(overrides: Partial<WorkflowNode> = {}): WorkflowNode {
     id: 'n-trigger',
     kind: 'trigger',
     label: 'Deal won',
-    product: 'EspoCRM',
-    entryKey: 'D01-01',
+    product: 'Krayin CRM',
+    entryKey: 'D01-02',
     operation: 'opportunity.won',
     mode: 'read',
-    summary: 'Webhook from D01-01 with the opportunity payload.',
+    summary: 'Webhook from D01-02 with the opportunity payload.',
     ...overrides,
   });
 }
@@ -107,7 +107,7 @@ function workflow(overrides: Partial<Workflow> = {}): Workflow {
     irHash: 'sha256:1f8c4a90d2e7b653a0c81f4d92e36b70c5a1d8e4f92b037c6d51e8a04b7c3f26',
     trigger: {
       type: 'webhook',
-      label: 'D01-01 EspoCRM — opportunity.won',
+      label: 'D01-02 Krayin CRM — opportunity.won',
       config: 'token seamnex_trg_7c1a… / HMAC-SHA256',
       timezone: null,
     },
@@ -211,7 +211,7 @@ describe('canvas frame', () => {
 
     expect(screen.getByText('1 node · 0 connections')).toBeDefined();
     expect(
-      screen.getByText('Starts when a webhook arrives, then reads from EspoCRM.'),
+      screen.getByText('Starts when a webhook arrives, then reads from Krayin CRM.'),
     ).toBeDefined();
   });
 
@@ -234,7 +234,9 @@ describe('canvas frame', () => {
   it('names the type and the label when they say different things', () => {
     renderCanvas({ definition: workflow({ nodes: [triggerNode()] }) });
 
-    expect(screen.getByText('Trigger: Webhook — D01-01 EspoCRM — opportunity.won')).toBeDefined();
+    expect(
+      screen.getByText('Trigger: Webhook — D01-02 Krayin CRM — opportunity.won'),
+    ).toBeDefined();
   });
 
   it('falls back to the raw trigger type and a plain verb for a type it does not know', () => {
@@ -253,7 +255,7 @@ describe('canvas frame', () => {
     });
 
     expect(screen.getByText('Trigger: cron — Nightly at 02:00')).toBeDefined();
-    expect(screen.getByText('Runs, then reads from EspoCRM.')).toBeDefined();
+    expect(screen.getByText('Runs, then reads from Krayin CRM.')).toBeDefined();
   });
 });
 
@@ -264,7 +266,7 @@ describe('run-order sentence', () => {
     expect(screen.getByText('2 nodes · 1 connection')).toBeDefined();
     expect(
       screen.getByText(
-        'Starts when a webhook arrives, then reads from EspoCRM and writes to OpenProject.',
+        'Starts when a webhook arrives, then reads from Krayin CRM and writes to OpenProject.',
       ),
     ).toBeDefined();
 
@@ -296,7 +298,7 @@ describe('run-order sentence', () => {
 
     expect(
       screen.getByText(
-        'Starts when a webhook arrives, then reads from EspoCRM and writes to OpenProject.',
+        'Starts when a webhook arrives, then reads from Krayin CRM and writes to OpenProject.',
       ),
     ).toBeDefined();
   });
@@ -337,7 +339,7 @@ describe('run-order sentence', () => {
     expect(screen.getByText('4 nodes · 4 connections')).toBeDefined();
     expect(
       screen.getByText(
-        'Starts when a webhook arrives, then reads from EspoCRM, writes to OpenProject, reads from OpenProject and checks “Budget above €10k”.',
+        'Starts when a webhook arrives, then reads from Krayin CRM, writes to OpenProject, reads from OpenProject and checks “Budget above €10k”.',
       ),
     ).toBeDefined();
     // Depth-first from the trigger: the merge is reached once, before the second branch.
@@ -365,7 +367,7 @@ describe('run-order sentence', () => {
     );
     expect(
       within(container).getByText(
-        'Runs on demand, then reads from EspoCRM and writes to OpenProject.',
+        'Runs on demand, then reads from Krayin CRM and writes to OpenProject.',
       ),
     ).toBeDefined();
 
@@ -440,7 +442,7 @@ describe('run-order sentence', () => {
 
     expect(
       screen.getByText(
-        'Starts when a webhook arrives, then reads from EspoCRM, waits for “Delivery approval” and runs a built-in step.',
+        'Starts when a webhook arrives, then reads from Krayin CRM, waits for “Delivery approval” and runs a built-in step.',
       ),
     ).toBeDefined();
   });
@@ -486,7 +488,7 @@ describe('run-order sentence', () => {
     expect(screen.getByText('4 nodes · 3 connections')).toBeDefined();
     expect(
       screen.getByText(
-        'Runs on demand, then reads from EspoCRM and writes to OpenProject. 2 more steps are not connected to this path, so they do not run.',
+        'Runs on demand, then reads from Krayin CRM and writes to OpenProject. 2 more steps are not connected to this path, so they do not run.',
       ),
     ).toBeDefined();
 
@@ -526,7 +528,7 @@ describe('run-order sentence', () => {
     expect(screen.getByText('3 nodes · 2 connections')).toBeDefined();
     expect(
       screen.getByText(
-        'Runs on demand, then reads from EspoCRM and writes to OpenProject. 1 more step is not connected to this path, so it does not run.',
+        'Runs on demand, then reads from Krayin CRM and writes to OpenProject. 1 more step is not connected to this path, so it does not run.',
       ),
     ).toBeDefined();
   });
@@ -548,7 +550,7 @@ describe('run-order sentence', () => {
     });
 
     expect(screen.getByText('1 node · 1 connection')).toBeDefined();
-    expect(screen.getByText('Runs on demand, then reads from EspoCRM.')).toBeDefined();
+    expect(screen.getByText('Runs on demand, then reads from Krayin CRM.')).toBeDefined();
     expect(container.querySelectorAll('path[marker-end]')).toHaveLength(0);
   });
 });
@@ -575,9 +577,9 @@ describe('operation palette', () => {
     registry.data = [
       registryEntry(),
       registryEntry({
-        instanceId: 'inst-crm',
-        entryKey: 'D01-01',
-        product: 'EspoCRM',
+        instanceId: 'inst-krayin',
+        entryKey: 'D01-02',
+        product: 'Krayin CRM',
         slug: 'espocrm',
         route: 'crm',
         operations: [

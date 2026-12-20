@@ -35,8 +35,41 @@ function writeNode(id: string, nodeId: string) {
   return node;
 }
 
+function availableFields(
+  fields: readonly {
+    name: string;
+    label: string;
+    type: 'string' | 'number' | 'boolean' | 'date' | 'object' | 'array' | 'unknown';
+    required: boolean;
+  }[],
+) {
+  return http.get('/api/v1/workflows/:id/nodes/:nodeId/fields', ({ params }) => {
+    const nodeId = String(params.nodeId);
+    if (nodeId !== 'lead-create') {
+      return HttpResponse.json({
+        nodeId,
+        entryKey: null,
+        operation: 'field mapping',
+        status: 'unsupported',
+        fields: [],
+        fetchedAt: new Date().toISOString(),
+        detail: 'This node is not bound to a product operation, so there are no product fields.',
+      });
+    }
+    return HttpResponse.json({
+      nodeId,
+      entryKey: 'D06-01',
+      operation: 'sales-order.write',
+      status: 'available',
+      fields,
+      fetchedAt: new Date().toISOString(),
+      detail: null,
+    });
+  });
+}
+
 /**
- * A pasted sample whose leaf names line up with two of EspoCRM's fields, plus one the operation
+ * A pasted sample whose leaf names line up with two of Krayin CRM's fields, plus one the operation
  * does not accept — the mix "match all by name" has to survive.
  */
 const SAMPLE = JSON.stringify({
@@ -47,10 +80,16 @@ describe('mapping workbench aids', () => {
   it('matches every sampled field whose name the product publishes, and saves the list', async () => {
     // Start from an empty ledger so "match all" is the only thing filling it.
     writeNode('wf-lead-capture', 'lead-create').mappings = [];
+    server.use(
+      availableFields([
+        { name: 'emailAddress', label: 'Email', type: 'string', required: true },
+        { name: 'lastName', label: 'Last name', type: 'string', required: false },
+      ]),
+    );
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     // The paste rail feeds the matcher; the last run is used elsewhere.
@@ -59,7 +98,7 @@ describe('mapping workbench aids', () => {
     });
     fireEvent.click(within(drawer).getByRole('button', { name: 'Match all by name' }));
 
-    // `lead.emailAddress` and `lead.lastName` are the sampled paths EspoCRM names; `lead.country`
+    // `lead.emailAddress` and `lead.lastName` are the sampled paths Krayin CRM names; `lead.country`
     // is not a field the operation accepts, so it is left for the author to name by hand.
     expect(await within(drawer).findByDisplayValue('lead.emailAddress')).toBeDefined();
     expect(
@@ -82,10 +121,13 @@ describe('mapping workbench aids', () => {
   });
 
   it('removes a row, unchecks a mapped field and adds a row by hand', async () => {
+    writeNode('wf-lead-capture', 'lead-create').mappings = [
+      { from: 'lead.email', to: 'contact_email', transform: null },
+    ];
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Remove mapping 1' }));
@@ -123,8 +165,8 @@ describe('mapping workbench aids', () => {
   it('filters the field list and adds every unmapped field in one click', async () => {
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
     fireEvent.change(within(drawer).getByLabelText('Sample item JSON'), {
       target: { value: SAMPLE },
@@ -139,15 +181,15 @@ describe('mapping workbench aids', () => {
 
     fireEvent.change(filter, { target: { value: '' } });
     fireEvent.click(within(drawer).getByRole('button', { name: /Add all 3 unmapped fields/ }));
-    // The stored `lead.consentSource` mapping is already checked, so the other three are added.
-    expect(within(drawer).getByText(/4 mapped/)).toBeDefined();
+    // The three stored mappings are already checked, so the sample's three fields are added.
+    expect(within(drawer).getByText(/6 mapped/)).toBeDefined();
   });
 
   it('says a paste is not JSON, and says when a long sample was cut short', async () => {
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
     const box = within(drawer).getByLabelText('Sample item JSON');
 
@@ -166,8 +208,8 @@ describe('mapping workbench aids', () => {
 
   it('says a node has no captured sample instead of showing an empty list', async () => {
     const drawer = await openDrawer(
-      '/workflows/wf-won-to-project',
-      'Won opportunity → project kickoff',
+      '/workflows/wf-deal-to-project',
+      'Won deal → project kickoff',
       /Create work package/,
     );
 
@@ -181,8 +223,8 @@ describe('mapping workbench aids', () => {
     server.use(http.get('/api/v1/workflows/:id/nodes/:nodeId/sample', () => HttpResponse.error()));
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Last run' }));
@@ -195,7 +237,7 @@ describe('mapping workbench aids', () => {
         await delay(120);
         return HttpResponse.json({
           nodeId: String(params.nodeId),
-          entryKey: 'D01-01',
+          entryKey: 'D01-02',
           operation: 'contacts.write',
           status: 'available',
           fields: [{ name: 'lastName', label: 'Last name', type: 'string', required: true }],
@@ -206,8 +248,8 @@ describe('mapping workbench aids', () => {
     );
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     expect(await within(drawer).findByText('schema read')).toBeDefined();
@@ -223,23 +265,23 @@ describe('mapping workbench aids', () => {
   it('rebinds the node to another write operation and explains the missing schema', async () => {
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     const operation = within(drawer).getByLabelText('Write operation');
     // The current operation is already selected; changing to it must not write a no-op patch.
-    fireEvent.change(operation, { target: { value: 'contacts.write' } });
-    expect(writeNode('wf-lead-capture', 'lead-create').operation).toBe('contacts.write');
+    fireEvent.change(operation, { target: { value: 'sales-order.write' } });
+    expect(writeNode('wf-lead-capture', 'lead-create').operation).toBe('sales-order.write');
 
-    await within(drawer).findByText(/Upsert a contact/);
-    fireEvent.change(operation, { target: { value: 'opportunities.write' } });
+    await within(drawer).findByText(/D06-01 was not asked for a schema/);
+    fireEvent.change(operation, { target: { value: 'todo.write' } });
 
     await waitFor(() =>
-      expect(writeNode('wf-lead-capture', 'lead-create').operation).toBe('opportunities.write'),
+      expect(writeNode('wf-lead-capture', 'lead-create').operation).toBe('todo.write'),
     );
-    expect(writeNode('wf-lead-capture', 'lead-create').label).toBe('Update opportunity stage');
-    expect(await within(drawer).findByText(/was not asked for a schema/)).toBeDefined();
+    expect(writeNode('wf-lead-capture', 'lead-create').label).toBe('Create a to-do');
+    expect(await within(drawer).findByText(/declared by write grant/)).toBeDefined();
   });
 
   it('uses the workflow-provided target names when the product publishes no schema', async () => {
@@ -247,7 +289,7 @@ describe('mapping workbench aids', () => {
     // fallback instead of printing "null".
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
+      'Marketing-qualified lead → ERPNext sales order',
       /Normalise lead fields/,
     );
 
@@ -259,8 +301,8 @@ describe('mapping workbench aids', () => {
 
   it('warns that saving disables an active workflow', async () => {
     const drawer = await openDrawer(
-      '/workflows/wf-won-to-project',
-      'Won opportunity → project kickoff',
+      '/workflows/wf-deal-to-project',
+      'Won deal → project kickoff',
       /Create work package/,
     );
 
@@ -276,15 +318,15 @@ describe('mapping workbench aids', () => {
     );
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Add row' }));
-    fireEvent.change(within(drawer).getByLabelText('Source path 2'), {
-      target: { value: 'lead.email' },
+    fireEvent.change(within(drawer).getByLabelText('Source path 4'), {
+      target: { value: 'lead.country' },
     });
-    fireEvent.change(within(drawer).getByLabelText('Target field 2'), {
+    fireEvent.change(within(drawer).getByLabelText('Target field 4'), {
       target: { value: 'emailAddress' },
     });
     fireEvent.click(within(drawer).getByRole('button', { name: 'Save mapping' }));
@@ -294,7 +336,7 @@ describe('mapping workbench aids', () => {
     );
 
     fireEvent.change(within(drawer).getByLabelText('Write operation'), {
-      target: { value: 'opportunities.write' },
+      target: { value: 'todo.write' },
     });
     await waitFor(() =>
       expect(within(drawer).getAllByText('The platform API could not be reached').length).toBe(2),
@@ -305,10 +347,16 @@ describe('mapping workbench aids', () => {
 describe('suggestions and corrections', () => {
   it('fills an empty ledger from the sample’s field names and says the rows are suggestions', async () => {
     writeNode('wf-lead-capture', 'lead-create').mappings = [];
+    server.use(
+      availableFields([
+        { name: 'emailAddress', label: 'Email', type: 'string', required: true },
+        { name: 'lastName', label: 'Last name', type: 'string', required: false },
+      ]),
+    );
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     fireEvent.change(within(drawer).getByLabelText('Sample item JSON'), {
@@ -328,10 +376,16 @@ describe('suggestions and corrections', () => {
   });
 
   it('offers the rest of the sample as suggestions and applies them on request', async () => {
+    server.use(
+      availableFields([
+        { name: 'emailAddress', label: 'Email', type: 'string', required: true },
+        { name: 'lastName', label: 'Last name', type: 'string', required: false },
+      ]),
+    );
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     fireEvent.change(within(drawer).getByLabelText('Sample item JSON'), {
@@ -342,38 +396,31 @@ describe('suggestions and corrections', () => {
     expect(within(drawer).getByText(/lead\.emailAddress → emailAddress/)).toBeDefined();
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Apply all 2' }));
-    // One stored row plus the two suggestions.
-    expect(within(drawer).getByText(/^3 mapped/)).toBeDefined();
+    // Three stored rows plus the two suggestions.
+    expect(within(drawer).getByText(/^5 mapped/)).toBeDefined();
   });
 
   it('explains a type mismatch in the row and applies the conversion that fixes it', async () => {
     server.use(
-      http.get('/api/v1/workflows/:id/nodes/:nodeId/fields', ({ params }) =>
-        HttpResponse.json({
-          nodeId: String(params.nodeId),
-          entryKey: 'D01-01',
-          operation: 'contacts.write',
-          status: 'available',
-          fields: [
-            { name: 'consentSource', label: 'Consent source', type: 'string', required: false },
-            { name: 'rank', label: 'Rank', type: 'number', required: false },
-          ],
-          fetchedAt: new Date().toISOString(),
-          detail: null,
-        }),
-      ),
+      availableFields([
+        { name: 'customer', label: 'Customer', type: 'string', required: false },
+        { name: 'contact_email', label: 'Contact email', type: 'string', required: false },
+        { name: 'source', label: 'Source', type: 'string', required: false },
+        { name: 'consentSource', label: 'Consent source', type: 'string', required: false },
+        { name: 'rank', label: 'Rank', type: 'number', required: false },
+      ]),
     );
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     fireEvent.change(within(drawer).getByLabelText('Sample item JSON'), {
       target: { value: JSON.stringify({ lead: { score: 'high' } }) },
     });
     fireEvent.click(await within(drawer).findByRole('checkbox', { name: /lead\.score/ }));
-    fireEvent.change(within(drawer).getByLabelText('Target field 2'), {
+    fireEvent.change(within(drawer).getByLabelText('Target field 4'), {
       target: { value: 'rank' },
     });
 
@@ -388,10 +435,13 @@ describe('suggestions and corrections', () => {
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Add Number conversion' }));
     expect(within(drawer).queryByText(/expects a number, but this path sends text/)).toBeNull();
-    expect(within(drawer).getByText(/converts with/)).toBeDefined();
+    expect(
+      within(drawer).getByRole('button', { name: 'Remove conversion from mapping 4' }).parentElement
+        ?.textContent,
+    ).toContain('converts with number');
 
     fireEvent.click(
-      within(drawer).getByRole('button', { name: 'Remove conversion from mapping 2' }),
+      within(drawer).getByRole('button', { name: 'Remove conversion from mapping 4' }),
     );
     expect(
       await within(drawer).findByText(/expects a number, but this path sends text/),
@@ -411,9 +461,9 @@ describe('suggestions and corrections', () => {
 
 describe('read-only mapping without rows', () => {
   it('shows an empty ledger and an empty body to a reviewer', async () => {
-    openAs('R2', '/workflows/wf-won-to-project');
+    openAs('R2', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
     fireEvent.click(await screen.findByRole('button', { name: /Deal value/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'View mapping' }));
 
@@ -432,8 +482,8 @@ describe('sample provenance', () => {
 
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     expect(
@@ -450,8 +500,8 @@ describe('sample provenance', () => {
 
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     expect(await within(drawer).findByText(/No upstream step/)).toBeDefined();
@@ -460,7 +510,7 @@ describe('sample provenance', () => {
   it('names the upstream product step that shapes the sample', async () => {
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
+      'Marketing-qualified lead → ERPNext sales order',
       /Normalise lead fields/,
     );
 
@@ -479,7 +529,7 @@ describe('target coverage', () => {
         await delay(1000);
         return HttpResponse.json({
           nodeId: String(params.nodeId),
-          entryKey: 'D01-01',
+          entryKey: 'D01-02',
           operation: 'contacts.write',
           status: 'available',
           fields: [{ name: 'lastName', label: 'Last name', type: 'string', required: true }],
@@ -490,8 +540,8 @@ describe('target coverage', () => {
     );
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     expect(await within(drawer).findByText('reading schema…')).toBeDefined();
@@ -499,32 +549,27 @@ describe('target coverage', () => {
   });
 
   it('reports a field count, not a coverage fraction, if nothing is required', async () => {
+    writeNode('wf-lead-capture', 'lead-create').mappings = [];
     server.use(
-      http.get('/api/v1/workflows/:id/nodes/:nodeId/fields', ({ params }) =>
-        HttpResponse.json({
-          nodeId: String(params.nodeId),
-          entryKey: 'D01-01',
-          operation: 'contacts.write',
-          status: 'available',
-          fields: [{ name: 'description', label: 'Description', type: 'string', required: false }],
-          fetchedAt: new Date().toISOString(),
-          detail: null,
-        }),
-      ),
+      availableFields([
+        { name: 'description', label: 'Description', type: 'string', required: false },
+      ]),
     );
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     expect(
-      await within(drawer).findByText('1 field mapped. This operation marks no field as required.'),
+      await within(drawer).findByText(
+        '0 fields mapped. This operation marks no field as required.',
+      ),
     ).toBeDefined();
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Add row' }));
     expect(
-      within(drawer).getByText('2 fields mapped. This operation marks no field as required.'),
+      within(drawer).getByText('1 field mapped. This operation marks no field as required.'),
     ).toBeDefined();
   });
 
@@ -533,7 +578,7 @@ describe('target coverage', () => {
       http.get('/api/v1/workflows/:id/nodes/:nodeId/fields', ({ params }) =>
         HttpResponse.json({
           nodeId: String(params.nodeId),
-          entryKey: 'D01-01',
+          entryKey: 'D01-02',
           operation: 'contacts.write',
           status: 'unsupported',
           fields: [],
@@ -544,8 +589,8 @@ describe('target coverage', () => {
     );
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     expect(
@@ -574,8 +619,8 @@ describe('target coverage', () => {
     );
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     expect(await within(drawer).findByText('Schema unavailable')).toBeDefined();
@@ -584,8 +629,8 @@ describe('target coverage', () => {
   it('adds an index path whose leaf is not a name, leaving the target to the author', async () => {
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     fireEvent.change(within(drawer).getByLabelText('Sample item JSON'), {
@@ -603,19 +648,19 @@ describe('target coverage', () => {
       http.get('/api/v1/workflows/:id/nodes/:nodeId/fields', ({ params }) =>
         HttpResponse.json({
           nodeId: String(params.nodeId),
-          entryKey: 'D01-01',
+          entryKey: 'D01-02',
           operation: 'contacts.write',
           status: 'unsupported',
           fields: [],
           fetchedAt: new Date().toISOString(),
-          detail: 'EspoCRM did not answer.',
+          detail: 'Krayin CRM did not answer.',
         }),
       ),
     );
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     fireEvent.change(within(drawer).getByLabelText('Sample item JSON'), {
@@ -655,8 +700,8 @@ describe('run sample', () => {
     );
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Last run' }));
@@ -685,8 +730,8 @@ describe('run sample', () => {
     );
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Last run' }));
@@ -698,10 +743,13 @@ describe('run sample', () => {
 
 describe('single-row save', () => {
   it('uses the singular in the confirmation for a one-row ledger', async () => {
+    writeNode('wf-lead-capture', 'lead-create').mappings = [
+      { from: 'lead.consentSource', to: 'source', transform: null },
+    ];
     const drawer = await openDrawer(
       '/workflows/wf-lead-capture',
-      'Lead captured → CRM contact',
-      /Create contact/,
+      'Marketing-qualified lead → ERPNext sales order',
+      /Create sales order/,
     );
 
     fireEvent.change(within(drawer).getByLabelText('Target field 1'), {

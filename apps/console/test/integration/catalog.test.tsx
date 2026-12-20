@@ -1,10 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { getState, scaffoldFor } from '@seamnex/mocks';
+import { findEntry, getState, scaffoldFor } from '@seamnex/mocks';
 import { server } from '@seamnex/mocks/server';
 import { App } from '../../src/app';
-import { openAs } from '../helpers';
+import { openAs, present } from '../helpers';
 
 /**
  * The catalog is the declarative source of truth: an entry's pinned images, its verified
@@ -147,10 +147,10 @@ describe('catalog sync', () => {
 
 describe('catalog entry', () => {
   it('states the entry facts, its pinned image and its licence', async () => {
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: /EspoCRM/ })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: /Krayin CRM/ })).toBeDefined();
     expect(await screen.findByText('Catalog entry facts')).toBeDefined();
     expect(screen.getByText('Upstream repository')).toBeDefined();
     expect(screen.getByText('Pinned image')).toBeDefined();
@@ -163,20 +163,21 @@ describe('catalog entry', () => {
    * reservation is refused, and no other screen said so before the refusal.
    */
   it('shows each declared volume with its quota and the total against the reservation', async () => {
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
-    expect(await screen.findByText('app-data')).toBeDefined();
-    expect(screen.getByText('12.0 GB')).toBeDefined();
-    expect(screen.getByText('7.0 GB')).toBeDefined();
-    expect(screen.getByText(/19.0 GB of 20.0 GB reserved/)).toBeDefined();
+    expect(await screen.findByText('krayin-db')).toBeDefined();
+    expect(screen.getByText('krayin-storage')).toBeDefined();
+    expect(screen.getByText('8.0 GB')).toBeDefined();
+    expect(screen.getByText('2.0 GB')).toBeDefined();
+    expect(screen.getByText(/10.0 GB of 12.0 GB reserved/)).toBeDefined();
   });
 
   it('lists the verified integration facts and the operation inventory', async () => {
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Integration metadata' }));
     const panel = await screen.findByRole('tabpanel');
@@ -188,9 +189,9 @@ describe('catalog entry', () => {
   });
 
   it('lists the declared environment schema', async () => {
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Environment schema/ }));
     const panel = await screen.findByRole('tabpanel');
@@ -201,9 +202,9 @@ describe('catalog entry', () => {
   });
 
   it('records a verified review and restarts the staleness clock', async () => {
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     // FR-2.15: the record action only fires on a real fact, so the form is edited first.
     fireEvent.change(await screen.findByLabelText(/Session maximum/), {
@@ -211,37 +212,37 @@ describe('catalog entry', () => {
     });
     fireEvent.click(await screen.findByRole('button', { name: /Record verified review/ }));
 
-    expect(await screen.findByText('D01-01 metadata verified')).toBeDefined();
+    expect(await screen.findByText('D01-02 metadata verified')).toBeDefined();
     expect(screen.getByText(/Verified: Session maximum/)).toBeDefined();
     expect(screen.getByText(/Review recorded by/)).toBeDefined();
   });
 
   it('prefetches the pinned images without touching the route', async () => {
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     fireEvent.click(await screen.findByRole('button', { name: /Prefetch images/ }));
 
-    expect(await screen.findByText(/Preparing the images for D01-01/)).toBeDefined();
+    expect(await screen.findByText(/Preparing the images for D01-02/)).toBeDefined();
     expect(
       screen.getByText(/It does not create containers or touch the published route/),
     ).toBeDefined();
   });
 
   it('sends an operator to the deploy wizard', async () => {
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     const deploy = await screen.findByRole('link', { name: /Deploy/ });
     expect(deploy).toBeDefined();
   });
 
   it('shows the scaffold tab only for a scaffolded entry', async () => {
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).not.toContain(
       'Scaffold draft',
@@ -249,6 +250,12 @@ describe('catalog entry', () => {
   });
 
   it('renders the generated artefacts of a scaffolded draft', async () => {
+    server.use(
+      http.get('/api/v1/catalog/D02-01', () =>
+        HttpResponse.json({ ...present(findEntry('D02-01'), 'the D02-01 entry'), packaging: 'none' }),
+      ),
+    );
+
     openAs('R1', '/catalog/D02-01');
     render(<App />);
     await screen.findByRole('heading', { name: /Mautic/ });
@@ -265,6 +272,9 @@ describe('catalog entry', () => {
     const draft = scaffoldFor('D02-01');
     expect(draft).toBeDefined();
     server.use(
+      http.get('/api/v1/catalog/D02-01', () =>
+        HttpResponse.json({ ...present(findEntry('D02-01'), 'the D02-01 entry'), packaging: 'none' }),
+      ),
       http.get('/api/v1/catalog/:key/scaffold', () =>
         HttpResponse.json({ ...draft, approvedBy: null, committedAt: null }),
       ),
@@ -284,15 +294,25 @@ describe('catalog entry', () => {
   });
 
   it('reports an entry that cannot be read instead of an empty page', async () => {
-    server.use(http.get('/api/v1/catalog/D01-01', () => HttpResponse.error()));
+    server.use(http.get('/api/v1/catalog/D01-02', () => HttpResponse.error()));
 
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
 
     expect(await screen.findByText('The platform API could not be reached')).toBeDefined();
   });
 
   it('marks an entry whose metadata is stale', async () => {
+    server.use(
+      http.get('/api/v1/catalog/D02-01', () => {
+        const entry = present(findEntry('D02-01'), 'the D02-01 entry');
+        return HttpResponse.json({
+          ...entry,
+          integration: { ...entry.integration, stale: true },
+        });
+      }),
+    );
+
     openAs('R1', '/catalog/D02-01');
     render(<App />);
 

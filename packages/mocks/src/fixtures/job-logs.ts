@@ -33,7 +33,7 @@ const LINES_BY_KIND: Record<string, string[]> = {
     'scratch stack created: seamnex-restore-%SLUG%',
     'database restored from dump',
     'volume archive extracted',
-    'smoke test passed: document count matches manifest',
+    'smoke test passed: record count within tolerance',
   ],
   stop: [
     'stopping service worker',
@@ -48,7 +48,7 @@ const LINES_BY_KIND: Record<string, string[]> = {
   restart: [
     'recreate requested: two environment values changed',
     'DB_PASSWORD=•••••••• (masked)',
-    'NEXTCLOUD_TRUSTED_DOMAINS resolved from catalog default',
+    'MAUTIC_SITE_URL resolved from catalog default',
     'service web recreated',
   ],
   delete: [

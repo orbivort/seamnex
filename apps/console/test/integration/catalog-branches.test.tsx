@@ -54,9 +54,9 @@ describe('catalog list filters', () => {
     render(<App />);
     await screen.findByText('Domain catalog');
 
-    // Packaging alone: four entries ship a compose file.
+    // Packaging alone: all eight entries ship a compose file.
     fireEvent.click(await screen.findByRole('button', { name: 'Compose' }));
-    expect(await screen.findByText('4 shown')).toBeDefined();
+    expect(await screen.findByText('8 shown')).toBeDefined();
 
     // The chip states that it is the active filter, not only the rows that changed.
     expect(screen.getByRole('button', { name: 'Compose' }).getAttribute('aria-pressed')).toBe(
@@ -67,10 +67,10 @@ describe('catalog list filters', () => {
     fireEvent.change(screen.getByLabelText('Filter by domain cluster'), {
       target: { value: 'Core Operations' },
     });
-    expect(await screen.findByText('3 shown')).toBeDefined();
+    expect(await screen.findByText('4 shown')).toBeDefined();
 
     // Search is debounced, so it is its own request once it settles — and here nothing matches.
-    fireEvent.change(screen.getByLabelText('Search catalog'), { target: { value: 'EspoCRM' } });
+    fireEvent.change(screen.getByLabelText('Search catalog'), { target: { value: 'Krayin CRM' } });
     expect(
       await screen.findByText(
         'No entry matches this filter. Clear the filters to see the full catalog.',
@@ -85,7 +85,7 @@ describe('catalog list filters', () => {
       target: { value: 'all' },
     });
 
-    expect(await screen.findByText('7 shown')).toBeDefined();
+    expect(await screen.findByText('8 shown')).toBeDefined();
     expect(screen.getByRole('button', { name: 'All packaging' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
@@ -117,10 +117,10 @@ describe('catalog list filters', () => {
     fireEvent.change(screen.getByLabelText('Filter by domain cluster'), {
       target: { value: 'Enabling Platform' },
     });
-    fireEvent.change(screen.getByLabelText('Search catalog'), { target: { value: 'Metabase' } });
+    fireEvent.change(screen.getByLabelText('Search catalog'), { target: { value: 'Redash' } });
 
     // The search half lands after the debounce, so the address is read once it settles.
-    await waitFor(() => expect(window.location.search).toContain('q=Metabase'));
+    await waitFor(() => expect(window.location.search).toContain('q=Redash'));
     const params = new URLSearchParams(window.location.search);
     expect(params.get('packaging')).toBe('compose');
     expect(params.get('cluster')).toBe('Enabling Platform');
@@ -144,7 +144,7 @@ describe('catalog list filters', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
 
-    expect(await screen.findByText('7 shown')).toBeDefined();
+    expect(await screen.findByText('8 shown')).toBeDefined();
     expect((screen.getByLabelText('Search catalog') as HTMLInputElement).value).toBe('');
   });
 
@@ -154,8 +154,8 @@ describe('catalog list filters', () => {
     await screen.findByText('Domain catalog');
 
     // Six links announced as "Open" do not say where any of them goes.
-    const open = await screen.findByRole('link', { name: 'Open EspoCRM (D01-01)' });
-    expect(open.getAttribute('href')).toBe('/catalog/D01-01');
+    const open = await screen.findByRole('link', { name: 'Open Krayin CRM (D01-02)' });
+    expect(open.getAttribute('href')).toBe('/catalog/D01-02');
   });
 
   it('reports a catalog that cannot be read and lists it when the operator retries', async () => {
@@ -182,25 +182,25 @@ describe('catalog list filters', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
-    expect(await screen.findByText('EspoCRM')).toBeDefined();
+    expect(await screen.findByText('Krayin CRM')).toBeDefined();
     expect(attempts).toBe(2);
   });
 
   it('counts an entry that is not deployed as its own deployment', async () => {
     const entries = getState().catalog.map((entry) =>
-      entry.key === 'D01-01' ? { ...entry, primaryInstanceId: null } : entry,
+      entry.key === 'D01-02' ? { ...entry, primaryInstanceId: null } : entry,
     );
     server.use(http.get('/api/v1/catalog', () => HttpResponse.json(entries)));
 
     openAs('R1', '/catalog');
     render(<App />);
-    await screen.findByText('EspoCRM');
+    await screen.findByText('Krayin CRM');
 
     // An entry with no instance still owns a deployment slot of its own; without that fallback the
-    // header would report the five instance ids behind the remaining six entries.
+    // header would report the instance ids behind the remaining entries.
     const header = screen.getByText(/\d+ domain entries, \d+ deployments/);
-    expect(header.textContent).toContain('7 domain entries');
-    expect(header.textContent).toContain('6 deployments');
+    expect(header.textContent).toContain('8 domain entries');
+    expect(header.textContent).toContain('8 deployments');
   });
 });
 
@@ -352,7 +352,7 @@ describe('catalog reload receipt', () => {
           changed: 0,
           removed: 0,
           reconciled: [
-            { key: 'D01-01', change: 'unchanged', detail: 'D01-01 matches repository revision' },
+            { key: 'D01-02', change: 'unchanged', detail: 'D01-02 matches repository revision' },
           ],
         }),
       ),
@@ -412,10 +412,10 @@ describe('catalog reload receipt', () => {
 
 describe('catalog entry actions', () => {
   it('keeps prefetch and deploy to the platform administrator', async () => {
-    openAs('R2', '/catalog/D01-01');
+    openAs('R2', '/catalog/D01-02');
     render(<App />);
 
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     // Preparing the images consumes host bandwidth, CPU and disk, so a scoped reader is told who
     // may run it.
@@ -434,7 +434,7 @@ describe('catalog entry actions', () => {
       release = resolve;
     });
     server.use(
-      http.post('/api/v1/catalog/D01-01/prefetch', async () => {
+      http.post('/api/v1/catalog/D01-02/prefetch', async () => {
         await gate;
         return HttpResponse.json({
           jobId: 'job-prefetch-d1',
@@ -446,9 +446,9 @@ describe('catalog entry actions', () => {
       }),
     );
 
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     fireEvent.click(await screen.findByRole('button', { name: /Prefetch images/ }));
 
@@ -456,12 +456,12 @@ describe('catalog entry actions', () => {
     expect(pending.hasAttribute('disabled')).toBe(true);
 
     release();
-    expect(await screen.findByText(/Preparing the images for D01-01/)).toBeDefined();
+    expect(await screen.findByText(/Preparing the images for D01-02/)).toBeDefined();
   });
 
   it('reports a prefetch that the API refused', async () => {
     server.use(
-      http.post('/api/v1/catalog/D01-01/prefetch', () =>
+      http.post('/api/v1/catalog/D01-02/prefetch', () =>
         problemResponse(
           403,
           'Pulling images needs the platform administrator',
@@ -470,9 +470,9 @@ describe('catalog entry actions', () => {
       ),
     );
 
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     fireEvent.click(await screen.findByRole('button', { name: /Prefetch images/ }));
 
@@ -480,13 +480,13 @@ describe('catalog entry actions', () => {
     expect(
       await screen.findByText('Pulling images needs the platform administrator'),
     ).toBeDefined();
-    expect(screen.queryByText(/Preparing the images for D01-01/)).toBeNull();
+    expect(screen.queryByText(/Preparing the images for D01-02/)).toBeNull();
   });
 
   it('will not record a verification that changes nothing', async () => {
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     // FR-2.15: re-submitting the facts already on file would restart the review clock on nothing.
     const submit = await screen.findByRole('button', { name: /Record verified review/ });
@@ -497,9 +497,9 @@ describe('catalog entry actions', () => {
   });
 
   it('records only the facts that changed', async () => {
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     fireEvent.change(screen.getByLabelText(/Session maximum/), { target: { value: '481' } });
     fireEvent.click(await screen.findByRole('button', { name: /Record verified review/ }));
@@ -510,8 +510,8 @@ describe('catalog entry actions', () => {
 
   it('names the reviewer instead of showing their subject id in the receipt', async () => {
     server.use(
-      http.patch('/api/v1/catalog/D01-01/integration-metadata', () => {
-        const entry = entryFor('D01-01');
+      http.patch('/api/v1/catalog/D01-02/integration-metadata', () => {
+        const entry = entryFor('D01-02');
         // An older API stored the actor's subject id; the screen must not print a UUID as a person.
         return HttpResponse.json({
           ...entry,
@@ -520,9 +520,9 @@ describe('catalog entry actions', () => {
       }),
     );
 
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     fireEvent.change(screen.getByLabelText(/Session maximum/), { target: { value: '481' } });
     fireEvent.click(await screen.findByRole('button', { name: /Record verified review/ }));
@@ -533,7 +533,7 @@ describe('catalog entry actions', () => {
 
   it('reports a review that the API refused', async () => {
     server.use(
-      http.patch('/api/v1/catalog/D01-01/integration-metadata', () =>
+      http.patch('/api/v1/catalog/D01-02/integration-metadata', () =>
         problemResponse(
           403,
           'Recording a review needs metadata.manage',
@@ -542,9 +542,9 @@ describe('catalog entry actions', () => {
       ),
     );
 
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     fireEvent.change(screen.getByLabelText(/Session maximum/), { target: { value: '481' } });
     fireEvent.click(await screen.findByRole('button', { name: /Record verified review/ }));
@@ -559,15 +559,15 @@ describe('catalog entry actions', () => {
       release = resolve;
     });
     server.use(
-      http.patch('/api/v1/catalog/D01-01/integration-metadata', async () => {
+      http.patch('/api/v1/catalog/D01-02/integration-metadata', async () => {
         await gate;
-        return HttpResponse.json(entryFor('D01-01'));
+        return HttpResponse.json(entryFor('D01-02'));
       }),
     );
 
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     fireEvent.change(screen.getByLabelText(/Session maximum/), { target: { value: '481' } });
     fireEvent.click(await screen.findByRole('button', { name: /Record verified review/ }));
@@ -576,14 +576,14 @@ describe('catalog entry actions', () => {
     expect(pending.hasAttribute('disabled')).toBe(true);
 
     release();
-    expect(await screen.findByText('D01-01 metadata verified')).toBeDefined();
+    expect(await screen.findByText('D01-02 metadata verified')).toBeDefined();
   });
 
   it('keeps the cached entry and offers a retry when a re-read fails', async () => {
-    const entry = entryFor('D01-01');
+    const entry = entryFor('D01-02');
     let rereadFails = false;
     server.use(
-      http.get('/api/v1/catalog/D01-01', () =>
+      http.get('/api/v1/catalog/D01-02', () =>
         rereadFails
           ? problemResponse(
               403,
@@ -594,9 +594,9 @@ describe('catalog entry actions', () => {
       ),
     );
 
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     // Recording a review invalidates the entry, so the next read is the one that fails.
     rereadFails = true;
@@ -605,7 +605,7 @@ describe('catalog entry actions', () => {
 
     expect(await screen.findByText('Showing the last data that loaded')).toBeDefined();
     // The cached detail surface stays: a failed *refetch* is not an empty entry.
-    expect(screen.getByRole('heading', { name: /EspoCRM/ })).toBeDefined();
+    expect(screen.getByRole('heading', { name: /Krayin CRM/ })).toBeDefined();
     expect(screen.getByText('Re-read refused.')).toBeDefined();
 
     rereadFails = false;
@@ -617,15 +617,15 @@ describe('catalog entry actions', () => {
   it('retries an entry that could not be read at all', async () => {
     let attempts = 0;
     server.use(
-      http.get('/api/v1/catalog/D01-01', () => {
+      http.get('/api/v1/catalog/D01-02', () => {
         attempts += 1;
         return attempts === 1
           ? problemResponse(403, 'Reading the entry needs catalog.read_metadata', 'No read scope.')
-          : HttpResponse.json(entryFor('D01-01'));
+          : HttpResponse.json(entryFor('D01-02'));
       }),
     );
 
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
 
     // Nothing is cached, so the whole screen is a gate — and the gate's retry is the way back.
@@ -633,15 +633,15 @@ describe('catalog entry actions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
-    expect(await screen.findByRole('heading', { name: /EspoCRM/ })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: /Krayin CRM/ })).toBeDefined();
     expect(attempts).toBe(2);
   });
 
   it('says an entry has no deployment, no dependencies and a digest nothing can pin', async () => {
     server.use(
-      http.get('/api/v1/catalog/D01-01', () =>
+      http.get('/api/v1/catalog/D01-02', () =>
         HttpResponse.json({
-          ...entryFor('D01-01'),
+          ...entryFor('D01-02'),
           primaryInstanceId: null,
           dependencies: [],
           imageDigest: 'sha256:9c1f4a7e2b',
@@ -649,9 +649,9 @@ describe('catalog entry actions', () => {
       ),
     );
 
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     // "Not deployed" and "None" are statements, not blanks: an empty cell reads as unknown.
     expect(await screen.findByText('Not deployed')).toBeDefined();
@@ -666,35 +666,62 @@ describe('catalog entry actions', () => {
     // one: without it the screen would never state that the pin is what a deployment resolves.
     const pinned = `sha256:${'a1'.repeat(32)}`;
     server.use(
-      http.get('/api/v1/catalog/D01-01', () =>
-        HttpResponse.json({ ...entryFor('D01-01'), imageDigest: pinned }),
+      http.get('/api/v1/catalog/D01-02', () =>
+        HttpResponse.json({ ...entryFor('D01-02'), imageDigest: pinned }),
       ),
     );
 
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     expect(await screen.findByText(/The tag is for humans/)).toBeDefined();
     expect(screen.getByText(pinned)).toBeDefined();
   });
 
-  it('states the entry that shares a deployment and the upstream release it is behind', async () => {
-    openAs('R1', '/catalog/D05-01');
+  it('names the entry it shares a deployment with', async () => {
+    openAs('R1', '/catalog/D06-01');
     render(<App />);
-    await screen.findByRole('heading', { name: /ERPNext Accounts/ });
+    await screen.findByRole('heading', { name: /ERPNext/ });
 
-    // D5 and D6 run on one deployment, so an operator reading D5 must see what else is on it.
-    expect(await screen.findByText('D06-01')).toBeDefined();
-    expect(screen.getByText('15.42.0 (update available)')).toBeDefined();
+    // D06-01 still declares D05-01 as sharing its deployment, even though D05-01 has no record.
+    expect(await screen.findByText('D05-01')).toBeDefined();
+  });
+
+  it('states the upstream release it is behind and the open advisory', async () => {
+    server.use(
+      http.get('/api/v1/catalog/D01-02', () => {
+        const entry = entryFor('D01-02');
+        return HttpResponse.json({
+          ...entry,
+          upstream: { ...entry.upstream, advisory: 'GHSA-2026-0001-2f7c-9a11' },
+        });
+      }),
+    );
+
+    openAs('R1', '/catalog/D01-02');
+    render(<App />);
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
+
+    expect(await screen.findByText('2.2.8 (update available)')).toBeDefined();
     expect(screen.getByText(/GHSA-/)).toBeDefined();
     expect(screen.getByText(/Tracked in the patch register/)).toBeDefined();
   });
 
   it('warns before a granularity change makes the entry write-ineligible', async () => {
-    openAs('R1', '/catalog/D01-01');
+    server.use(
+      http.get('/api/v1/catalog/D01-02', () => {
+        const entry = entryFor('D01-02');
+        return HttpResponse.json({
+          ...entry,
+          integration: { ...entry.integration, credentialGranularity: 'scoped' },
+        });
+      }),
+    );
+
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     const select = (await screen.findByLabelText('Credential granularity')) as HTMLSelectElement;
     expect(select.value).toBe('scoped');
@@ -718,6 +745,16 @@ describe('catalog entry actions', () => {
 
 describe('integration metadata tab', () => {
   it('flags an overdue review and a product that cannot support single logout', async () => {
+    server.use(
+      http.get('/api/v1/catalog/D02-01', () => {
+        const entry = entryFor('D02-01');
+        return HttpResponse.json({
+          ...entry,
+          integration: { ...entry.integration, stale: true },
+        });
+      }),
+    );
+
     openAs('R1', '/catalog/D02-01');
     render(<App />);
     await screen.findByRole('heading', { name: /Mautic/ });
@@ -729,9 +766,9 @@ describe('integration metadata tab', () => {
   });
 
   it('falls back to the raw identifier for a trigger the label map does not know', async () => {
-    const entry = entryFor('D01-01');
+    const entry = entryFor('D01-02');
     server.use(
-      http.get('/api/v1/catalog/D01-01', () =>
+      http.get('/api/v1/catalog/D01-02', () =>
         HttpResponse.json({
           ...entry,
           integration: {
@@ -742,9 +779,9 @@ describe('integration metadata tab', () => {
       ),
     );
 
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     const panel = await openTab('Integration metadata');
 
@@ -754,9 +791,9 @@ describe('integration metadata tab', () => {
   });
 
   it('says an entry with no event mechanism would fall back to polling', async () => {
-    const entry = entryFor('D01-01');
+    const entry = entryFor('D01-02');
     server.use(
-      http.get('/api/v1/catalog/D01-01', () =>
+      http.get('/api/v1/catalog/D01-02', () =>
         HttpResponse.json({
           ...entry,
           integration: { ...entry.integration, eventModes: [] },
@@ -764,9 +801,9 @@ describe('integration metadata tab', () => {
       ),
     );
 
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     const panel = await openTab('Integration metadata');
 
@@ -792,9 +829,9 @@ describe('integration metadata tab', () => {
   });
 
   it('says no workflow of any kind may target an entry with no credential to broker', async () => {
-    openAs('R1', '/catalog/D11-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /Metabase/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     const panel = await openTab('Integration metadata');
 
@@ -808,7 +845,7 @@ describe('integration metadata tab', () => {
 describe('environment schema tab', () => {
   it('names the repository revision the declaration was projected from', async () => {
     server.use(
-      http.get('/api/v1/catalog/D01-01/env-schema', () =>
+      http.get('/api/v1/catalog/D01-02/env-schema', () =>
         HttpResponse.json([
           {
             name: 'SMTP_HOST',
@@ -826,9 +863,9 @@ describe('environment schema tab', () => {
       ),
     );
 
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     const panel = await openTab(/Environment schema/);
 
@@ -837,11 +874,11 @@ describe('environment schema tab', () => {
   });
 
   it('says the entry declares no variables at all', async () => {
-    server.use(http.get('/api/v1/catalog/D01-01/env-schema', () => HttpResponse.json([])));
+    server.use(http.get('/api/v1/catalog/D01-02/env-schema', () => HttpResponse.json([])));
 
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     const panel = await openTab(/Environment schema/);
 
@@ -855,7 +892,7 @@ describe('environment schema tab', () => {
     // on its own, so a one-shot failure would be recovered without the retry being involved.
     let failing = true;
     server.use(
-      http.get('/api/v1/catalog/D01-01/env-schema', () =>
+      http.get('/api/v1/catalog/D01-02/env-schema', () =>
         failing
           ? problemResponse(
               503,
@@ -879,9 +916,9 @@ describe('environment schema tab', () => {
       ),
     );
 
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     const panel = await openTab(/Environment schema/);
 
@@ -906,6 +943,9 @@ describe('scaffold draft tab', () => {
     // the handler has to report the approval or the refetch would undo it on screen.
     let confirmed = false;
     server.use(
+      http.get('/api/v1/catalog/D02-01', () =>
+        HttpResponse.json({ ...entryFor('D02-01'), packaging: 'none' }),
+      ),
       http.get('/api/v1/catalog/D02-01/scaffold', () =>
         HttpResponse.json({
           ...scaffoldFor('D02-01'),
@@ -942,6 +982,9 @@ describe('scaffold draft tab', () => {
 
   it('reports a confirmation the API refused and leaves the action available', async () => {
     server.use(
+      http.get('/api/v1/catalog/D02-01', () =>
+        HttpResponse.json({ ...entryFor('D02-01'), packaging: 'none' }),
+      ),
       http.get('/api/v1/catalog/D02-01/scaffold', () =>
         HttpResponse.json({ ...scaffoldFor('D02-01'), approvedBy: null }),
       ),
@@ -971,6 +1014,9 @@ describe('scaffold draft tab', () => {
 
   it('reports a draft that carries no diagnostics of its own', async () => {
     server.use(
+      http.get('/api/v1/catalog/D02-01', () =>
+        HttpResponse.json({ ...entryFor('D02-01'), packaging: 'none' }),
+      ),
       http.get('/api/v1/catalog/D02-01/scaffold', () =>
         HttpResponse.json({ ...scaffoldFor('D02-01'), diagnostics: [] }),
       ),
@@ -990,6 +1036,9 @@ describe('scaffold draft tab', () => {
 
   it('reports a draft whose own check failed', async () => {
     server.use(
+      http.get('/api/v1/catalog/D02-01', () =>
+        HttpResponse.json({ ...entryFor('D02-01'), packaging: 'none' }),
+      ),
       http.get('/api/v1/catalog/D02-01/scaffold', () =>
         HttpResponse.json({
           ...scaffoldFor('D02-01'),
@@ -1021,6 +1070,9 @@ describe('scaffold draft tab', () => {
   it('reports a draft that cannot be read and shows it when the operator retries', async () => {
     let attempts = 0;
     server.use(
+      http.get('/api/v1/catalog/D02-01', () =>
+        HttpResponse.json({ ...entryFor('D02-01'), packaging: 'none' }),
+      ),
       http.get('/api/v1/catalog/D02-01/scaffold', () => {
         attempts += 1;
         return attempts === 1
@@ -1057,27 +1109,27 @@ describe('scaffold draft tab', () => {
 describe('entry detail and its volume declaration', () => {
   it('says an entry declares no data volume instead of showing an empty list', async () => {
     server.use(
-      http.get('/api/v1/catalog/D01-01', () => {
-        const entry = entryFor('D01-01');
+      http.get('/api/v1/catalog/D01-02', () => {
+        const entry = entryFor('D01-02');
         return HttpResponse.json({ ...entry, volumes: [] });
       }),
     );
 
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     expect(
       screen.getByText('This entry declares no data volume, so a backup holds the database only.'),
     ).toBeDefined();
-    // A `0 B of 20 GB reserved` total would read as a shape with room to spare; nothing is claimed.
+    // A `0 B of 12 GB reserved` total would read as a shape with room to spare; nothing is claimed.
     expect(screen.queryByText('Declared total')).toBeNull();
   });
 
   it('marks a declared volume total above the disk reservation as the refusal it is', async () => {
     server.use(
-      http.get('/api/v1/catalog/D01-01', () => {
-        const entry = entryFor('D01-01');
+      http.get('/api/v1/catalog/D01-02', () => {
+        const entry = entryFor('D01-02');
         return HttpResponse.json({
           ...entry,
           volumes: [{ name: 'app-data', mountPath: '/var/www/html/data', quotaMb: 40_960 }],
@@ -1085,15 +1137,15 @@ describe('entry detail and its volume declaration', () => {
       }),
     );
 
-    openAs('R1', '/catalog/D01-01');
+    openAs('R1', '/catalog/D01-02');
     render(<App />);
-    await screen.findByRole('heading', { name: /EspoCRM/ });
+    await screen.findByRole('heading', { name: /Krayin CRM/ });
 
     const declared = screen.getByText('Declared total').closest('li');
     const total = declared?.querySelector('span.font-mono');
-    // 40 GB declared against a 20 GB shape: the pre-flight refuses this, so the total carries the
+    // 40 GB declared against a 12 GB shape: the pre-flight refuses this, so the total carries the
     // refusal colour rather than the muted grey of every other figure on the panel.
-    expect(total?.textContent).toBe('40.0 GB of 20.0 GB reserved');
+    expect(total?.textContent).toBe('40.0 GB of 12.0 GB reserved');
     expect(total?.className).toContain('text-danger');
     // The colour is not the whole message: the panel states the refusal and what clears it, so the
     // operator does not learn it from the deploy wizard.

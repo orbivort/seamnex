@@ -14,19 +14,19 @@ describe('entitlement page', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'My access' })).toBeDefined();
     const table = await screen.findByRole('table');
-    expect(within(table).getByText('EspoCRM')).toBeDefined();
+    expect(within(table).getByText('Krayin CRM')).toBeDefined();
     expect(within(table).getByText('OpenProject')).toBeDefined();
-    expect(within(table).getByText('Metabase')).toBeDefined();
+    expect(within(table).getByText('Redash')).toBeDefined();
     // The proxy gate is the one row the platform cannot sync; it says so instead of guessing.
     expect(within(table).getAllByText('Unsupported').length).toBeGreaterThan(0);
-    // The native deployment's group mapping is the row the platform applies itself.
-    expect(within(table).getByText('Applied')).toBeDefined();
+    // Every deployment an end user holds is gated, so no group mapping is applied by the platform.
+    expect(within(table).queryByText('Applied')).toBeNull();
     expect(within(table).getAllByText('User').length).toBeGreaterThan(0);
     // The application cell is the row's link to the product page.
     expect(
       within(table)
-        .getAllByRole('link', { name: /EspoCRM/ })
-        .some((link) => link.getAttribute('href') === '/product/crm'),
+        .getAllByRole('link', { name: /Krayin CRM/ })
+        .some((link) => link.getAttribute('href') === '/product/krayin'),
     ).toBe(true);
   });
 

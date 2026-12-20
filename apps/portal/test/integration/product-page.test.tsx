@@ -14,22 +14,22 @@ function openProduct(slug: string, role = 'R5', scenario: Scenario = 'degraded')
 
 describe('product page', () => {
   it('describes an entitled product, its address, version and sign-in path', async () => {
-    openProduct('crm');
+    openProduct('krayin');
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'EspoCRM' })).toBeDefined();
-    expect(screen.getByText(/crm\.seamnex\.local/)).toBeDefined();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Krayin CRM' })).toBeDefined();
+    expect(screen.getByText(/krayin\.seamnex\.local/)).toBeDefined();
     expect(screen.getByText('All applications')).toBeDefined();
-    expect(screen.getByRole('button', { name: /^Open EspoCRM$/ })).toBeDefined();
-    expect(screen.getAllByText('Single sign-on').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /^Open Krayin CRM$/ })).toBeDefined();
+    expect(screen.getAllByText('Gate credential').length).toBeGreaterThan(0);
   });
 
   it('shows the catalog pin only when the deployment is behind it', async () => {
-    openProduct('marketing', 'R4');
+    openProduct('krayin', 'R4');
 
     expect(await screen.findByText('Catalog pin')).toBeDefined();
-    // Mautic runs 6.0.2 while the catalog pins 6.0.3.
-    expect(screen.getAllByText('v6.0.2').length).toBeGreaterThan(0);
-    expect(screen.getByText('v6.0.3 available')).toBeDefined();
+    // Krayin runs 2.2.0 while the catalog pins 2.2.8.
+    expect(screen.getAllByText('v2.2.0').length).toBeGreaterThan(0);
+    expect(screen.getByText('v2.2.8 available')).toBeDefined();
   });
 
   it('explains a degraded deployment in plain language', async () => {
@@ -57,6 +57,42 @@ describe('product page', () => {
     expect(screen.queryByText(/never creates, stores or resets/i)).toBeNull();
   });
 
+  it('presents a native single sign-on product without the gate notice', async () => {
+    openProduct('erp', 'R1');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'ERPNext' })).toBeDefined();
+    expect(screen.getAllByText('Single sign-on').length).toBeGreaterThan(0);
+    expect(screen.getByText('What SSO means here')).toBeDefined();
+    expect(
+      screen.getByText(/Uses your existing portal session; opens in a new tab\./),
+    ).toBeDefined();
+    expect(
+      screen.getByText(/identity-provider session is used directly/i),
+    ).toBeDefined();
+    expect(screen.queryByText('This is not single sign-on')).toBeNull();
+  });
+
+  it('says a role cannot launch a native product', async () => {
+    server.use(
+      http.get('/api/v1/portal/products/:slug', () =>
+        HttpResponse.json(
+          tile({
+            slug: 'erp',
+            product: 'ERPNext',
+            guaranteeClass: 'native',
+            ssoState: 'sso',
+            launchable: false,
+          }),
+        ),
+      ),
+    );
+    openProduct('erp', 'R1');
+
+    const launch = await screen.findByRole('button', { name: 'Not launchable' });
+    expect((launch as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Your role cannot launch this product.')).toBeDefined();
+  });
+
   it('refuses to describe a product the role does not hold', async () => {
     openProduct('mautic');
 
@@ -66,7 +102,7 @@ describe('product page', () => {
   });
 
   it('reports an unreachable API with a retry', async () => {
-    openAs('R5', 'offline', '/product/crm');
+    openAs('R5', 'offline', '/product/krayin');
     render(<App />);
 
     expect(await screen.findByText(/Platform API is unreachable/i)).toBeDefined();
@@ -78,7 +114,7 @@ describe('product page', () => {
     server.use(
       http.get('/api/v1/portal/products/:slug', () =>
         HttpResponse.json({
-          ...tile({ slug: 'crm' }),
+          ...tile({ slug: 'krayin' }),
           ssoState: 'sso_unverified',
           guaranteeClass: 'fa_header',
           authLabel: 'SSO unverified',
@@ -92,7 +128,7 @@ describe('product page', () => {
         }),
       ),
     );
-    openProduct('crm');
+    openProduct('krayin');
 
     expect(await screen.findByText('End-to-end sign-in check')).toBeDefined();
     expect(screen.getByText(/the product answered 502/)).toBeDefined();
@@ -102,14 +138,16 @@ describe('product page', () => {
   it('says a deployment is not launchable by this role without blaming the product', async () => {
     server.use(
       http.get('/api/v1/portal/products/:slug', () =>
-        HttpResponse.json(tile({ slug: 'crm', launchable: false, plainStatus: 'available' })),
+        HttpResponse.json(tile({ slug: 'krayin', launchable: false, plainStatus: 'available' })),
       ),
     );
-    openProduct('crm');
+    openProduct('krayin');
 
     const launch = await screen.findByRole('button', { name: 'Not launchable' });
     expect((launch as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('Your role cannot launch this product.')).toBeDefined();
+    expect(
+      screen.getByText('Sign-in required: it is not launchable for you right now.'),
+    ).toBeDefined();
   });
 
   it('lists a maintenance window and an unknown version honestly', async () => {
@@ -117,7 +155,7 @@ describe('product page', () => {
       http.get('/api/v1/portal/products/:slug', () =>
         HttpResponse.json(
           tile({
-            slug: 'crm',
+            slug: 'krayin',
             plainStatus: 'maintenance',
             maintenanceTitle: 'Scheduled database upgrade',
             version: null,
@@ -126,7 +164,7 @@ describe('product page', () => {
         ),
       ),
     );
-    openProduct('crm');
+    openProduct('krayin');
 
     expect(await screen.findByText('Scheduled database upgrade')).toBeDefined();
     expect(screen.getByText('Not known')).toBeDefined();
@@ -134,9 +172,9 @@ describe('product page', () => {
   });
 
   it('offers the launch dialog from the header action', async () => {
-    openProduct('crm');
+    openProduct('krayin');
 
-    const launch = await screen.findByRole('button', { name: /^Open EspoCRM$/ });
+    const launch = await screen.findByRole('button', { name: /^Open Krayin CRM$/ });
     launch.click();
 
     const dialog = await screen.findByRole('dialog');

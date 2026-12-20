@@ -23,7 +23,7 @@ async function panelByTitle(title: string): Promise<HTMLElement> {
 
 describe('entry detail as a read-only role', () => {
   it('explains the prefetch restriction and offers no deploy control', async () => {
-    openAs('R2', '/catalog/D01-01');
+    openAs('R2', '/catalog/D01-02');
     render(<App />);
 
     const prefetch = await screen.findByRole('button', { name: 'Prefetch images' });
@@ -84,7 +84,7 @@ describe('allow-list panel without attribution', () => {
 
 describe('findings drawer', () => {
   it('closes on Escape and leaves the image list where it was', async () => {
-    openAs('R1', '/instances/inst-marketing');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
 
     fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Image security' }));
@@ -94,6 +94,6 @@ describe('findings drawer', () => {
     fireEvent.keyDown(document.body, { key: 'Escape' });
 
     // The drawer unmounts with its query; the panel behind it is untouched.
-    expect(getState().instanceDetails['inst-marketing']).toBeDefined();
+    expect(getState().instanceDetails['inst-krayin']).toBeDefined();
   });
 });

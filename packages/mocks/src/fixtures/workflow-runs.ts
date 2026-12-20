@@ -6,10 +6,10 @@ const MIN = 60_000;
 export const WORKFLOW_RUNS: WorkflowRun[] = [
   {
     id: 'run-8801',
-    workflowId: 'wf-won-to-project',
-    workflowName: 'Won opportunity → project kickoff',
+    workflowId: 'wf-deal-to-project',
+    workflowName: 'Won deal → project kickoff',
     version: 4,
-    trigger: 'webhook',
+    trigger: 'poll',
     state: 'succeeded',
     startedAt: hoursAgo(3),
     finishedAt: at(-180 + 0.4),
@@ -20,7 +20,7 @@ export const WORKFLOW_RUNS: WorkflowRun[] = [
     nodes: [
       {
         nodeId: 'node-trigger',
-        label: 'Opportunity won',
+        label: 'Poll won deals',
         state: 'succeeded',
         attempt: 1,
         durationMs: 320,
@@ -62,7 +62,7 @@ export const WORKFLOW_RUNS: WorkflowRun[] = [
     workflowId: 'wf-contact-to-nurture',
     workflowName: 'New CRM contact → marketing nurture segment',
     version: 1,
-    trigger: 'webhook',
+    trigger: 'poll',
     state: 'succeeded',
     startedAt: hoursAgo(2),
     finishedAt: at(-120 + 0.1),
@@ -73,7 +73,7 @@ export const WORKFLOW_RUNS: WorkflowRun[] = [
     nodes: [
       {
         nodeId: 'crm-trigger',
-        label: 'Contact created',
+        label: 'Poll new contacts',
         state: 'succeeded',
         attempt: 1,
         durationMs: 180,
@@ -82,7 +82,7 @@ export const WORKFLOW_RUNS: WorkflowRun[] = [
       },
       {
         nodeId: 'crm-condition',
-        label: 'Consent is granted',
+        label: 'E-mail present',
         state: 'succeeded',
         attempt: 1,
         durationMs: 40,
@@ -104,7 +104,7 @@ export const WORKFLOW_RUNS: WorkflowRun[] = [
   {
     id: 'run-8799',
     workflowId: 'wf-lead-capture',
-    workflowName: 'Lead captured → CRM contact',
+    workflowName: 'Marketing-qualified lead → ERPNext sales order',
     version: 3,
     trigger: 'poll',
     state: 'failed',
@@ -135,22 +135,22 @@ export const WORKFLOW_RUNS: WorkflowRun[] = [
       },
       {
         nodeId: 'lead-create',
-        label: 'Create contact',
+        label: 'Create sales order',
         state: 'failed',
         attempt: 3,
         durationMs: 9_460,
         records: 0,
-        error: 'HTTP 429 from EspoCRM after 3 bounded retries; rate limit is 60 requests/minute.',
+        error: 'HTTP 429 from ERPNext after 3 bounded retries; rate limit is 60 requests/minute.',
       },
     ],
-    error: 'Contact creation failed for 3 leads; idempotency keys retained for replay.',
+    error: 'Sales order creation failed for 3 leads; idempotency keys retained for replay.',
   },
   {
     id: 'run-8798',
-    workflowId: 'wf-won-to-project',
-    workflowName: 'Won opportunity → project kickoff',
+    workflowId: 'wf-deal-to-project',
+    workflowName: 'Won deal → project kickoff',
     version: 4,
-    trigger: 'webhook',
+    trigger: 'poll',
     state: 'succeeded',
     startedAt: daysAgo(1),
     finishedAt: at(-24 * 60 + 0.6),
@@ -161,7 +161,7 @@ export const WORKFLOW_RUNS: WorkflowRun[] = [
     nodes: [
       {
         nodeId: 'node-trigger',
-        label: 'Opportunity won',
+        label: 'Poll won deals',
         state: 'succeeded',
         attempt: 1,
         durationMs: 280,
@@ -201,7 +201,7 @@ export const WORKFLOW_RUNS: WorkflowRun[] = [
   {
     id: 'run-8797',
     workflowId: 'wf-lead-capture',
-    workflowName: 'Lead captured → CRM contact',
+    workflowName: 'Marketing-qualified lead → ERPNext sales order',
     version: 3,
     trigger: 'poll',
     state: 'failed',
@@ -232,20 +232,20 @@ export const WORKFLOW_RUNS: WorkflowRun[] = [
       },
       {
         nodeId: 'lead-create',
-        label: 'Create contact',
+        label: 'Create sales order',
         state: 'failed',
         attempt: 3,
         durationMs: 8_290,
         records: 0,
-        error: 'HTTP 429 from EspoCRM after 3 bounded retries.',
+        error: 'HTTP 429 from ERPNext after 3 bounded retries.',
       },
     ],
     error: 'Bounded retries exhausted; the failed-run queue holds both leads.',
   },
   {
     id: 'run-8796',
-    workflowId: 'wf-won-to-project',
-    workflowName: 'Won opportunity → project kickoff',
+    workflowId: 'wf-deal-to-project',
+    workflowName: 'Won deal → project kickoff',
     version: 3,
     trigger: 'manual',
     state: 'succeeded',
@@ -258,7 +258,7 @@ export const WORKFLOW_RUNS: WorkflowRun[] = [
     nodes: [
       {
         nodeId: 'node-trigger',
-        label: 'Opportunity won',
+        label: 'Poll won deals',
         state: 'succeeded',
         attempt: 1,
         durationMs: 300,

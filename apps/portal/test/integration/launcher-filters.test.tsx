@@ -17,28 +17,28 @@ function renderLauncher(role = 'R5'): void {
 describe('launcher search, filters and empty states', () => {
   it('narrows the grid to the search term across product, domain, slug and key', async () => {
     renderLauncher();
-    await screen.findByText('EspoCRM');
+    await screen.findByText('Krayin CRM');
 
     const search = screen.getByRole('textbox', { name: SEARCH });
 
     fireEvent.change(search, { target: { value: 'openproject' } });
     expect(screen.getByText('OpenProject')).toBeDefined();
-    expect(screen.queryByText('EspoCRM')).toBeNull();
+    expect(screen.queryByText('Krayin CRM')).toBeNull();
 
     // The deployment address is the only thing distinguishing sibling instances.
     fireEvent.change(search, { target: { value: 'insights' } });
-    expect(screen.getByText('Metabase')).toBeDefined();
+    expect(screen.getByText('Redash')).toBeDefined();
     expect(screen.queryByText('OpenProject')).toBeNull();
 
     // The catalog key is an exact-match search term.
-    fireEvent.change(search, { target: { value: 'D01-01' } });
-    expect(screen.getByText('EspoCRM')).toBeDefined();
-    expect(screen.queryByText('Metabase')).toBeNull();
+    fireEvent.change(search, { target: { value: 'D01-02' } });
+    expect(screen.getByText('Krayin CRM')).toBeDefined();
+    expect(screen.queryByText('Redash')).toBeNull();
   });
 
   it('filters by availability and shows the count on each control', async () => {
     renderLauncher('R1');
-    await screen.findByText('EspoCRM');
+    await screen.findByText('Krayin CRM');
 
     fireEvent.click(screen.getByRole('button', { name: /^Degraded/ }));
 
@@ -46,13 +46,13 @@ describe('launcher search, filters and empty states', () => {
       'true',
     );
     expect(screen.getByText('OrangeHRM')).toBeDefined();
-    expect(screen.queryByText('EspoCRM')).toBeNull();
+    expect(screen.queryByText('Krayin CRM')).toBeNull();
     expect(screen.getByText('1 shown')).toBeDefined();
   });
 
   it('clears the search and the filter from the no-match state', async () => {
     renderLauncher();
-    await screen.findByText('EspoCRM');
+    await screen.findByText('Krayin CRM');
 
     fireEvent.change(screen.getByRole('textbox', { name: SEARCH }), {
       target: { value: 'nothing-matches-this' },
@@ -61,7 +61,7 @@ describe('launcher search, filters and empty states', () => {
     expect(await screen.findByText('Nothing matches this filter')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
 
-    expect(screen.getByText('EspoCRM')).toBeDefined();
+    expect(screen.getByText('Krayin CRM')).toBeDefined();
     expect((screen.getByRole('textbox', { name: SEARCH }) as HTMLInputElement).value).toBe('');
     expect(screen.getByRole('button', { name: /^All/ }).getAttribute('aria-pressed')).toBe('true');
   });
@@ -77,9 +77,9 @@ describe('launcher search, filters and empty states', () => {
 
   it('opens and closes the launch dialog from a tile', async () => {
     renderLauncher();
-    await screen.findByText('EspoCRM');
+    await screen.findByText('Krayin CRM');
 
-    fireEvent.click(screen.getByRole('button', { name: /^Open EspoCRM$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Open Krayin CRM$/ }));
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText('Launch target')).toBeDefined();
 

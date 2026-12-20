@@ -40,7 +40,7 @@ export type EntrySeed = {
   /**
    * Fully-qualified image reference. Omit only for a single-segment name: the fallback derivation
    * below cannot know a registry or an organisation, so a product published as `<org>/<name>`
-   * (EspoCRM, Mautic, OpenProject, …) must state its reference here.
+   * (Krayin CRM, Mautic, OpenProject, …) must state its reference here.
    */
   imageRef?: string;
   /**
@@ -49,6 +49,10 @@ export type EntrySeed = {
    * claims a pending version that does not exist.
    */
   latestVersion?: string;
+  /** Pinned version when the packaging source does not carry an `@ v<version>` token. */
+  currentVersion?: string;
+  /** Upstream release page; defaults to `<repoUrl>/releases`. */
+  releaseUrl?: string;
   stack: string;
   guaranteeClass: GuaranteeClass;
   authMethod: string;
@@ -62,6 +66,9 @@ export type EntrySeed = {
   volumes: { name: string; mountPath: string; quotaMb: number }[];
   operations: OperationSeed[];
   events: EventSeed[];
+  /** Product API base when the catalog states one that is not the generic `/api` route. */
+  apiBaseUrl?: string;
+  integrationAuthMethod?: string;
   credentialGranularity: CredentialGranularity;
   sessionMaxMinutes: number;
   sloSupported: boolean;
@@ -119,7 +126,7 @@ export function buildEntry(seed: EntrySeed): CatalogEntry {
   // ADR-BE-20: the domain ordinal is the first two digits of a composed key (`D05-01`) or every
   // digit of a legacy one (`D5`); concatenating the composed digits would read domain 05 as 501.
   const ordinal = Number(seed.key.includes('-') ? seed.key.slice(1, 3) : seed.key.slice(1)) || 0;
-  const currentVersion = versionOf(seed.packagingSource);
+  const currentVersion = seed.currentVersion ?? versionOf(seed.packagingSource);
   const base: CatalogEntry = {
     key: seed.key,
     domain: seed.domain,
@@ -140,7 +147,7 @@ export function buildEntry(seed: EntrySeed): CatalogEntry {
         seed.latestVersion ?? (ordinal % 4 === 1 ? bumpPatch(currentVersion) : currentVersion),
       advisory:
         ordinal % 5 === 0 ? `GHSA-${(ordinal * 13).toString(16).padStart(4, '0')}-2f7c-9a11` : null,
-      releaseUrl: `${seed.repoUrl}/releases`,
+      releaseUrl: seed.releaseUrl ?? `${seed.repoUrl}/releases`,
       checkedAt: verifiedAt,
     },
     guaranteeClass: seed.guaranteeClass,
@@ -154,8 +161,10 @@ export function buildEntry(seed: EntrySeed): CatalogEntry {
     dependencies: seed.dependencies,
     volumes: seed.volumes,
     integration: {
-      apiBaseUrl: `https://${seed.primaryInstanceId ? seed.primaryInstanceId.replace('inst-', '') : 'pending'}.seamnex.local/api`,
-      authMethod: seed.authMethod,
+      apiBaseUrl:
+        seed.apiBaseUrl ??
+        `https://${seed.primaryInstanceId ? seed.primaryInstanceId.replace('inst-', '') : 'pending'}.seamnex.local/api`,
+      authMethod: seed.integrationAuthMethod ?? seed.authMethod,
       guaranteeClassVerified: seed.guaranteeClass,
       operationInventory: seed.operations,
       eventModes: seed.events,

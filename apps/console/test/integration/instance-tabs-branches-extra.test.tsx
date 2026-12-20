@@ -52,17 +52,18 @@ describe('backup register states', () => {
   it('reports a failed capture as a failure and a live one as in progress', async () => {
     // The row state is the only place an operator can tell a broken capture from a fresh one, so
     // both tones have to differ from "succeeded".
-    const rows = getState().backups.filter((backup) => backup.instanceId === 'inst-crm');
+    const rows = getState().backups.filter((backup) => backup.instanceId === 'inst-krayin');
     const [failed, running] = rows;
     expect(failed).toBeDefined();
     expect(running).toBeDefined();
-    if (!failed || !running) throw new Error('the inst-crm backup fixture has fewer than two rows');
+    if (!failed || !running)
+      throw new Error('the inst-krayin backup fixture has fewer than two rows');
     failed.state = 'failed';
     running.state = 'running';
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Backups');
     expect(await within(panel).findByText('failed')).toBeDefined();
@@ -70,11 +71,11 @@ describe('backup register states', () => {
   });
 
   it('reports an unreadable backup register and retries the read', async () => {
-    server.use(http.get('/api/v1/instances/inst-crm/backups', () => HttpResponse.error()));
+    server.use(http.get('/api/v1/instances/inst-krayin/backups', () => HttpResponse.error()));
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Backups');
     expect(await within(panel).findByText('The platform API could not be reached')).toBeDefined();
@@ -90,9 +91,9 @@ describe('backup register states', () => {
     // — the schedule is visible but not editable, and no "back up now" is offered anywhere.
     getState().backups = [];
 
-    openAs('R2', '/instances/inst-crm');
+    openAs('R2', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Backups');
     expect(await within(panel).findByText('No backup set yet')).toBeDefined();
@@ -107,9 +108,9 @@ describe('backup register states', () => {
     // that button is the only path to a first capture on the panel.
     getState().backups = [];
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Backups');
     const emptyStateText = await within(panel).findByText('No backup set yet');
@@ -128,12 +129,12 @@ describe('backup register states', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Backups');
-    await within(panel).findByText('bkp-crm-latest');
+    await within(panel).findByText('bkp-krayin-latest');
     fireEvent.click(within(panel).getByRole('button', { name: 'Back up now' }));
 
     expect(await within(panel).findByText('Backup is not permitted for your role')).toBeDefined();
@@ -146,12 +147,12 @@ describe('backup register states', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Backups');
-    await within(panel).findByText('bkp-crm-latest');
+    await within(panel).findByText('bkp-krayin-latest');
     fireEvent.click(firstControl(panel, 'Restore'));
 
     expect(
@@ -166,10 +167,10 @@ describe('backup register follows its jobs', () => {
     // refresh on the terminal state rather than optimistically (or never).
     let finished = false;
     server.use(
-      http.get('/api/v1/instances/inst-crm/backups', () =>
+      http.get('/api/v1/instances/inst-krayin/backups', () =>
         HttpResponse.json(
           getState()
-            .backups.filter((backup) => backup.instanceId === 'inst-crm')
+            .backups.filter((backup) => backup.instanceId === 'inst-krayin')
             .map((backup) => ({
               ...backup,
               verifiedAt: finished ? '2026-10-22T08:15:00Z' : null,
@@ -179,12 +180,12 @@ describe('backup register follows its jobs', () => {
       ),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Backups');
-    await within(panel).findByText('bkp-crm-latest');
+    await within(panel).findByText('bkp-krayin-latest');
     expect(within(panel).getAllByText('not verified').length).toBe(2);
 
     fireEvent.click(firstControl(panel, 'Verify'));
@@ -207,8 +208,8 @@ describe('backup register follows its jobs', () => {
     // appears if the tab re-reads after the job finished.
     let finished = false;
     server.use(
-      http.get('/api/v1/instances/inst-crm/backups', () => {
-        const rows = getState().backups.filter((backup) => backup.instanceId === 'inst-crm');
+      http.get('/api/v1/instances/inst-krayin/backups', () => {
+        const rows = getState().backups.filter((backup) => backup.instanceId === 'inst-krayin');
         const [first] = rows;
         if (!finished || first === undefined) return HttpResponse.json(rows);
         return HttpResponse.json([
@@ -222,12 +223,12 @@ describe('backup register follows its jobs', () => {
       }),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Backups');
-    await within(panel).findByText('bkp-crm-latest');
+    await within(panel).findByText('bkp-krayin-latest');
 
     fireEvent.click(firstControl(panel, 'Restore'));
     await within(panel).findByText(/Restore job .* accepted/);
@@ -245,12 +246,12 @@ describe('backup register follows its jobs', () => {
 describe('the schedule drawer', () => {
   it('dismisses the drawer from Cancel and from Escape', async () => {
     // The drawer holds an unsaved cadence: both ways out have to close it and neither may submit.
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Backups');
-    await within(panel).findByText('bkp-crm-latest');
+    await within(panel).findByText('bkp-krayin-latest');
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Schedule' }));
     const drawer = await screen.findByRole('dialog');
@@ -267,18 +268,18 @@ describe('the schedule drawer', () => {
   it('states a switched-off schedule and the absence of any successful run', async () => {
     // A disabled cadence is drawn dimmed on the panel header, and the drawer's note has to name a
     // missing successful backup instead of printing an empty date.
-    const instance = getState().instances.find((item) => item.id === 'inst-crm');
+    const instance = getState().instances.find((item) => item.id === 'inst-krayin');
     expect(instance).toBeDefined();
-    if (!instance) throw new Error('the inst-crm fixture is missing');
+    if (!instance) throw new Error('the inst-krayin fixture is missing');
     instance.backup.lastSuccessAt = null;
     instance.backup.scheduleEnabled = false;
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Backups');
-    await within(panel).findByText('bkp-crm-latest');
+    await within(panel).findByText('bkp-krayin-latest');
     expect(within(panel).getByText(/disabled/)).toBeDefined();
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Schedule' }));
@@ -306,9 +307,9 @@ describe('the schedule drawer', () => {
         };
         received.push(body);
         await delay(300);
-        const crm = getState().instances.find((item) => item.id === 'inst-crm');
+        const crm = getState().instances.find((item) => item.id === 'inst-krayin');
         expect(crm).toBeDefined();
-        if (!crm) throw new Error('the inst-crm fixture is missing');
+        if (!crm) throw new Error('the inst-krayin fixture is missing');
         return HttpResponse.json({
           ...crm.backup,
           schedule: body.schedule,
@@ -318,12 +319,12 @@ describe('the schedule drawer', () => {
       }),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Backups');
-    await within(panel).findByText('bkp-crm-latest');
+    await within(panel).findByText('bkp-krayin-latest');
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Schedule' }));
     const drawer = await screen.findByRole('dialog');
@@ -350,11 +351,11 @@ describe('the resolved environment', () => {
   it('explains an entry that declares no variables at all', async () => {
     // Nothing has to be resolved before the container starts; the panel says so instead of drawing
     // an empty table header.
-    getState().envValues['inst-crm'] = [];
+    getState().envValues['inst-krayin'] = [];
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Environment');
     expect(await within(panel).findByText('This entry declares no variables')).toBeDefined();
@@ -363,9 +364,9 @@ describe('the resolved environment', () => {
   it('closes the change drawer without a confirmation when nothing was typed', async () => {
     // The discard confirmation exists for a half-typed override. An untouched drawer has nothing to
     // discard, so it must close on the first dismissal.
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Environment');
     await within(panel).findByText('ADMIN_EMAIL');
@@ -386,9 +387,9 @@ describe('the resolved environment', () => {
   it('keeps an unapplied override when the operator chooses to keep editing', async () => {
     // The discard confirmation is a two-way door: "Keep editing" has to return to the same draft,
     // with the typed value still there, or the guard would cost the operator their work.
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Environment');
     await within(panel).findByText('ADMIN_EMAIL');
@@ -419,16 +420,16 @@ describe('the resolved environment', () => {
     // container is a re-render. The callout used to say "Restart required", which cannot work — a
     // restart keeps the environment the container was created with — so it now follows `applied`
     // and the API's own note.
-    const envValues = getState().envValues['inst-crm'];
+    const envValues = getState().envValues['inst-krayin'];
     expect(envValues).toBeDefined();
     const target = envValues?.find((row) => row.name === 'ADMIN_EMAIL');
     expect(target).toBeDefined();
-    if (!target) throw new Error('the inst-crm environment has no ADMIN_EMAIL variable');
+    if (!target) throw new Error('the inst-krayin environment has no ADMIN_EMAIL variable');
     target.requiresRecreate = true;
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Environment');
     await within(panel).findByText('ADMIN_EMAIL');
@@ -452,13 +453,13 @@ describe('the resolved environment', () => {
     // The drawer offered free text for every type, and `True` was a value the API accepted and the
     // product read as false. The control removes the spelling at the point of entry; `checkEnvValue`
     // refuses it server-side for anything that does not come through this screen.
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-erp');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'ERPNext' });
 
     const panel = await openTab('Environment');
-    await within(panel).findByText('ESPOCRM_CONFIG_OIDC_SYNC_TEAMS');
-    const row = rowOf(within(panel).getByText('ESPOCRM_CONFIG_OIDC_SYNC_TEAMS'));
+    await within(panel).findByText('ERPNEXT_SSO_ENABLED');
+    const row = rowOf(within(panel).getByText('ERPNEXT_SSO_ENABLED'));
     fireEvent.click(within(row).getByRole('button', { name: 'Change' }));
 
     const drawer = await screen.findByRole('dialog');

@@ -42,8 +42,8 @@ describe('patch register', () => {
             instanceId: 'inst-erp',
             entryKey: 'D06-01',
             product: 'ERPNext',
-            currentVersion: '15.41.2',
-            latestVersion: '15.42.0',
+            currentVersion: '16.63.0',
+            latestVersion: '16.63.0',
             lastUpgradeAt: '2026-09-01T08:00:00.000Z',
             oldestUnappliedSecurityDays: null,
             severity: 'warning',
@@ -69,9 +69,9 @@ describe('patch register', () => {
             instanceId: 'inst-projects',
             entryKey: 'D09-01',
             product: 'OpenProject',
-            currentVersion: '17.9.6',
+            currentVersion: '18.0.2',
             // GitHub's "latest release" is the most recently published one: 17.8.3 is a maintenance
-            // cut on the previous branch, published after 17.9.6 shipped.
+            // cut on the previous branch, published after 18.0.2 shipped.
             latestVersion: '17.8.3',
             lastUpgradeAt: '2026-11-26T07:34:00.000Z',
             oldestUnappliedSecurityDays: null,

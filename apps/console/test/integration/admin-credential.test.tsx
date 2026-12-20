@@ -106,7 +106,7 @@ describe('administrator credential panel', () => {
   });
 
   it('says an entry with no adapter creates no accounts and reads no token', async () => {
-    const panel = await openPanel('inst-crm', 'EspoCRM');
+    const panel = await openPanel('inst-erp', 'ERPNext');
 
     expect(await within(panel).findByText(/registers no provisioning adapter/)).toBeDefined();
     expect(within(panel).queryByRole('button', { name: 'Provision now' })).toBeNull();

@@ -52,7 +52,7 @@ function preview(patch: { admissible?: boolean; warnings?: string[] } = {}) {
     detail: admissible ? 'Nothing further is required.' : 'Reduce cpu and retry.',
     shortfall: { cpuMilli: admissible ? 0 : 500, memoryMb: 0, diskMb: 0 },
     capacitySource: 'measured',
-    routeHost: 'espocrm.seamnex.local',
+    routeHost: 'krayin.seamnex.local',
     slugAvailable: true,
     policyVerdict: 'allowed',
     policyEvaluatedAt: '2026-10-22T09:00:00.000Z',
@@ -90,7 +90,7 @@ async function toSource(): Promise<void> {
 async function toEnvironment(): Promise<void> {
   await toSource();
   continueStep();
-  await screen.findByLabelText(/ADMIN_EMAIL/);
+  await screen.findByLabelText(/^ADMIN_EMAIL\b/);
 }
 
 /**
@@ -101,7 +101,7 @@ async function toEnvironment(): Promise<void> {
  * could do; the wizard no longer asks for it.
  */
 async function supplyRequiredValues(): Promise<void> {
-  fireEvent.change(screen.getByLabelText(/ADMIN_EMAIL/), {
+  fireEvent.change(screen.getByLabelText(/^ADMIN_EMAIL\b/), {
     target: { value: 'portal-admin@seamnex.local' },
   });
   await settlePlan();
@@ -148,7 +148,7 @@ describe('wizard entry and step navigation', () => {
   it('returns to a completed step through the stepper', async () => {
     // Only a completed or current step is selectable, so the stepper is the backward navigation the
     // "Back" button replaces one press at a time — including back to the very first step.
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await toEnvironment();
 
@@ -162,7 +162,7 @@ describe('pre-flight rows that refuse the plan', () => {
   it('names the summary and repeats the field errors it is blocking on', async () => {
     // The refusal is stated on the step the operator is standing on, and the jump to the summary
     // must carry the same field errors instead of an empty review screen.
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await toEnvironment();
 
@@ -182,18 +182,18 @@ describe('pre-flight rows that refuse the plan', () => {
   });
 
   it('names a check only once it has actually failed', async () => {
-    // `crm` belongs to the deployed EspoCRM, so the preview answers "taken" once the environment is
+    // `krayin` belongs to the deployed Krayin CRM, so the preview answers "taken" once the environment is
     // complete. That is a real failure, and the notice has to say so instead of only listing rows the
     // wizard has not read yet.
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
 
     await screen.findByText('Instance identity');
-    fireEvent.change(screen.getByLabelText(/Route slug/), { target: { value: 'crm' } });
+    fireEvent.change(screen.getByLabelText(/Route slug/), { target: { value: 'krayin' } });
     continueStep();
     await screen.findByText('Deployment source resolution');
     continueStep();
-    await screen.findByLabelText(/ADMIN_EMAIL/);
+    await screen.findByLabelText(/^ADMIN_EMAIL\b/);
 
     await supplyRequiredValues();
     continueStep();
@@ -215,7 +215,7 @@ describe('pre-flight rows that refuse the plan', () => {
       }),
     );
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await toReview();
 
@@ -243,20 +243,22 @@ describe('pre-flight rows that refuse the plan', () => {
       ),
     );
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await screen.findByText('Instance identity');
-    fireEvent.change(screen.getByLabelText(/Route slug/), { target: { value: 'crm' } });
+    fireEvent.change(screen.getByLabelText(/Route slug/), { target: { value: 'krayin' } });
     await toSource();
     continueStep();
-    await screen.findByLabelText(/ADMIN_EMAIL/);
+    await screen.findByLabelText(/^ADMIN_EMAIL\b/);
     await supplyRequiredValues();
     continueStep();
     await screen.findByText('Resources and admission');
     continueStep();
     await screen.findByText('Review and deploy');
 
-    expect(await screen.findByText(/crm is already in use; choose another slug\./)).toBeDefined();
+    expect(
+      await screen.findByText(/krayin is already in use; choose another slug\./),
+    ).toBeDefined();
   });
 
   it('offers the slug row the step that can change the name', async () => {
@@ -268,7 +270,7 @@ describe('pre-flight rows that refuse the plan', () => {
       ),
     );
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await toReview();
 
@@ -288,7 +290,7 @@ describe('pre-flight rows that refuse the plan', () => {
       }),
     );
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await toReview();
 
@@ -311,7 +313,7 @@ describe('pre-flight rows that refuse the plan', () => {
       ),
     );
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await toReview();
 
@@ -326,7 +328,7 @@ describe('pre-flight rows that refuse the plan', () => {
     // wording must not depend on which of the two happened.
     server.use(http.get('/api/v1/env-profiles', () => HttpResponse.json([])));
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await toReview();
 
@@ -336,7 +338,7 @@ describe('pre-flight rows that refuse the plan', () => {
   it('returns to the environment step from the plan row', async () => {
     // A plan the API refused is not a plan with no errors, and the only place to fix it is step 3.
     server.use(
-      http.get('/api/v1/catalog/D01-01/env-plan', () =>
+      http.get('/api/v1/catalog/D01-02/env-plan', () =>
         HttpResponse.json(
           problem(
             422,
@@ -349,7 +351,7 @@ describe('pre-flight rows that refuse the plan', () => {
       ),
     );
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await toReview();
 
@@ -383,7 +385,7 @@ describe('pre-flight rows that refuse the plan', () => {
             {
               code: 'policy_unknown',
               field: null,
-              message: 'Nothing is vendored for D01-01; the source is fetched at deployment time.',
+              message: 'Nothing is vendored for D01-02; the source is fetched at deployment time.',
               blocking: false,
             },
           ],
@@ -391,7 +393,7 @@ describe('pre-flight rows that refuse the plan', () => {
       ),
     );
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await toReview();
 
@@ -400,7 +402,7 @@ describe('pre-flight rows that refuse the plan', () => {
     // The field the blocker belongs to, because the message alone is generic and three unanswered
     // variables all read "A value is required."
     expect(screen.getByText(/^entryKey:/)).toBeDefined();
-    expect(screen.getByText(/Nothing is vendored for D01-01/)).toBeDefined();
+    expect(screen.getByText(/Nothing is vendored for D01-02/)).toBeDefined();
     // The advisory entry is not a refusal, and says so.
     expect(screen.getByText('(advisory)')).toBeDefined();
     expect(screen.getByText('(blocking)')).toBeDefined();
@@ -438,7 +440,7 @@ describe('pre-flight rows that refuse the plan', () => {
       ),
     );
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
 
     const reason = await screen.findByText(/pre-flight blockers?: ORANGEHRM_ADMIN_PASSWORD/);
@@ -463,7 +465,7 @@ describe('pre-flight rows that refuse the plan', () => {
       }),
     );
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await toResources();
 
@@ -488,18 +490,18 @@ describe('admission disagreements', () => {
     // `admissionVerdict` runs in the wizard as advisory arithmetic; when it refuses, the operator
     // needs the shortfall and the way back to the fields, not a silent "Checking capacity".
     const capacity = getState().capacity;
-    capacity.host = { cpuCores: 2, memoryMb: 2048, diskMb: 10_240 };
+    capacity.host = { cpuCores: 3, memoryMb: 2048, diskMb: 10_240 };
     capacity.platformReserve = { cpuCores: 1, memoryMb: 512, diskMb: 1024 };
     capacity.allocated = { cpuCores: 0.5, memoryMb: 512, diskMb: 2048 };
     server.use(http.post('/api/v1/instances/preview', () => HttpResponse.json(preview())));
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await toResources();
 
     expect(await screen.findByText('Insufficient capacity')).toBeDefined();
     const alerts = await screen.findAllByRole('alert');
-    // The CPU cap is oversubscribed, so only memory and disk are short on this shape.
+    // The CPU cap still fits (3 × 1.25 = 3.75 against 3.5 used), so only memory and disk are short.
     expect(alerts.map((node) => node.textContent).join(' | ')).toContain(
       'Shortfall: Memory, Disk.',
     );
@@ -520,7 +522,7 @@ describe('admission disagreements', () => {
       ),
     );
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await toResources();
 
@@ -566,7 +568,7 @@ describe('field-scoped blockers', () => {
             {
               code: 'route_conflict',
               field: 'slug',
-              message: 'The slug is published by D01-01.',
+              message: 'The slug is published by D01-02.',
               blocking: true,
             },
             {
@@ -586,7 +588,7 @@ describe('field-scoped blockers', () => {
       ),
     );
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await toEnvironment();
     await supplyRequiredValues();
@@ -617,7 +619,7 @@ describe('field-scoped blockers', () => {
       ),
     );
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await toSource();
 
@@ -651,7 +653,7 @@ describe('review step content', () => {
       ),
     );
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await toReview();
 
@@ -667,12 +669,12 @@ describe('review step content', () => {
     // advances. Whatever it says on arrival is what the review must report — by name, and with the
     // tail counted rather than silently dropped.
     server.use(
-      http.get('/api/v1/catalog/D01-01/env-plan', ({ request }) => {
+      http.get('/api/v1/catalog/D01-02/env-plan', ({ request }) => {
         const url = new URL(request.url);
         const overridden = [...url.searchParams.keys()].some((key) => key.startsWith('env.'));
-        if (!overridden) return HttpResponse.json(cleanPlan('D01-01'));
+        if (!overridden) return HttpResponse.json(cleanPlan('D01-02'));
         return HttpResponse.json({
-          ...cleanPlan('D01-01'),
+          ...cleanPlan('D01-02'),
           fieldErrors: ['ALPHA', 'BETA', 'GAMMA', 'DELTA', 'EPSILON', 'ZETA'].map((field) => ({
             field,
             code: 'REQUIRED',
@@ -682,14 +684,14 @@ describe('review step content', () => {
       }),
     );
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await toEnvironment();
 
-    fireEvent.change(screen.getByLabelText(/ADMIN_EMAIL/), {
+    fireEvent.change(screen.getByLabelText(/^ADMIN_EMAIL\b/), {
       target: { value: 'portal-admin@seamnex.local' },
     });
-    fireEvent.change(screen.getByLabelText(/DB_PASSWORD/), {
+    fireEvent.change(screen.getByLabelText(/^DB_PASSWORD\b/), {
       target: { value: 'generated-database-secret' },
     });
     // Two presses in one tick: the debounced override has not reached the plan, so neither press is
@@ -710,11 +712,11 @@ describe('review step content', () => {
     // "No overrides" was printed for a plan with eight unanswered values; it is only honest when the
     // entry really declares nothing to override.
     server.use(
-      http.get('/api/v1/catalog/D01-01/env-schema', () => HttpResponse.json([])),
-      http.get('/api/v1/catalog/D01-01/env-plan', () => HttpResponse.json(cleanPlan('D01-01'))),
+      http.get('/api/v1/catalog/D01-02/env-schema', () => HttpResponse.json([])),
+      http.get('/api/v1/catalog/D01-02/env-plan', () => HttpResponse.json(cleanPlan('D01-02'))),
     );
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await toSource();
     continueStep();
@@ -752,15 +754,15 @@ describe('source path exceptions', () => {
     ).toBeDefined();
 
     continueStep();
-    await screen.findByLabelText(/ADMIN_EMAIL/);
-    fireEvent.change(screen.getByLabelText(/ADMIN_EMAIL/), {
+    await screen.findByLabelText(/^ADMIN_EMAIL\b/);
+    fireEvent.change(screen.getByLabelText(/^ADMIN_EMAIL\b/), {
       target: { value: 'hr-owner@seamnex.local' },
     });
-    fireEvent.change(screen.getByLabelText(/DB_PASSWORD/), {
+    fireEvent.change(screen.getByLabelText(/^DB_PASSWORD\b/), {
       target: { value: 'generated-database-secret' },
     });
-    fireEvent.change(screen.getByLabelText(/SITE_NAME/), {
-      target: { value: 'https://people.seamnex.local' },
+    fireEvent.change(screen.getByLabelText(/ORANGEHRM_ORGANIZATION_NAME/), {
+      target: { value: 'Seamnex' },
     });
     await settlePlan();
     continueStep();

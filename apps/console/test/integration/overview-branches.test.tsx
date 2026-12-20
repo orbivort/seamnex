@@ -126,13 +126,13 @@ describe('overview fleet actions', () => {
     openAs('R1');
     render(<App />);
     // Wait for the first read to settle: while it is in flight the button reads "Reloading…".
-    await screen.findByText('EspoCRM');
+    await screen.findByText('Krayin CRM');
 
     // Re-reading is the only way to see a state change without waiting for the poll.
     fireEvent.click(screen.getByRole('button', { name: 'Reload fleet' }));
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Reload fleet' })).toBeDefined());
-    expect(screen.getByText('EspoCRM')).toBeDefined();
+    expect(screen.getByText('Krayin CRM')).toBeDefined();
   });
 
   it('uses the singular when exactly one attention item is out of view', async () => {
@@ -187,7 +187,7 @@ describe('overview readiness matrix', () => {
 
     // A restore marked verified without a date must not print a date-shaped default: the row is
     // the only place an operator can see the restore evidence.
-    const row = (await screen.findByText('EspoCRM')).closest('tr');
+    const row = (await screen.findByText('Krayin CRM')).closest('tr');
     expect(within(row as HTMLElement).getByText('unknown')).toBeDefined();
   });
 });

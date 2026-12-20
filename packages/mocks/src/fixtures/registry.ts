@@ -13,7 +13,7 @@ import { WRITE_GRANTS } from './write-grants';
  * Entries whose integration facts are still catalogue assumptions.
  *
  * FR-2.14 requires verification at onboarding, and AC-41 requires the registry to say which facts
- * were actually checked. Every deployment in the six-product set has been through onboarding, so no
+ * were actually checked. Every deployment in the eight-product set has been through onboarding, so no
  * row is an assumption; the screen keeps the branch for a record written before verification ran.
  */
 const CATALOG_ASSUMED_ENTRIES = new Set<string>();

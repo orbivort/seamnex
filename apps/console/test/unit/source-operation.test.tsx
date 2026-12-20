@@ -41,8 +41,8 @@ function node(overrides: Partial<WorkflowNode> = {}): WorkflowNode {
     id: 'n-trigger',
     kind: 'trigger',
     label: 'Read contacts',
-    product: 'EspoCRM',
-    entryKey: 'D01-01',
+    product: 'Krayin CRM',
+    entryKey: 'D01-02',
     operation: 'contacts.read',
     mode: 'read',
     x: 0,
@@ -55,13 +55,13 @@ function node(overrides: Partial<WorkflowNode> = {}): WorkflowNode {
 
 function operations(overrides: Partial<OperationsResponse> = {}): OperationsResponse {
   return {
-    target: 'D01-01',
+    target: 'D01-02',
     operations: [
       {
         id: 'contacts.read',
         label: 'Read contacts',
         mode: 'read',
-        description: 'Lists contacts from EspoCRM.',
+        description: 'Lists contacts from Krayin CRM.',
         path: '/api/v1/Contacts',
         method: 'GET',
       },
@@ -69,7 +69,7 @@ function operations(overrides: Partial<OperationsResponse> = {}): OperationsResp
         id: 'opportunities.read',
         label: 'Read opportunities',
         mode: 'read',
-        description: 'Lists opportunities from EspoCRM.',
+        description: 'Lists opportunities from Krayin CRM.',
       },
       {
         id: 'contacts.write',
@@ -88,7 +88,7 @@ const READ_LABELS = ['Read contacts · read', 'Read opportunities · read · no 
 function renderPicker(overrides: { definition?: WorkflowNode; canAuthor?: boolean } = {}) {
   render(
     <SourceOperation
-      workflowId="wf-won-to-project"
+      workflowId="wf-deal-to-project"
       node={overrides.definition ?? node()}
       canAuthor={overrides.canAuthor ?? true}
     />,
@@ -120,7 +120,7 @@ describe('SourceOperation picker', () => {
         .map((option) => option.textContent),
     ).toEqual(READ_LABELS);
     // The bound operation's registry description replaces the generated fallback.
-    expect(screen.getByText('Lists contacts from EspoCRM.')).toBeDefined();
+    expect(screen.getByText('Lists contacts from Krayin CRM.')).toBeDefined();
   });
 
   it('binds the chosen operation with the label and summary that go with it', () => {
@@ -135,7 +135,7 @@ describe('SourceOperation picker', () => {
       patch: {
         operation: 'opportunities.read',
         label: 'Read opportunities',
-        summary: 'Lists opportunities from EspoCRM.',
+        summary: 'Lists opportunities from Krayin CRM.',
       },
     });
   });
@@ -199,7 +199,7 @@ describe('SourceOperation picker', () => {
     expect(picker().value).toBe('contacts.read');
     expect(
       screen.getByText(
-        'EspoCRM publishes no operation this step can run. Pick another step, or ask an administrator to verify the registry entry for D01-01.',
+        'Krayin CRM publishes no operation this step can run. Pick another step, or ask an administrator to verify the registry entry for D01-02.',
       ),
     ).toBeDefined();
   });

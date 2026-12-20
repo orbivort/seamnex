@@ -24,8 +24,8 @@ function writeNode() {
 async function openWorkbench() {
   openAs('R1', '/workflows/wf-lead-capture');
   render(<App />);
-  await screen.findByRole('heading', { name: 'Lead captured → CRM contact' });
-  fireEvent.click(await screen.findByRole('button', { name: /Create contact/ }));
+  await screen.findByRole('heading', { name: 'Marketing-qualified lead → ERPNext sales order' });
+  fireEvent.click(await screen.findByRole('button', { name: /Create sales order/ }));
   fireEvent.click(await screen.findByRole('button', { name: 'Map fields' }));
   return screen.findByRole('dialog');
 }
@@ -38,20 +38,23 @@ describe('mapping workbench end to end', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: 'Last run' }));
     expect(await within(drawer).findByText(/^Captured /)).toBeDefined();
 
-    fireEvent.click(await within(drawer).findByRole('checkbox', { name: /lead\.email/ }));
-    fireEvent.change(within(drawer).getByLabelText('Target field 2'), {
-      target: { value: 'emailAddress' },
+    fireEvent.click(await within(drawer).findByRole('checkbox', { name: /lead\.country/ }));
+    fireEvent.change(within(drawer).getByLabelText('Target field 4'), {
+      target: { value: 'region' },
     });
 
     // The body preview is the compiled request, not a description of it.
-    expect(
-      within(drawer).getByText(/"emailAddress": "\{\{ \$json\.lead\.email \}\}"/),
-    ).toBeDefined();
+    expect(within(drawer).getByText(/"region": "\{\{ \$json\.lead\.country \}\}"/)).toBeDefined();
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Save mapping' }));
 
     await waitFor(() =>
-      expect(writeNode().mappings.map((row) => row.to)).toEqual(['consentSource', 'emailAddress']),
+      expect(writeNode().mappings.map((row) => row.to)).toEqual([
+        'customer',
+        'contact_email',
+        'source',
+        'region',
+      ]),
     );
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Close panel' }));
@@ -59,7 +62,7 @@ describe('mapping workbench end to end', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Map fields' }));
     const reopened = await screen.findByRole('dialog');
-    expect(await within(reopened).findByDisplayValue('lead.email')).toBeDefined();
+    expect(await within(reopened).findByDisplayValue('lead.country')).toBeDefined();
   });
 
   it('keeps the caret in the row being typed, so a manual row can be filled in', async () => {

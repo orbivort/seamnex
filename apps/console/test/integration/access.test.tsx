@@ -29,7 +29,7 @@ describe('capability gates', () => {
   });
 
   it('denies deployment to a product administrator', async () => {
-    openAs('R4', '/deploy/D01-01');
+    openAs('R4', '/deploy/D01-02');
     render(<App />);
 
     expect(await screen.findByText(/not permitted for your role/i)).toBeDefined();
@@ -51,7 +51,7 @@ describe('capability gates', () => {
   });
 
   it('keeps the auditor out of the deploy wizard', async () => {
-    openAs('R2', '/deploy/D01-01');
+    openAs('R2', '/deploy/D01-02');
     render(<App />);
 
     expect(await screen.findByText(/not permitted for your role/i)).toBeDefined();

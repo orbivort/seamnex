@@ -47,14 +47,14 @@ describe('container truth', () => {
   it('prints a dash where a container has never started', async () => {
     // An exited or freshly created container has no start instant; the column says "—" rather than
     // "Invalid Date" or an empty cell.
-    const [container] = getState().containers['inst-crm'] ?? [];
+    const [container] = getState().containers['inst-krayin'] ?? [];
     expect(container).toBeDefined();
-    if (!container) throw new Error('the inst-crm container fixture is empty');
+    if (!container) throw new Error('the inst-krayin container fixture is empty');
     container.startedAt = null;
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Containers');
     await within(panel).findByText('web');
@@ -66,15 +66,15 @@ describe('container truth', () => {
     // manual refresh it has.
     let reads = 0;
     server.use(
-      http.get('/api/v1/instances/inst-crm/containers', () => {
+      http.get('/api/v1/instances/inst-krayin/containers', () => {
         reads += 1;
-        return HttpResponse.json(getState().containers['inst-crm'] ?? []);
+        return HttpResponse.json(getState().containers['inst-krayin'] ?? []);
       }),
     );
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Containers');
     await within(panel).findByText('web');
@@ -90,9 +90,9 @@ describe('container truth', () => {
     // behind it is still good and must not be replaced.
     server.use(http.get('/api/v1/instances/:id/containers/:cid/logs', () => HttpResponse.error()));
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Containers');
     await within(panel).findByText('web');
@@ -114,7 +114,7 @@ describe('environment drift', () => {
   it('says a declared variable is absent when it was never observed', async () => {
     // A drift record has two sides and either can be empty: declared-but-not-observed is the
     // "missing" direction, and the panel has to name the absence instead of leaving a gap.
-    getState().drift['inst-crm'] = [
+    getState().drift['inst-krayin'] = [
       {
         id: 'drift-crm-1',
         varName: 'ADMIN_EMAIL',
@@ -126,9 +126,9 @@ describe('environment drift', () => {
       },
     ];
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Drift');
     await within(panel).findByText('ADMIN_EMAIL');
@@ -162,21 +162,33 @@ describe('job history', () => {
     expect(base).toBeDefined();
     if (!base) throw new Error('the job fixture is empty');
     getState().jobs = [
-      { ...base, id: 'job-live-1', instanceId: 'inst-crm', state: 'running', label: 'Live job' },
-      { ...base, id: 'job-queued-1', instanceId: 'inst-crm', state: 'queued', label: 'Queued job' },
-      { ...base, id: 'job-failed-1', instanceId: 'inst-crm', state: 'failed', label: 'Failed job' },
+      { ...base, id: 'job-live-1', instanceId: 'inst-krayin', state: 'running', label: 'Live job' },
+      {
+        ...base,
+        id: 'job-queued-1',
+        instanceId: 'inst-krayin',
+        state: 'queued',
+        label: 'Queued job',
+      },
+      {
+        ...base,
+        id: 'job-failed-1',
+        instanceId: 'inst-krayin',
+        state: 'failed',
+        label: 'Failed job',
+      },
       {
         ...base,
         id: 'job-done-1',
-        instanceId: 'inst-crm',
+        instanceId: 'inst-krayin',
         state: 'succeeded',
         label: 'Finished job',
       },
     ];
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Jobs');
     expect(await within(panel).findByText('running')).toBeDefined();
@@ -190,14 +202,14 @@ describe('integration health', () => {
   it('explains a product that exposes no event mechanism', async () => {
     // Polling is the only option for such a product, and the panel says so instead of drawing an
     // empty row under "Inbound event endpoints".
-    const crm = getState().instances.find((instance) => instance.id === 'inst-crm');
+    const crm = getState().instances.find((instance) => instance.id === 'inst-krayin');
     expect(crm).toBeDefined();
-    if (!crm) throw new Error('the inst-crm fixture is missing');
+    if (!crm) throw new Error('the inst-krayin fixture is missing');
     crm.eventModes = [];
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     const panel = await openTab('Integration');
     expect(
@@ -211,15 +223,15 @@ describe('the overview facts', () => {
     // Every deployment in the demo fleet is ACME-signed and carries at least one policy note, so
     // the two fallbacks — an internal certificate and no notes at all — are reached by re-resolving
     // one.
-    const instance = getState().instances.find((item) => item.id === 'inst-crm');
+    const instance = getState().instances.find((item) => item.id === 'inst-krayin');
     expect(instance).toBeDefined();
-    if (!instance) throw new Error('the inst-crm fixture is missing');
+    if (!instance) throw new Error('the inst-krayin fixture is missing');
     instance.route.tlsMode = 'internal';
     instance.source.policyNotes = [];
 
-    openAs('R1', '/instances/inst-crm');
+    openAs('R1', '/instances/inst-krayin');
     render(<App />);
-    await screen.findByRole('heading', { name: 'EspoCRM' });
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
 
     expect(await screen.findByText('Internal certificate')).toBeDefined();
     expect(screen.queryByText('No published ports; override normalises expose.')).toBeNull();

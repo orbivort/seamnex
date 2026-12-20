@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { getState } from '@seamnex/mocks';
 import { server } from '@seamnex/mocks/server';
 import { App } from '../../src/app';
-import { openAs } from '../helpers';
+import { openAs, present } from '../helpers';
 
 /**
  * The deploy wizard is one operator action with a pre-flight in front of it. It must refuse an
@@ -16,14 +16,14 @@ async function continueStep(): Promise<void> {
 }
 
 /**
- * The one value the operator has to supply on EspoCRM.
+ * The one value the operator has to supply on Atomic CRM.
  *
  * `DB_PASSWORD` is also required, but its ceiling is `none`: the form disables it and the plan
  * resolves it from the secret store, so the wizard must not demand it — a local rule that did made
  * step 3 a dead end for every real operator. That contract is asserted in its own test below.
  */
 async function supplyRequiredValues(): Promise<void> {
-  fireEvent.change(await screen.findByLabelText(/ADMIN_EMAIL/), {
+  fireEvent.change(await screen.findByLabelText(/^ADMIN_EMAIL\b/), {
     target: { value: 'portal-admin@seamnex.local' },
   });
   // The environment plan is debounced; let it settle before asking to continue.
@@ -35,7 +35,7 @@ async function reachEnvironment(): Promise<void> {
   await continueStep();
   await screen.findByText('Deployment source resolution');
   await continueStep();
-  await screen.findByText(/Environment for EspoCRM/);
+  await screen.findByText(/Environment for Atomic CRM/);
 }
 
 async function reachResources(): Promise<void> {
@@ -47,10 +47,10 @@ async function reachResources(): Promise<void> {
 
 describe('deploy wizard', () => {
   it('opens on the identity step with the deployment shape', async () => {
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-03');
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: 'Deploy EspoCRM' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Deploy Atomic CRM' })).toBeDefined();
     expect(await screen.findByText('Instance identity')).toBeDefined();
     expect(screen.getByText('Deployment shape')).toBeDefined();
     expect(screen.getByText('step 1 / 5')).toBeDefined();
@@ -58,7 +58,7 @@ describe('deploy wizard', () => {
   });
 
   it('refuses a slug that is not a DNS label', async () => {
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-03');
     render(<App />);
     await screen.findByText('Instance identity');
 
@@ -72,7 +72,7 @@ describe('deploy wizard', () => {
   });
 
   it('walks the five steps and deploys once the required values are supplied', async () => {
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-03');
     render(<App />);
     await reachEnvironment();
 
@@ -89,14 +89,14 @@ describe('deploy wizard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Deploy instance' }));
 
     // The wizard is replaced by the progress panel of the accepted job.
-    expect(await screen.findByText(/Deploy D01-01 EspoCRM/)).toBeDefined();
+    expect(await screen.findByText(/Deploy D01-03 Atomic CRM/)).toBeDefined();
     expect(
       screen.getByText(/The instance is not reported ready until every container runs/),
     ).toBeDefined();
   });
 
   it('refuses to continue while a required environment value is missing', async () => {
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-03');
     render(<App />);
     await reachEnvironment();
 
@@ -123,7 +123,7 @@ describe('deploy wizard', () => {
           detail: 'Nothing further is required.',
           shortfall: { cpuMilli: 0, memoryMb: 0, diskMb: 0 },
           capacitySource: 'measured',
-          routeHost: 'espocrm.seamnex.local',
+          routeHost: 'atomic.seamnex.local',
           slugAvailable: true,
           policyVerdict: 'allowed',
           policyEvaluatedAt: '2026-10-22T09:00:00.000Z',
@@ -135,7 +135,7 @@ describe('deploy wizard', () => {
       }),
     );
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-03');
     render(<App />);
     await reachEnvironment();
 
@@ -155,14 +155,14 @@ describe('deploy wizard', () => {
     // Only Continue re-runs the checks, so a refusal outlived the value it was about: the field
     // read "ADMIN_EMAIL is required." while holding one, which looked like validation that had
     // not registered the input at all.
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-03');
     render(<App />);
     await reachEnvironment();
 
     await continueStep();
     expect(await screen.findByText('ADMIN_EMAIL is required.')).toBeDefined();
 
-    fireEvent.change(screen.getByLabelText(/ADMIN_EMAIL/), {
+    fireEvent.change(screen.getByLabelText(/^ADMIN_EMAIL\b/), {
       target: { value: 'portal-admin@seamnex.local' },
     });
 
@@ -170,13 +170,13 @@ describe('deploy wizard', () => {
   });
 
   it('locks a required secret the plan resolves instead of demanding it', async () => {
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-03');
     render(<App />);
     await reachEnvironment();
 
     // The form cannot accept a value here, and the plan answers one from the secret store, so the
     // wizard has nothing to ask for. It used to require one anyway and stopped on step 3 for ever.
-    expect((screen.getByLabelText(/DB_PASSWORD/) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText(/^DB_PASSWORD\b/) as HTMLInputElement).disabled).toBe(true);
 
     await supplyRequiredValues();
     await continueStep();
@@ -186,7 +186,7 @@ describe('deploy wizard', () => {
   });
 
   it('refuses resources below the catalog minimum', async () => {
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-03');
     render(<App />);
     await reachResources();
 
@@ -199,7 +199,7 @@ describe('deploy wizard', () => {
   });
 
   it('refuses a CPU of zero', async () => {
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-03');
     render(<App />);
     await reachResources();
 
@@ -210,18 +210,18 @@ describe('deploy wizard', () => {
   });
 
   it('warns that a published slug is taken before submitting', async () => {
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-03');
     render(<App />);
     await screen.findByText('Instance identity');
 
-    fireEvent.change(screen.getByLabelText(/Route slug/), { target: { value: 'crm' } });
+    fireEvent.change(screen.getByLabelText(/Route slug/), { target: { value: 'atomic' } });
 
     // The pre-flight names the check it failed rather than only disabling the action.
     expect(await screen.findByText(/Not yet satisfied: .*slug is free and valid/)).toBeDefined();
   });
 
   it('goes back to the previous step and stops at the first', async () => {
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-03');
     render(<App />);
     await screen.findByText('Instance identity');
 
@@ -241,7 +241,7 @@ describe('deploy wizard', () => {
   });
 
   it('keeps an auditor out of the wizard', async () => {
-    openAs('R2', '/deploy/D01-01');
+    openAs('R2', '/deploy/D01-03');
     render(<App />);
 
     expect(await screen.findByText(/not permitted for your role/i)).toBeDefined();
@@ -265,7 +265,7 @@ describe('deploy wizard', () => {
       ),
     );
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-03');
     render(<App />);
     await reachResources();
     await continueStep();
@@ -288,6 +288,13 @@ describe('deploy wizard', () => {
   });
 
   it('uses the platform scaffold path where no upstream source exists', async () => {
+    server.use(
+      http.get('/api/v1/catalog/D02-01', () => {
+        const entry = present(getState().catalog.find((item) => item.key === 'D02-01'), 'the D02-01 entry');
+        return HttpResponse.json({ ...entry, packaging: 'none' });
+      }),
+    );
+
     openAs('R1', '/deploy/D02-01');
     render(<App />);
     await screen.findByRole('heading', { name: 'Deploy Mautic' });
@@ -299,7 +306,7 @@ describe('deploy wizard', () => {
 
   it('does not create an instance when the wizard is abandoned', async () => {
     const before = getState().instances.length;
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-03');
     render(<App />);
     await screen.findByText('Instance identity');
 

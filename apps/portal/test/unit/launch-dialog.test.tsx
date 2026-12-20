@@ -8,8 +8,8 @@ import { openAs } from '../helpers';
 import { problemResponse } from '../problem-response';
 import { tile } from '../tile-fixture';
 
-function renderDialog(instanceId: string, onOpenChange = vi.fn()): void {
-  openAs('R5');
+function renderDialog(instanceId: string, onOpenChange = vi.fn(), role = 'R5'): void {
+  openAs(role);
   render(
     <ApiProvider>
       <LaunchDialog tile={tile({ instanceId })} onOpenChange={onOpenChange} />
@@ -25,17 +25,17 @@ describe('LaunchDialog', () => {
   it('opens a native product on its published URL and records the launch', async () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     const onOpenChange = vi.fn();
-    renderDialog('inst-crm', onOpenChange);
+    renderDialog('inst-erp', onOpenChange, 'R1');
 
     // The body is one async region: the URL appears only once the target has loaded.
-    expect(await screen.findByText('https://crm.seamnex.local/')).toBeDefined();
+    expect(await screen.findByText('https://erp.seamnex.local/')).toBeDefined();
     expect(screen.getByText('Single sign-on')).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: /Open in new tab/i }));
 
     await waitFor(() =>
       expect(open).toHaveBeenCalledWith(
-        'https://crm.seamnex.local/',
+        'https://erp.seamnex.local/',
         '_blank',
         'noopener,noreferrer',
       ),
@@ -106,9 +106,9 @@ describe('LaunchDialog', () => {
     server.use(
       http.get('/api/v1/portal/launch-targets/:instanceId', () =>
         HttpResponse.json({
-          instanceId: 'inst-crm',
-          url: 'https://crm.seamnex.local/',
-          authClass: 'native',
+          instanceId: 'inst-krayin',
+          url: 'https://krayin.seamnex.local/',
+          authClass: 'fa_gate',
           ssoState: 'sso_unverified',
           note: 'Wired for single sign-on, but unproven.',
           opensInNewTab: true,
@@ -123,7 +123,7 @@ describe('LaunchDialog', () => {
         }),
       ),
     );
-    renderDialog('inst-crm');
+    renderDialog('inst-krayin');
 
     expect(await screen.findByText(/The platform has no recent proof/)).toBeDefined();
     expect(screen.getByText(/No end-to-end sign-in check has run/)).toBeDefined();
@@ -137,11 +137,11 @@ describe('LaunchDialog', () => {
           404,
           'INSTANCE_NOT_FOUND',
           'Instance not found',
-          'No instance matches inst-crm.',
+          'No instance matches inst-krayin.',
         ),
       ),
     );
-    renderDialog('inst-crm');
+    renderDialog('inst-krayin');
 
     expect(await screen.findByText('Instance not found')).toBeDefined();
     // The footer action cannot run without a target.
@@ -157,8 +157,8 @@ describe('LaunchDialog', () => {
         problemResponse(503, 'AUDIT_UNAVAILABLE', 'Audit log unavailable', 'The record was lost.'),
       ),
     );
-    renderDialog('inst-crm');
-    await screen.findByText('https://crm.seamnex.local/');
+    renderDialog('inst-erp', vi.fn(), 'R1');
+    await screen.findByText('https://erp.seamnex.local/');
 
     fireEvent.click(screen.getByRole('button', { name: /Open in new tab/i }));
 
@@ -193,8 +193,8 @@ describe('LaunchDialog', () => {
     server.use(
       http.get('/api/v1/portal/launch-targets/:instanceId', () =>
         HttpResponse.json({
-          instanceId: 'inst-crm',
-          url: 'https://crm.seamnex.local/',
+          instanceId: 'inst-krayin',
+          url: 'https://krayin.seamnex.local/',
           authClass: 'fa_gate',
           ssoState: 'sign_in_required',
           note: 'Sign-in required. The product keeps its own credential.',
@@ -210,7 +210,7 @@ describe('LaunchDialog', () => {
         }),
       ),
     );
-    renderDialog('inst-crm');
+    renderDialog('inst-krayin');
 
     expect(await screen.findByText(/The product signs you in itself/)).toBeDefined();
     expect(screen.getByText('Sign-in required — proxy gate only')).toBeDefined();
@@ -218,8 +218,8 @@ describe('LaunchDialog', () => {
 
   it('closes without launching when the user cancels', async () => {
     const onOpenChange = vi.fn();
-    renderDialog('inst-crm', onOpenChange);
-    await screen.findByText('https://crm.seamnex.local/');
+    renderDialog('inst-krayin', onOpenChange);
+    await screen.findByText('https://krayin.seamnex.local/');
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 

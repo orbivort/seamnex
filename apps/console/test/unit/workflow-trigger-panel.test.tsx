@@ -32,8 +32,8 @@ type Trigger = Workflow['trigger'];
 
 function workflow(trigger: Partial<Trigger> = {}): Workflow {
   return {
-    id: 'wf-won-to-project',
-    name: 'Won opportunity → project kickoff',
+    id: 'wf-deal-to-project',
+    name: 'Won deal → project kickoff',
     description: null,
     owner: { id: 'usr-mara-vogel', name: 'Mara Vogel' },
     state: 'active',
@@ -41,7 +41,7 @@ function workflow(trigger: Partial<Trigger> = {}): Workflow {
     irHash: 'sha256:1f8c4a90d2e7b653a0c81f4d92e36b70c5a1d8e4f92b037c6d51e8a04b7c3f26',
     trigger: {
       type: 'webhook',
-      label: 'D01-01 EspoCRM — opportunity.won',
+      label: 'D01-02 Krayin CRM — opportunity.won',
       config: 'token seamnex_trg_7c1a… / HMAC-SHA256',
       timezone: null,
       ...trigger,

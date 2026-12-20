@@ -10,13 +10,14 @@ import { actorFor, problem, readBody, requireCapability, roleOf } from './utils'
 const GB = 1024 ** 3;
 
 const SMOKE_TESTS: Record<string, string> = {
-  'D01-01': 'Admin login and contact count within tolerance',
+  'D01-02': 'Admin login and contact count within tolerance',
+  'D01-03': 'Admin login and deal count within tolerance',
   'D02-01': 'Admin login and lead count within tolerance',
-  'D05-01': 'Admin login and invoice count within tolerance',
   'D06-01': 'Admin login and invoice count within tolerance',
+  'D06-02': 'Admin login and invoice count within tolerance',
   'D07-01': 'Admin login and employee count within tolerance',
   'D09-01': 'Work-package count matches the manifest',
-  'D11-01': 'Admin login and card count within tolerance',
+  'D11-02': 'Admin login and query count within tolerance',
 };
 
 export const recoveryHandlers = [

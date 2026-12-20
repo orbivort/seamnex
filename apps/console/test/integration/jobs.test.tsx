@@ -46,7 +46,7 @@ describe('job history', () => {
     fireEvent.click(screen.getByRole('button', { name: 'rollback' }));
 
     await waitFor(() => expect(screen.queryByText('job-1041')).toBeNull());
-    expect(screen.getByText('job-1046')).toBeDefined();
+    expect(screen.getByText('job-1050')).toBeDefined();
   });
 
   it('loads the whole history in one page when the API returns no cursor', async () => {
@@ -63,7 +63,7 @@ describe('job history', () => {
     openAs('R1', '/jobs/job-1041');
     render(<App />);
 
-    expect((await screen.findAllByText('Deploy D01-01 EspoCRM')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Deploy D01-02 Krayin CRM')).length).toBeGreaterThan(0);
     expect(screen.getByRole('list', { name: 'Job steps' })).toBeDefined();
     expect(
       await screen.findByText(
@@ -115,7 +115,7 @@ describe('job history', () => {
   });
 
   it('retries a failed job as a new job', async () => {
-    openAs('R1', '/jobs/job-1045');
+    openAs('R1', '/jobs/job-1049');
     render(<App />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));

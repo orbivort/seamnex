@@ -186,7 +186,7 @@ export function simulateJob(jobId: string): void {
 
   const tick = () => {
     if (cursor >= job.steps.length) {
-      const shouldFail = job.kind === 'upgrade' && job.instanceId === 'inst-people';
+      const shouldFail = job.kind === 'upgrade' && job.instanceId === 'inst-krayin';
       finishJob(job, shouldFail);
       return;
     }

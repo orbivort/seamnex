@@ -24,19 +24,19 @@ describe('deployment shape', () => {
    * declared quotas exceed the disk reservation, so the total has to be visible here.
    */
   it('states the declared volume quotas beside the confirmation', async () => {
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await screen.findByText('Instance identity');
 
-    expect(screen.getByText(/19\.0 GB of quotas/)).toBeDefined();
+    expect(screen.getByText(/10\.0 GB of quotas/)).toBeDefined();
   });
 
   it('says no volume is declared rather than showing a zero total', async () => {
     present(
-      getState().catalog.find((entry) => entry.key === 'D01-01'),
-      'the D01-01 entry',
+      getState().catalog.find((entry) => entry.key === 'D01-02'),
+      'the D01-02 entry',
     ).volumes = [];
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await screen.findByText('Instance identity');
 
@@ -46,7 +46,7 @@ describe('deployment shape', () => {
 
 describe('environment import', () => {
   it('maps pasted values into the declared schema and applies them', async () => {
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await reachEnvironment();
 
@@ -76,14 +76,14 @@ describe('environment import', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: /Apply \d+ value/ }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect((await screen.findByLabelText(/ADMIN_EMAIL/)) as HTMLInputElement).toHaveProperty(
+    expect((await screen.findByLabelText(/^ADMIN_EMAIL\b/)) as HTMLInputElement).toHaveProperty(
       'value',
       'imported-admin@seamnex.local',
     );
   });
 
   it('withholds a secret rather than importing it', async () => {
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await reachEnvironment();
 
@@ -115,7 +115,7 @@ describe('environment import', () => {
       ),
     );
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await reachEnvironment();
 
@@ -130,7 +130,7 @@ describe('environment import', () => {
   });
 
   it('cancels without applying anything', async () => {
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await reachEnvironment();
 
@@ -139,7 +139,7 @@ describe('environment import', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect((screen.getByLabelText(/ADMIN_EMAIL/) as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText(/^ADMIN_EMAIL\b/) as HTMLInputElement).value).toBe('');
   });
 });
 
@@ -149,11 +149,11 @@ describe('environment step controls', () => {
     render(<App />);
     await reachEnvironment();
 
-    expect(await screen.findByRole('checkbox', { name: /LDAP/i })).toBeDefined();
+    expect(await screen.findByRole('checkbox', { name: /data encryption/i })).toBeDefined();
   });
 
   it('renders an enum variable as a select with the declared options', async () => {
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await reachEnvironment();
 
@@ -162,11 +162,11 @@ describe('environment step controls', () => {
   });
 
   it('shows a locked variable as read-only', async () => {
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await reachEnvironment();
 
-    const secret = screen.getByLabelText(/DB_PASSWORD/) as HTMLInputElement;
+    const secret = screen.getByLabelText(/^DB_PASSWORD\b/) as HTMLInputElement;
     expect(secret.disabled).toBe(true);
     expect(secret.type).toBe('password');
   });
@@ -176,11 +176,11 @@ describe('admission', () => {
   it('refuses to decide admission without a capacity measurement', async () => {
     server.use(http.get('/api/v1/capacity', () => HttpResponse.error()));
 
-    openAs('R1', '/deploy/D01-01');
+    openAs('R1', '/deploy/D01-02');
     render(<App />);
     await reachEnvironment();
 
-    fireEvent.change(await screen.findByLabelText(/ADMIN_EMAIL/), {
+    fireEvent.change(await screen.findByLabelText(/^ADMIN_EMAIL\b/), {
       target: { value: 'portal-admin@seamnex.local' },
     });
     await new Promise((resolve) => setTimeout(resolve, 900));

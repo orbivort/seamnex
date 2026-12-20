@@ -6,8 +6,8 @@ function instance(overrides: Partial<Instance>): Instance {
   return {
     id: 'inst-1',
     slug: 'inst-1',
-    entryKey: 'D01-01',
-    product: 'EspoCRM',
+    entryKey: 'D01-02',
+    product: 'Krayin CRM',
     state: 'ready',
     desiredState: 'running',
     ready: true,
@@ -120,7 +120,7 @@ describe('attention queue', () => {
       [],
       posture({
         unverifiedRestores: [
-          { instanceId: 'inst-a', product: 'EspoCRM', lastVerifiedAt: null },
+          { instanceId: 'inst-a', product: 'Krayin CRM', lastVerifiedAt: null },
           {
             instanceId: 'inst-b',
             product: 'Nextcloud Hub',
@@ -131,7 +131,7 @@ describe('attention queue', () => {
     );
 
     expect(items[0]).toMatchObject({ id: 'restore-inst-a', tone: 'caution' });
-    expect(items[0]?.title).toBe('EspoCRM has no verified restore');
+    expect(items[0]?.title).toBe('Krayin CRM has no verified restore');
     expect(items[0]?.detail).toMatch(/no restore drill has passed/i);
     expect(items[1]?.title).toBe('Nextcloud Hub restore evidence is overdue');
     expect(items[1]?.detail).toMatch(/^Last passed /);
@@ -186,8 +186,8 @@ describe('attention queue', () => {
       posture({
         staleMetadata: [
           {
-            entryKey: 'D01-01',
-            product: 'EspoCRM',
+            entryKey: 'D01-02',
+            product: 'Krayin CRM',
             verifiedAt: '2026-01-01T00:00:00.000Z',
             daysOverdue: 3,
           },

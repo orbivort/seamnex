@@ -41,7 +41,7 @@ describe('environment profiles', () => {
     // The production profile's relay host is capped at "profile only" by its declaration.
     expect(await screen.findByText('SMTP_HOST')).toBeDefined();
     expect(screen.getAllByText('Profile only').length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Declared by D01-01/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Declared by D01-02/).length).toBeGreaterThan(0);
   });
 
   it('marks a value the declaration forbids as inert and says why', async () => {

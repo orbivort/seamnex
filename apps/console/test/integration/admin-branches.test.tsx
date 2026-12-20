@@ -49,6 +49,7 @@ describe('user detail edges', () => {
     const member = user('usr-r5-staff-user');
     member.groups = [];
     member.lastLoginAt = null;
+    member.mfaEnrolled = false;
 
     openAs('R1', '/admin/users/usr-r5-staff-user');
     render(<App />);
@@ -56,6 +57,52 @@ describe('user detail edges', () => {
     await screen.findByRole('heading', { name: 'Staff User' });
     expect(screen.getByText('—')).toBeDefined();
     expect(screen.getByText('Never')).toBeDefined();
+    expect(screen.getByText('Not enrolled')).toBeDefined();
+  });
+
+  it('states each entitlement sync state and when it reached the product', async () => {
+    server.use(
+      http.get('/api/v1/admin/users/:id/entitlements', () =>
+        HttpResponse.json({
+          userId: 'usr-r5-staff-user',
+          entitlements: [
+            {
+              instanceId: 'inst-projects',
+              product: 'OpenProject',
+              entryKey: 'D09-01',
+              productRole: 'Project member',
+              syncState: 'applied',
+              appliedAt: '2026-12-19T10:00:00.000Z',
+            },
+            {
+              instanceId: 'inst-krayin',
+              product: 'Krayin CRM',
+              entryKey: 'D01-02',
+              productRole: 'Sales user',
+              syncState: 'pending',
+              appliedAt: null,
+            },
+            {
+              instanceId: 'inst-erp',
+              product: 'ERPNext',
+              entryKey: 'D06-01',
+              productRole: 'ERP user',
+              syncState: 'unsupported',
+              appliedAt: null,
+            },
+          ],
+        }),
+      ),
+    );
+
+    openAs('R1', '/admin/users/usr-r5-staff-user');
+    render(<App />);
+
+    expect(await screen.findByText('applied')).toBeDefined();
+    expect(screen.getByText('pending')).toBeDefined();
+    expect(screen.getByText('unsupported')).toBeDefined();
+    expect(screen.getByText(/^applied /)).toBeDefined();
+    expect(screen.getAllByText('not applied yet')).toHaveLength(2);
   });
 
   it('says disabling revokes nothing when no product entitlement is enumerated', async () => {

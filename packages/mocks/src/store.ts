@@ -208,7 +208,7 @@ function buildBase(): MockState {
   /*
    * The document declares one window in progress, so the base state projects it. Leaving that to a
    * scenario switch would make the status describe the switch instead of the data, and the launcher
-   * would show Metabase as available while its own register says maintenance is running.
+   * would show Redash as available while its own register says maintenance is running.
    */
   for (const window of state.maintenance) {
     if (window.state === 'active' && window.instanceId) {
@@ -296,7 +296,7 @@ export function applyScenario(state: MockState, scenario: Scenario): MockState {
       {
         id: 'banner-maintenance',
         severity: 'info',
-        title: 'Metabase is in a maintenance window',
+        title: 'Redash is in a maintenance window',
         message:
           'Dashboards are read-only while the reporting database is vacuumed. Alerts are suppressed for this instance.',
         active: true,
@@ -308,20 +308,19 @@ export function applyScenario(state: MockState, scenario: Scenario): MockState {
   }
 
   if (scenario === 'policy-exception') {
-    // PE-105 is scoped to D02-01, so the blocked deployment is the Mautic one.
-    const marketing = state.instances.find((instance) => instance.id === 'inst-marketing');
-    if (marketing) {
-      marketing.state = 'failed';
-      marketing.ready = false;
-      marketing.stateReason =
+    // PE-105 is scoped to D01-02, so the blocked deployment is the Krayin CRM one.
+    const krayin = state.instances.find((instance) => instance.id === 'inst-krayin');
+    if (krayin) {
+      krayin.state = 'failed';
+      krayin.ready = false;
+      krayin.stateReason =
         'Policy exception PE-105 is pending second-party approval; the plan is blocked.';
     }
-    const marketingStatus = state.statuses['inst-marketing'];
-    if (marketingStatus) {
-      marketingStatus.state = 'failed';
-      marketingStatus.plainStatus = 'unavailable';
-      marketingStatus.reason =
-        'Deployment blocked by a compose policy exception awaiting approval.';
+    const krayinStatus = state.statuses['inst-krayin'];
+    if (krayinStatus) {
+      krayinStatus.state = 'failed';
+      krayinStatus.plainStatus = 'unavailable';
+      krayinStatus.reason = 'Deployment blocked by a compose policy exception awaiting approval.';
     }
   }
 

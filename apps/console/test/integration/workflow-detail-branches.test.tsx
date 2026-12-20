@@ -50,14 +50,14 @@ describe('workflow canvas', () => {
   it('describes a node that has neither an entry key nor an operation', async () => {
     // Condition and approval nodes are platform steps: they come from no product and call no
     // operation, and the card and the inspector have to say that rather than printing `null`.
-    const workflow = workflowById('wf-won-to-project');
+    const workflow = workflowById('wf-deal-to-project');
     const condition = workflow.nodes.find((node) => node.id === 'node-condition');
     if (!condition) throw new Error('fixture node node-condition is missing');
     condition.operation = null;
 
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     const card = await screen.findByRole('button', { name: /Deal value ≥ €25,000/ });
     expect(within(card).getByText('Built-in step')).toBeDefined();
@@ -74,14 +74,14 @@ describe('workflow canvas', () => {
     // A condition node runs no product operation, so discovery has nothing to answer. The panel used
     // to sit on "reading schema…" for ever — a request that was never sent. It has to say manual
     // entry is in use instead, and name the control for what it changes.
-    const workflow = workflowById('wf-won-to-project');
+    const workflow = workflowById('wf-deal-to-project');
     const condition = workflow.nodes.find((node) => node.id === 'node-condition');
     if (!condition) throw new Error('fixture node node-condition is missing');
     condition.operation = null;
 
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     fireEvent.click(await screen.findByRole('button', { name: /Deal value ≥ €25,000/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Map fields' }));
@@ -98,7 +98,7 @@ describe('workflow canvas', () => {
   it('lists the issues of the selected node with their severity and remediation', async () => {
     // The canvas counts issues per node; the operator has to be able to read them without leaving
     // the canvas, and a warning must not read as an error.
-    const workflow = workflowById('wf-won-to-project');
+    const workflow = workflowById('wf-deal-to-project');
     // Warning first, as the API can return them: the screen has to put the blocking issue on top,
     // because the inspector is a scroller and the reader stops at the first card.
     workflow.validation.issues = [
@@ -116,13 +116,13 @@ describe('workflow canvas', () => {
         severity: 'error',
         code: 'MAPPING_REQUIRED',
         message: 'Required field `budget` is unbound.',
-        remediation: 'Map opportunity.amount onto budget.',
+        remediation: 'Map deal.amount onto budget.',
       },
     ];
 
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     const card = await screen.findByRole('button', { name: /Create work package/ });
     expect(within(card).getByText('2')).toBeDefined();
@@ -130,7 +130,7 @@ describe('workflow canvas', () => {
 
     // The issuance is repeated in the "Activation blocked" list, so both copies are expected.
     expect((await screen.findAllByText('Required field `budget` is unbound.')).length).toBe(2);
-    expect(screen.getAllByText('Map opportunity.amount onto budget.').length).toBe(2);
+    expect(screen.getAllByText('Map deal.amount onto budget.').length).toBe(2);
     expect(
       screen.getAllByText('A write workflow needs an owner acknowledgement.').length,
     ).toBeGreaterThan(0);
@@ -153,9 +153,9 @@ describe('workflow canvas', () => {
   it('opens the workbench with the existing mappings already in the ledger', async () => {
     // A mapping with `transform: null` is a plain copy and has no editor: the ledger shows the two
     // names it maps, and no third column invites the author to invent a transform.
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     fireEvent.click(await screen.findByRole('button', { name: /Create work package/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Map fields' }));
@@ -167,7 +167,7 @@ describe('workflow canvas', () => {
     const targets = within(drawer)
       .getAllByLabelText(/^Target field \d+$/)
       .map((element) => (element as HTMLInputElement).value);
-    expect(sources).toEqual(['opportunity.name', 'opportunity.amount', 'opportunity.closeDate']);
+    expect(sources).toEqual(['deal.name', 'deal.amount', 'deal.expectedCloseDate']);
     expect(targets).toEqual(['subject', 'budget', 'dueDate']);
     expect(within(drawer).queryAllByLabelText(/transform/i).length).toBe(0);
   });
@@ -175,15 +175,15 @@ describe('workflow canvas', () => {
   it('draws no connector for an edge whose target no longer exists', async () => {
     // A stale edge is a data defect, not a reason to blank the canvas: the remaining connectors are
     // drawn and the header still reports the definition it was given.
-    const workflow = workflowById('wf-won-to-project');
+    const workflow = workflowById('wf-deal-to-project');
     workflow.edges = [
       ...workflow.edges,
       { id: 'e-stale', source: 'node-notify', target: 'node-deleted', mappings: [] },
     ];
 
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     const { container } = render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     expect(await screen.findByText('4 nodes · 4 connections')).toBeDefined();
     expect(container.querySelectorAll('path[marker-end]').length).toBe(3);
@@ -193,9 +193,9 @@ describe('workflow canvas', () => {
 describe('workflow run history', () => {
   it('reloads the run history on demand', async () => {
     // The list is a snapshot; Refresh is how an operator asks for the runs recorded since.
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     const panel = await openRunsTab();
     expect((await within(panel).findAllByText(/^run-\d+/)).length).toBeGreaterThan(0);
@@ -213,9 +213,9 @@ describe('workflow run history', () => {
     // operator the workflow never ran.
     server.use(http.get('/api/v1/workflows/:id/runs', () => HttpResponse.error()));
 
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     const panel = await openRunsTab();
     expect(await within(panel).findByText('The platform API could not be reached')).toBeDefined();
@@ -231,9 +231,9 @@ describe('workflow run history', () => {
       ),
     );
 
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     const panel = await openRunsTab();
     fireEvent.click(await firstRowAction(panel, 'Inspect'));
@@ -245,9 +245,9 @@ describe('workflow run history', () => {
   it('closes the run drawer and keeps the history behind it', async () => {
     // Inspecting a run is a selection, not a navigation, so dismissing it must return to the list
     // rather than to an empty tab.
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     const panel = await openRunsTab();
     fireEvent.click(await firstRowAction(panel, 'Inspect'));
@@ -295,9 +295,9 @@ describe('workflow run history', () => {
       },
     ];
 
-    openAs('R1', '/workflows/wf-won-to-project');
+    openAs('R1', '/workflows/wf-deal-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won opportunity → project kickoff' });
+    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
 
     const panel = await openRunsTab();
     fireEvent.click(await firstRowAction(panel, 'Inspect'));
@@ -316,7 +316,7 @@ describe('workflow run history', () => {
     // node are read.
     openAs('R1', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Lead captured → CRM contact' });
+    await screen.findByRole('heading', { name: 'Marketing-qualified lead → ERPNext sales order' });
 
     const panel = await openRunsTab();
     fireEvent.click(await firstRowAction(panel, 'Inspect'));
@@ -324,12 +324,12 @@ describe('workflow run history', () => {
     const drawer = await screen.findByRole('dialog');
     expect(
       await within(drawer).findByText(
-        'Contact creation failed for 3 leads; idempotency keys retained for replay.',
+        'Sales order creation failed for 3 leads; idempotency keys retained for replay.',
       ),
     ).toBeDefined();
     expect(
       within(drawer).getByText(
-        'HTTP 429 from EspoCRM after 3 bounded retries; rate limit is 60 requests/minute.',
+        'HTTP 429 from ERPNext after 3 bounded retries; rate limit is 60 requests/minute.',
       ),
     ).toBeDefined();
   });
@@ -339,7 +339,7 @@ describe('workflow run history', () => {
     // with the same key and no provenance read as a duplicate execution.
     openAs('R1', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Lead captured → CRM contact' });
+    await screen.findByRole('heading', { name: 'Marketing-qualified lead → ERPNext sales order' });
 
     const panel = await openRunsTab();
     const rows = (await within(panel).findAllByRole('button', { name: 'Inspect' })).length;
@@ -372,24 +372,24 @@ describe('field mapping workbench', () => {
 
     openAs('R1', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Lead captured → CRM contact' });
+    await screen.findByRole('heading', { name: 'Marketing-qualified lead → ERPNext sales order' });
 
-    fireEvent.click(await screen.findByRole('button', { name: /Create contact/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Create sales order/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Map fields' }));
 
     const drawer = await screen.findByRole('dialog');
     fireEvent.change(within(drawer).getByLabelText('Sample item JSON'), {
       target: {
         value: JSON.stringify({
-          lead: { email: 'ops@northwind.example', consentSource: 'webinar' },
+          lead: { country: 'DE' },
         }),
       },
     });
 
     // Picking a field is one click: the source path no longer has to be recalled as JSON path syntax.
-    fireEvent.click(await within(drawer).findByRole('checkbox', { name: /lead\.email/ }));
-    fireEvent.change(within(drawer).getByLabelText('Target field 2'), {
-      target: { value: 'emailAddress' },
+    fireEvent.click(await within(drawer).findByRole('checkbox', { name: /lead\.country/ }));
+    fireEvent.change(within(drawer).getByLabelText('Target field 4'), {
+      target: { value: 'country' },
     });
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Save mapping' }));
@@ -402,15 +402,29 @@ describe('field mapping workbench', () => {
       body: {
         mappings: [
           {
-            from: 'lead.consentSource',
-            to: 'consentSource',
-            transform: null,
+            from: 'lead.company',
+            to: 'customer',
+            transform: 'trim',
             required: false,
             defaultValue: null,
           },
           {
             from: 'lead.email',
-            to: 'emailAddress',
+            to: 'contact_email',
+            transform: 'lower',
+            required: false,
+            defaultValue: null,
+          },
+          {
+            from: 'lead.consentSource',
+            to: 'source',
+            transform: 'text',
+            required: false,
+            defaultValue: null,
+          },
+          {
+            from: 'lead.country',
+            to: 'country',
             transform: null,
             required: false,
             defaultValue: null,
@@ -419,7 +433,7 @@ describe('field mapping workbench', () => {
       },
     });
     // Announced twice on purpose: once to assistive technology, once on screen.
-    expect((await within(drawer).findAllByText('2 mappings saved.')).length).toBe(2);
+    expect((await within(drawer).findAllByText('4 mappings saved.')).length).toBe(2);
   });
 
   it('offers manual entry when the product publishes no schema', async () => {
@@ -429,8 +443,8 @@ describe('field mapping workbench', () => {
       http.get('/api/v1/workflows/:id/nodes/:nodeId/fields', () =>
         HttpResponse.json({
           nodeId: 'lead-create',
-          entryKey: 'D01-01',
-          operation: 'contacts.write',
+          entryKey: 'D06-01',
+          operation: 'sales-order.write',
           status: 'unsupported',
           fields: [],
           fetchedAt: new Date().toISOString(),
@@ -441,8 +455,8 @@ describe('field mapping workbench', () => {
 
     openAs('R1', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Lead captured → CRM contact' });
-    fireEvent.click(await screen.findByRole('button', { name: /Create contact/ }));
+    await screen.findByRole('heading', { name: 'Marketing-qualified lead → ERPNext sales order' });
+    fireEvent.click(await screen.findByRole('button', { name: /Create sales order/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Map fields' }));
 
     const drawer = await screen.findByRole('dialog');
@@ -455,9 +469,9 @@ describe('field mapping workbench', () => {
     // readable to them — with no editor, no save, and no author-only field/sample read.
     openAs('R2', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Lead captured → CRM contact' });
+    await screen.findByRole('heading', { name: 'Marketing-qualified lead → ERPNext sales order' });
 
-    fireEvent.click(await screen.findByRole('button', { name: /Create contact/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Create sales order/ }));
 
     expect(await screen.findByText(/editing needs the workflow author/)).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Map fields' })).toBeNull();
@@ -467,7 +481,7 @@ describe('field mapping workbench', () => {
 
     // The rows are there, as text rather than inputs.
     expect(await within(drawer).findByText('lead.consentSource')).toBeDefined();
-    expect(within(drawer).getByText('consentSource')).toBeDefined();
+    expect(within(drawer).getByText('source')).toBeDefined();
     expect(within(drawer).queryByRole('button', { name: 'Save mapping' })).toBeNull();
     expect(within(drawer).queryByLabelText('Sample item JSON')).toBeNull();
     expect(within(drawer).getByText('Request body preview')).toBeDefined();
@@ -489,7 +503,7 @@ describe('workspace validation summary', () => {
           nodeId: workflow.nodes[1]?.id ?? null,
           severity: 'warning',
           code: 'EMPTY_MAPPINGS',
-          message: 'Node "Create contact" maps no fields, so it posts an empty body to D01-01.',
+          message: 'Node "Create sales order" maps no fields, so it posts an empty body to D06-01.',
           remediation: 'Map at least one field before running.',
         },
       ],
@@ -497,10 +511,10 @@ describe('workspace validation summary', () => {
 
     openAs('R1', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Lead captured → CRM contact' });
+    await screen.findByRole('heading', { name: 'Marketing-qualified lead → ERPNext sales order' });
 
     expect(await screen.findByText('Activation is available, with 1 warning')).toBeDefined();
-    expect(screen.getByText(/posts an empty body to D01-01/)).toBeDefined();
+    expect(screen.getByText(/posts an empty body to D06-01/)).toBeDefined();
     expect(screen.getByRole('button', { name: 'Activate' }).hasAttribute('disabled')).toBe(false);
   });
 

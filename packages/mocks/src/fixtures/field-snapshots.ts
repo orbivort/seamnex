@@ -11,18 +11,18 @@ export type FieldFixture = {
  * What the mock server answers for `GET /workflows/:id/nodes/:nodeId/fields`.
  *
  * The point of the fixture is the three-way answer the console has to render: a product that
- * publishes a schema (EspoCRM, OpenProject), one that does not (Mautic, OrangeHRM), and an operation
+ * publishes a schema (Atomic CRM, OpenProject), one that does not (Mautic, OrangeHRM), and an operation
  * the fixture has no adapter for. A demo that only ever showed `available` would hide the fallback
  * path.
  */
-const ESPO_CONTACT: readonly FieldDescriptor[] = [
-  { name: 'firstName', label: 'First name', type: 'string', required: false },
-  { name: 'lastName', label: 'Last name', type: 'string', required: true },
-  { name: 'emailAddress', label: 'Email', type: 'string', required: true },
-  { name: 'phoneNumber', label: 'Phone', type: 'string', required: false },
+const ATOMIC_CONTACT: readonly FieldDescriptor[] = [
+  { name: 'firstname', label: 'First name', type: 'string', required: false },
+  { name: 'lastname', label: 'Last name', type: 'string', required: true },
+  { name: 'email', label: 'Email', type: 'string', required: true },
+  { name: 'phone', label: 'Phone', type: 'string', required: false },
   { name: 'title', label: 'Title', type: 'string', required: false },
-  { name: 'accountId', label: 'Account', type: 'string', required: false },
-  { name: 'consentSource', label: 'Consent source', type: 'string', required: false },
+  { name: 'company', label: 'Company', type: 'string', required: false },
+  { name: 'tags', label: 'Tags', type: 'string', required: false },
   { name: 'description', label: 'Description', type: 'string', required: false },
 ];
 
@@ -36,8 +36,8 @@ const WORK_PACKAGE: readonly FieldDescriptor[] = [
 ];
 
 export function fieldFixture(entryKey: string | null, operation: string | null): FieldFixture {
-  if (entryKey === 'D01-01' && operation?.startsWith('contacts.')) {
-    return { status: 'available', fields: ESPO_CONTACT, detail: null };
+  if (entryKey === 'D01-03' && operation?.startsWith('contacts.')) {
+    return { status: 'available', fields: ATOMIC_CONTACT, detail: null };
   }
   if (entryKey === 'D09-01' && operation?.startsWith('work_packages.')) {
     return { status: 'available', fields: WORK_PACKAGE, detail: null };

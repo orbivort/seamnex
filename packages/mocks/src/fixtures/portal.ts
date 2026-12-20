@@ -75,7 +75,12 @@ const IDENTITIES: Record<PlatformRole, Omit<Me, 'roles' | 'primaryRole'>> = {
     mfaMethod: 'TOTP authenticator',
     sessionExpiresAt: SESSION_EXPIRES,
     identitySyncedAt: SYNCED_AT,
-    groups: ['products-crm-admins', 'domain-revenue-owners', 'all-staff'],
+    groups: [
+      'products-crm-admins',
+      'products-atomic-crm-admins',
+      'domain-revenue-owners',
+      'all-staff',
+    ],
   },
   R5: {
     id: 'usr-r5-staff-user',
@@ -138,8 +143,8 @@ const ROLE_SCOPES: Record<PlatformRole, Me['roles']> = {
     {
       role: 'R4',
       scopeType: 'instance',
-      scopeId: 'inst-crm',
-      scopeLabel: 'D01-01 EspoCRM',
+      scopeId: 'inst-krayin',
+      scopeLabel: 'D01-02 Krayin CRM',
       source: 'group /products/crm-admins',
       expiresAt: null,
     },
@@ -147,7 +152,7 @@ const ROLE_SCOPES: Record<PlatformRole, Me['roles']> = {
       role: 'R5',
       scopeType: 'instance',
       scopeId: 'inst-insights',
-      scopeLabel: 'D11-01 Metabase',
+      scopeLabel: 'D11-02 Redash',
       source: 'group /all-staff',
       expiresAt: null,
     },
@@ -184,9 +189,9 @@ export const ME_BY_ROLE: Record<PlatformRole, Me> = Object.fromEntries(
 const ENTITLED: Record<PlatformRole, string[]> = {
   R1: INSTANCES.map((instance) => instance.id),
   R2: INSTANCES.map((instance) => instance.id),
-  R3: ['inst-crm', 'inst-marketing', 'inst-projects', 'inst-insights'],
-  R4: ['inst-crm', 'inst-marketing', 'inst-projects', 'inst-insights'],
-  R5: ['inst-crm', 'inst-projects', 'inst-insights'],
+  R3: ['inst-krayin', 'inst-atomic', 'inst-marketing', 'inst-projects', 'inst-insights'],
+  R4: ['inst-krayin', 'inst-atomic', 'inst-marketing', 'inst-projects', 'inst-insights'],
+  R5: ['inst-krayin', 'inst-projects', 'inst-insights'],
   R6: ['inst-projects'],
 };
 
@@ -232,7 +237,8 @@ function tileFor(role: PlatformRole, instance: Instance, status: PlainStatus): L
   const guaranteeClass = entry?.guaranteeClass ?? 'fa_gate';
   // The fixture set has no forward-auth or IdP-client model, so the sign-in shape follows the
   // guarantee class exactly as the API computes it for a fully provisioned instance.
-  const ssoState = guaranteeClass === 'fa_gate' ? 'sign_in_required' : 'sso';
+  const gate = guaranteeClass === 'fa_gate';
+  const ssoState = gate ? 'sign_in_required' : 'sso';
   return {
     instanceId: instance.id,
     entryKey: instance.entryKey,
@@ -266,9 +272,9 @@ function tileFor(role: PlatformRole, instance: Instance, status: PlainStatus): L
     maintenanceTitle: instance.maintenance?.title ?? null,
     lastVerifiedAt: instance.observedAt,
     badge: BADGE[role],
-    // The fixture set models no relay mapping (the posture fixture says the same), so every gated
-    // tile keeps the outside-credential claim rather than inventing a platform-managed one.
-    relayState: 'unavailable',
+    // The opt-in sign-in relay carries every gated deployment, so a gated tile reports ready while a
+    // native deployment needs no relay at all.
+    relayState: gate ? 'ready' : 'unavailable',
   };
 }
 
@@ -369,9 +375,9 @@ export const STATUS_BANNERS: StatusBanner[] = [
   {
     id: 'banner-1',
     severity: 'info',
-    title: 'Planned maintenance: Metabase',
+    title: 'Planned maintenance: Redash',
     message:
-      'Reporting dashboards are read-only while the database is vacuumed. Metabase is unavailable for about two hours; no data is at risk.',
+      'Reporting dashboards are read-only while the reporting database is vacuumed. Redash is unavailable for about two hours; no data is at risk.',
     active: true,
     updatedAt: at(-30),
     windowId: 'mw-441',
