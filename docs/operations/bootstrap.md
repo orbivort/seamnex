@@ -75,7 +75,7 @@ refuses to start and prints the three lines to change (`https`, `8443`, `interna
 same pair in its first log line — `productUrl` and `edgeTlsMode` — so a deployment can be checked
 without opening a browser.
 
-The observability profile (Grafana 3000, Prometheus 9090, Alertmanager 9093, Loki 3100) is off unless
+The observability profile (Prometheus 9090, Alertmanager 9093, VictoriaLogs 9428) is off unless
 started with `--profile observability`.
 
 ## Time budget

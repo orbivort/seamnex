@@ -152,10 +152,16 @@ x-api-environment: &api-environment
   SEAMNEX_PROMETHEUS_TARGETS_DIR: /var/lib/seamnex/prometheus-targets
   SEAMNEX_PROMETHEUS_SCRAPE_TARGET: ${SEAMNEX_PROMETHEUS_SCRAPE_TARGET:-api:8080}
   SEAMNEX_PROMETHEUS_URL: ${SEAMNEX_PROMETHEUS_URL:-http://prometheus:9090}
-  # FR-4.6. Pointing at the in-network Loki is what makes the platform log query real; with the
-  # `observability` profile down the query answers 503 and the console says so, rather than showing
-  # an empty log that reads as "the product is quiet".
-  SEAMNEX_LOKI_URL: ${SEAMNEX_LOKI_URL:-http://loki:3100}
+  # FR-4.6. Pointing at the in-network VictoriaLogs is what makes the platform log query real; with
+  # the `observability` profile down the query answers 503 and the console says so, rather than
+  # showing an empty log that reads as "the product is quiet". VictoriaLogs joins `seamnex-control`
+  # as well as `seamnex-obs`, which is what makes this address resolvable from the API role.
+  SEAMNEX_VICTORIALOGS_URL: ${SEAMNEX_VICTORIALOGS_URL:-http://victoria-logs:9428}
+  # NFR-6.7 / AC-45: forwarded so the API's retention figure and query caps match the store, rather
+  # than leaving the compose defaults as a second, silent source of truth.
+  SEAMNEX_OBSERVABILITY_RETENTION_DAYS: ${SEAMNEX_OBSERVABILITY_RETENTION_DAYS:-30}
+  SEAMNEX_LOG_QUERY_MAX_MINUTES: ${SEAMNEX_LOG_QUERY_MAX_MINUTES:-1440}
+  SEAMNEX_LOG_QUERY_MAX_LINES: ${SEAMNEX_LOG_QUERY_MAX_LINES:-500}
   # The edge joins each instance network when a route is published, so `http://<slug>:<port>` in the
   # router resolves. The name is the compose container name, which is stable for this file.
   SEAMNEX_EDGE_CONTAINER: ${SEAMNEX_EDGE_CONTAINER:-seamnex-dev-traefik-1}
@@ -326,8 +332,7 @@ volumes:
   pgdata:
   redisdata:
   s3data:
-  grafanadata:
-  lokidata:
+  victorialogsdata:
   promdata:
   # The edge's ACME store (`acme.json`). Losing it forces re-issue on the next start rather than
   # losing a route, but a restore that cannot re-issue during an outage keeps the old file, so it is
@@ -1119,23 +1124,22 @@ services:
     logging: *default-logging
     restart: unless-stopped
 
-  loki:
-    image: grafana/loki:3.7.10@sha256:b43c257ccfc925d4a50b8717cac61a3b51df8c48d01847936057e5c4075a24a7
+  victoria-logs:
+    # Apache-2.0 single-node log store accepting Alloy's Loki push payload (ADR-BE-48). The image is
+    # distroless, so there is no shell or HTTP client for an in-container probe.
+    image: victoriametrics/victoria-logs:v1.56.0@sha256:66f069eca6c23ac2480e4344df62e70875834d90659d54897ab8ab46380ab673
     profiles: [observability]
-    command: ['-config.file=/etc/loki/loki-config.yml']
+    command:
+      - -storageDataPath=/var/lib/victoria-logs
+      # Retention honesty (NFR-6.7): the same value the API reports is what enforces the window.
+      - -retentionPeriod=${SEAMNEX_OBSERVABILITY_RETENTION_DAYS:-30}d
+      - -httpListenAddr=:9428
     ports:
-      - '127.0.0.1:3100:3100'
+      - '127.0.0.1:9428:9428'
     volumes:
-      - ./observability/loki-config.yml:/etc/loki/loki-config.yml:ro
-      - lokidata:/loki
-    networks: [seamnex-obs]
-    healthcheck:
-      # /ready stays 503 until the ingester ring is up, so this is a real readiness gate for Alloy.
-      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3100/ready >/dev/null 2>&1 || exit 1']
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 30s
+      - victorialogsdata:/var/lib/victoria-logs
+    # `seamnex-control` for the API's query, `seamnex-obs` for Alloy's push.
+    networks: [seamnex-control, seamnex-obs]
     stop_grace_period: 30s
     security_opt: [no-new-privileges:true]
     logging: *default-logging
@@ -1153,40 +1157,10 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks: [seamnex-obs]
     depends_on:
-      loki:
-        # Start only once Loki can accept pushes; a collector that boots first logs a burst of
-        # failed sends that look like a platform fault.
-        condition: service_healthy
-    security_opt: [no-new-privileges:true]
-    logging: *default-logging
-    restart: unless-stopped
-
-  grafana:
-    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
-    profiles: [observability]
-    environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
-      GF_USERS_ALLOW_SIGN_UP: 'false'
-      GF_AUTH_ANONYMOUS_ENABLED: 'false'
-    ports:
-      - '127.0.0.1:3000:3000'
-    volumes:
-      - grafanadata:/var/lib/grafana
-      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
-    networks: [seamnex-obs]
-    depends_on:
-      prometheus:
-        condition: service_healthy
-      loki:
-        condition: service_healthy
-    healthcheck:
-      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/api/health >/dev/null 2>&1 || exit 1']
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 20s
-    stop_grace_period: 20s
+      victoria-logs:
+        # Distroless store has no in-container probe; gate on start and let the writer retry while
+        # the store warms up instead of claiming a readiness signal the image cannot give.
+        condition: service_started
     security_opt: [no-new-privileges:true]
     logging: *default-logging
     restart: unless-stopped

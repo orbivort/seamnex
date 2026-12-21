@@ -737,8 +737,8 @@ const DECLARED_OPERATIONS: readonly DeclaredOperation[] = [
   }),
   /**
    * FR-2.6 / AC-45 — what the platform observes about this instance, without an operator opening
-   * Grafana by hand: the entry's dashboard/rule profile, the scrape target's state, and whether the
-   * log store can answer a per-instance query.
+   * external observability tooling by hand: the entry's dashboard/rule profile, the scrape
+   * target's state, and whether the log store can answer a per-instance query.
    */
   op({
     method: 'GET',

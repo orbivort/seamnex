@@ -272,13 +272,6 @@ export function checkProductionEnv(env) {
     }
   }
 
-  if (PLACEHOLDER.test(value('GRAFANA_ADMIN_PASSWORD'))) {
-    warn(
-      'GRAFANA_ADMIN_PASSWORD still holds the example placeholder; only the observability profile ' +
-        'reads it, and it refuses to start with that value.',
-    );
-  }
-
   return { problems, warnings };
 }
 

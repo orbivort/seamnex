@@ -36,7 +36,7 @@ reachable from the internet as well as 443.
 | Docker       | Engine with **Compose v2**. Docker Desktop is a development host, not this.                                                |
 | age          | The `age` package (`age-keygen`), for step 2. The API image carries `age` for the container side.                          |
 | git          | For the checkout, `git fetch --tags` on update, and the build identity in step 3.                                          |
-| Resources    | 4 vCPU, 8 GB RAM, 60 GB free. Two images, 22 services (27 with `--profile observability`); the declared limits sum higher. |
+| Resources    | 4 vCPU, 8 GB RAM, 60 GB free. Two images, 22 services (26 with `--profile observability`); the declared limits sum higher. |
 | DNS          | `A`/`AAAA` for `app.<domain>` and `auth.<domain>`, plus `*.<domain>` for products. All point at this host.                 |
 | Ports        | 80 and 443 open inbound from the internet. 5432, 8025 and 8082 bind loopback only.                                         |
 | Network      | Outbound 443 for image pulls, packages, ACME and the catalogue source (`github.com` by default).                           |
@@ -66,18 +66,20 @@ edit it; the next run overwrites it. The development users file is never rendere
 
 ## Ports
 
-| Port | Service                            | Reachable from                      |
-| ---- | ---------------------------------- | ----------------------------------- |
-| 80   | Edge (ACME challenge, redirect)    | the internet                        |
-| 443  | Edge (console, API, IdP, products) | the internet                        |
-| 5432 | PostgreSQL                         | loopback (dump/restore helper)      |
-| 8025 | Mailpit                            | loopback (the notification sink)    |
-| 8082 | Keycloak admin console             | loopback (through an SSH tunnel)    |
-| 3000 | Grafana                            | loopback, `--profile observability` |
+| Port | Service                            | Reachable from                   |
+| ---- | ---------------------------------- | -------------------------------- |
+| 80   | Edge (ACME challenge, redirect)    | the internet                     |
+| 443  | Edge (console, API, IdP, products) | the internet                     |
+| 5432 | PostgreSQL                         | loopback (dump/restore helper)   |
+| 8025 | Mailpit                            | loopback (the notification sink) |
+| 8082 | Keycloak admin console             | loopback (through an SSH tunnel) |
 
-Everything else is reached on the `seamnex-control` network and publishes nothing. Prometheus
-publishes no port even with the profile: Grafana reads it over `seamnex-obs`, and
-`pnpm prod:stack exec prometheus wget -qO- http://127.0.0.1:9090/-/healthy` is the local probe.
+Everything else is reached on the `seamnex-control` network and publishes nothing. Prometheus and
+VictoriaLogs publish no port even with the profile: the API reaches VictoriaLogs over
+`seamnex-control`, Alloy pushes to it over `seamnex-obs`, and
+`pnpm prod:stack exec prometheus wget -qO- http://127.0.0.1:9090/-/healthy` and
+`pnpm prod:stack exec prometheus wget -qO- http://victoria-logs:9428/health` are the local probes
+(the VictoriaLogs image is distroless, so the probe runs from a container that has `wget`).
 
 ## Time budget
 
@@ -280,16 +282,16 @@ the public name is unreachable. Then the four facts the command cannot see:
 
 ## Day-2 operations
 
-| Task                      | Command                                                                 |
-| ------------------------- | ----------------------------------------------------------------------- |
-| Start or converge         | `pnpm prod:stack`                                                       |
-| Stop (keeps volumes)      | `pnpm prod:stack:down`                                                  |
-| Follow logs               | `pnpm prod:stack:logs <service>`                                        |
-| Reconcile Keycloak client | `SEAMNEX_STACK=production pnpm kc:admin`                                |
-| Verify                    | `pnpm bootstrap:production:check`                                       |
-| Observability             | `pnpm prod:stack --profile observability` (Grafana on `127.0.0.1:3000`) |
-| Refresh advisories        | `pnpm scan:db:update` (weekly; a stale cache blocks deployments)        |
-| Update                    | check out the tag, rebuild the two images, then re-run the bootstrap    |
+| Task                      | Command                                                                                   |
+| ------------------------- | ----------------------------------------------------------------------------------------- |
+| Start or converge         | `pnpm prod:stack`                                                                         |
+| Stop (keeps volumes)      | `pnpm prod:stack:down`                                                                    |
+| Follow logs               | `pnpm prod:stack:logs <service>`                                                          |
+| Reconcile Keycloak client | `SEAMNEX_STACK=production pnpm kc:admin`                                                  |
+| Verify                    | `pnpm bootstrap:production:check`                                                         |
+| Observability             | `pnpm prod:stack --profile observability` (VictoriaLogs + Prometheus, no published ports) |
+| Refresh advisories        | `pnpm scan:db:update` (weekly; a stale cache blocks deployments)                          |
+| Update                    | check out the tag, rebuild the two images, then re-run the bootstrap                      |
 
 An update is three steps, and the rebuild is not optional: compose builds only when `seamnex-api`
 and `seamnex-web` are absent, and `pull_policy: never` keeps an existing tag, so a re-run alone

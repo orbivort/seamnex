@@ -11,8 +11,8 @@ import { APP_CONFIG } from '../../config/config.module';
 import type { AppConfig } from '../../config/config';
 import { PG_POOL } from '../../database/database.module';
 import { AppError } from '../../common/problem/app-error';
-import { maskText } from '../../common/logging/masking';
 import { INSTANCE_METRICS, renderExposition } from './observability.exposition';
+import { buildVictoriaLogsQuery, parseVictoriaLogsLines } from './observability.logstore';
 import {
   publishedTargetIds,
   removeTarget,
@@ -56,8 +56,9 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
  *     `file_sd` directory, and it removes targets whose instance no longer exists, so a deleted
  *     instance cannot leave Prometheus scraping a 404.
  *   - **a log query is a platform path.** Before this, "queryable per instance" meant an operator
- *     opening Grafana by hand. The API proxies Loki with a UUID-validated selector and masks every
- *     line before it leaves the process, because a log line is where a secret ends up by accident.
+ *     opening an external dashboard by hand. The API queries VictoriaLogs with a UUID-validated
+ *     selector and masks every line before it leaves the process, because a log line is where a
+ *     secret ends up by accident.
  */
 @Injectable()
 export class PostgresObservabilityService implements ObservabilityService {
@@ -211,11 +212,11 @@ export class PostgresObservabilityService implements ObservabilityService {
   }
 
   /**
-   * FR-4.6 / AC-45 — one instance's logs through the platform, not through Grafana.
+   * FR-4.6 / AC-45 — one instance's logs through the platform, not through external dashboards.
    *
    * The selector is built from a validated UUID, never from caller text. The caller's filter is
-   * length-capped and applied as a **line filter** (`|=`, literal contains), so it cannot widen the
-   * selector or escape into PromQL/LogQL syntax. Every returned line is masked.
+   * length-capped and applied as a **literal substring filter** (`*"..."*`) on the message, so it
+   * cannot widen the selector or escape into LogsQL syntax. Every returned line is masked.
    */
   async logs(
     instanceId: string,
@@ -223,8 +224,8 @@ export class PostgresObservabilityService implements ObservabilityService {
   ): Promise<InstanceLogs> {
     const instance = await this.instance(instanceId);
     const retentionDays = this.config.SEAMNEX_OBSERVABILITY_RETENTION_DAYS;
-    const loki = this.config.SEAMNEX_LOKI_URL;
-    if (loki.length === 0) {
+    const store = this.config.SEAMNEX_VICTORIALOGS_URL;
+    if (store.length === 0) {
       return {
         instanceId: instance.id,
         source: 'none',
@@ -238,26 +239,27 @@ export class PostgresObservabilityService implements ObservabilityService {
 
     const sinceMinutes = clamp(query.sinceMinutes, 1, this.config.SEAMNEX_LOG_QUERY_MAX_MINUTES);
     const limit = clamp(query.limit, 1, this.config.SEAMNEX_LOG_QUERY_MAX_LINES);
-    const selector = `{instance="${instance.id}"}${lineFilter(query.filter)}`;
-
-    const end = Date.now();
-    const start = end - sinceMinutes * 60_000;
-    const params = new URLSearchParams({
-      query: selector,
-      start: `${start}000000`,
-      end: `${end}000000`,
-      limit: String(limit),
-      direction: 'backward',
+    const params = buildVictoriaLogsQuery({
+      instanceId: instance.id,
+      sinceMinutes,
+      limit,
+      filter: query.filter,
     });
+    const base = store.replace(/\/+$/, '');
 
-    let payload: unknown;
+    let payload: string;
     try {
-      const response = await fetch(`${loki}/loki/api/v1/query_range?${params.toString()}`, {
-        headers: { accept: 'application/json' },
+      const response = await fetch(`${base}/select/logsql/query`, {
+        method: 'POST',
+        headers: {
+          accept: 'application/json',
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+        body: params.toString(),
         signal: AbortSignal.timeout(5_000),
       });
       if (!response.ok) throw new Error(`log store answered ${response.status}`);
-      payload = await response.json();
+      payload = await response.text();
     } catch (error) {
       this.logger.warn(
         `log query for ${instance.id} failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -271,10 +273,10 @@ export class PostgresObservabilityService implements ObservabilityService {
       });
     }
 
-    const lines = parseLokiStreams(payload).slice(-limit);
+    const lines = parseVictoriaLogsLines(payload).slice(-limit);
     return {
       instanceId: instance.id,
-      source: 'loki',
+      source: 'victorialogs',
       lines,
       retentionDays,
       truncated: lines.length >= limit,
@@ -432,7 +434,7 @@ export class PostgresObservabilityService implements ObservabilityService {
 
   private logAccess(): ObservabilityReport['logs'] {
     const retentionDays = this.config.SEAMNEX_OBSERVABILITY_RETENTION_DAYS;
-    if (this.config.SEAMNEX_LOKI_URL.length === 0) {
+    if (this.config.SEAMNEX_VICTORIALOGS_URL.length === 0) {
       return {
         available: false,
         source: 'none',
@@ -442,7 +444,7 @@ export class PostgresObservabilityService implements ObservabilityService {
     }
     return {
       available: true,
-      source: 'loki',
+      source: 'victorialogs',
       retentionDays,
       detail: `Queryable per instance through the platform for ${retentionDays} days.`,
     };
@@ -460,68 +462,4 @@ function notFound(instanceId: string): AppError {
 function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
   return Math.min(max, Math.max(min, Math.round(value)));
-}
-
-/**
- * A caller's search text as a LogQL line filter.
- *
- * `|=` is a literal substring match, so the worst a value can do is match nothing. Quotes and
- * backslashes are escaped because they would otherwise terminate the string early.
- */
-function lineFilter(filter: string | undefined): string {
-  const value = filter?.trim().slice(0, 200) ?? '';
-  if (value.length === 0) return '';
-  const escaped = value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-  return ` |= "${escaped}"`;
-}
-
-type LokiEntry = {
-  ts: string;
-  line: string;
-  stream: 'stdout' | 'stderr';
-  container: string | null;
-};
-
-/** Loki's `streams` result → chronological lines. Unknown shapes are skipped, not guessed at. */
-function parseLokiStreams(payload: unknown): LokiEntry[] {
-  const streams = readPath(payload, ['data', 'result']);
-  if (!Array.isArray(streams)) return [];
-
-  const entries: LokiEntry[] = [];
-  for (const stream of streams) {
-    const values = readPath(stream, ['values']);
-    if (!Array.isArray(values)) continue;
-    const container = stringOrNull(readPath(stream, ['stream', 'container']));
-    const kind = stringOrNull(readPath(stream, ['stream', 'stream']));
-    for (const value of values) {
-      if (!Array.isArray(value) || value.length < 2) continue;
-      const nanos = String(value[0]);
-      const line = String(value[1] ?? '');
-      // Loki stamps nanoseconds; JS dates are milliseconds, so the first 13 digits are the instant.
-      const millis = Number(nanos.slice(0, 13));
-      if (!Number.isFinite(millis)) continue;
-      entries.push({
-        ts: new Date(millis).toISOString(),
-        line: maskText(line),
-        // The collector writes the Docker stream as a label; guessing from the line's text would
-        // mislabel every message that merely mentions "stderr".
-        stream: kind === 'stderr' ? 'stderr' : 'stdout',
-        container,
-      });
-    }
-  }
-  return entries.sort((left, right) => left.ts.localeCompare(right.ts));
-}
-
-function readPath(value: unknown, path: readonly string[]): unknown {
-  let current = value;
-  for (const key of path) {
-    if (typeof current !== 'object' || current === null) return undefined;
-    current = (current as Record<string, unknown>)[key];
-  }
-  return current;
-}
-
-function stringOrNull(value: unknown): string | null {
-  return typeof value === 'string' && value.length > 0 ? value : null;
 }

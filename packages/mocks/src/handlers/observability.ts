@@ -75,7 +75,7 @@ function reportFor(instanceId: string): ObservabilityReport | null {
     },
     logs: {
       available: true,
-      source: 'loki',
+      source: 'victorialogs',
       retentionDays: 30,
       detail: 'Queryable per instance through the platform for 30 days.',
     },
@@ -124,7 +124,7 @@ function logsFor(instanceId: string, limit: number, filter: string): InstanceLog
     .slice(-limit);
   return {
     instanceId,
-    source: 'loki',
+    source: 'victorialogs',
     lines,
     retentionDays: 30,
     truncated: lines.length >= limit,

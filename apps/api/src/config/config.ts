@@ -242,11 +242,11 @@ const EnvironmentSchema = z
     /** `host:port` Prometheus uses to reach this API. */
     SEAMNEX_PROMETHEUS_SCRAPE_TARGET: z.string().min(1).default('seamnex-api:8080'),
     SEAMNEX_PROMETHEUS_URL: z.string().default(''),
-    /** Loki's base URL. Empty means only the live container stream is available. */
-    SEAMNEX_LOKI_URL: z.string().default(''),
+    /** VictoriaLogs base URL. Empty means only the live container stream is available. */
+    SEAMNEX_VICTORIALOGS_URL: z.string().default(''),
     /**
      * NFR-6.7 / AC-45: log history the platform promises to be queryable. Thirty days is the floor
-     * rather than a tuning default — a shorter promise is the one the review rejected.
+     * rather than a tuning default — VictoriaLogs' `-retentionPeriod` must be at least this.
      */
     SEAMNEX_OBSERVABILITY_RETENTION_DAYS: z.coerce.number().int().min(30).max(3_650).default(30),
     /** Caps on a log query, so one caller cannot ask the control plane to page a month of history. */
