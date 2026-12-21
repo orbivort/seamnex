@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { KeyRound, RefreshCw, ShieldCheck, Users } from 'lucide-react';
 import { useEntitlements, useMe } from '@seamnex/api-client';
-import { can, SYNC_STATE_LABELS } from '@seamnex/domain';
+import { can, isSignInRequiredLabel, SYNC_STATE_LABELS } from '@seamnex/domain';
 import {
   Avatar,
   Button,
@@ -84,7 +84,7 @@ const columns = defineColumns<Row>([
     cell: (row) => (
       <span
         className={
-          row.authLabel === 'Sign-in required'
+          isSignInRequiredLabel(row.authLabel)
             ? 'text-meta text-warning-strong'
             : 'text-meta text-muted'
         }

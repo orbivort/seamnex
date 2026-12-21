@@ -283,9 +283,9 @@ const REGISTRY_COLUMNS = defineColumns<RegistryEntry>([
       const scope = CREDENTIAL_GRANULARITY_LABELS[row.credentialGranularity];
       return (
         <div className="flex min-w-0 flex-col items-start gap-1">
-          {/* `guaranteeShort` is the domain's own three-word form. The full label — "Sign-in
-              required — proxy gate only" — is a sentence, and caps tracking at 11px turns a
-              sentence into treacle. */}
+          {/* `guaranteeShort` is the domain's compact form. The full label — "Sign-in required ·
+              Seamnex auto sign-in" — is a sentence, and caps tracking at 11px turns a sentence
+              into treacle. */}
           <StatusPill tone={auth.tone} label={guaranteeShort(row.guaranteeClass)} size="sm" />
           <span className="label-caps-sans text-faint" title={scope.description}>
             {scope.label}

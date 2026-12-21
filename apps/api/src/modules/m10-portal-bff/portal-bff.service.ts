@@ -16,7 +16,7 @@ import {
   authLabelFor,
   canonicalVersion,
   forwardsIdentity,
-  guaranteeShort,
+  isSignInRequiredLabel,
   requiresEdgeSession,
   signInPathFor,
   updateAvailable,
@@ -230,7 +230,8 @@ export class PostgresPortalBffService extends Repository implements PortalBffSer
         syncState: row.sync_state as EntitlementResponse['entitlements'][number]['syncState'],
         syncedAt: row.synced_at.toISOString(),
         launchable: row.ready === true && row.published !== false,
-        // The same label the tile shows, from the same guarantee class and sign-in shape.
+        // Entitlement rows carry the class-only sign-in label; the launcher tile also folds in
+        // the relay state.
         authLabel: authLabelFor(guaranteeClass, this.ssoStateOf(row)),
       };
     });
@@ -243,9 +244,8 @@ export class PostgresPortalBffService extends Repository implements PortalBffSer
         total: entitlements.length,
         domains: new Set(entitlements.map((entry) => entry.domain)).size,
         pending: entitlements.filter((entry) => entry.syncState === 'pending').length,
-        signInRequired: entitlements.filter(
-          (entry) => entry.authLabel === guaranteeShort('fa_gate'),
-        ).length,
+        signInRequired: entitlements.filter((entry) => isSignInRequiredLabel(entry.authLabel))
+          .length,
       },
     };
   }
@@ -602,7 +602,7 @@ export class PostgresPortalBffService extends Repository implements PortalBffSer
       guaranteeClass,
       ssoState,
       ssoHealth: this.ssoHealthOf(row),
-      authLabel: authLabelFor(guaranteeClass, ssoState),
+      authLabel: authLabelFor(guaranteeClass, ssoState, relayState),
       productRole: row.product_role,
       launchable: plainStatus === 'available' && row.published !== false,
       degradedReason: plainStatus === 'degraded' ? row.reason : null,

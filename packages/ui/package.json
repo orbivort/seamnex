@@ -45,10 +45,8 @@
     "@seamnex/domain": "workspace:*",
     "@seamnex/utils": "workspace:*",
     "class-variance-authority": "catalog:",
-    "clsx": "catalog:",
     "lucide-react": "catalog:",
-    "radix-ui": "catalog:",
-    "tailwind-merge": "catalog:"
+    "radix-ui": "catalog:"
   },
   "devDependencies": {
     "@seamnex/config": "workspace:*",

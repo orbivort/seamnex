@@ -88,7 +88,8 @@ const PROVISION_REQUEST_WINDOW_MS = 60_000;
  *   * **No shared credential.** The mapping is looked up per (instance, subject). There is no
  *     fallback to a service account, because that would make the product's audit log fiction.
  *   * **No claim of SSO.** The audit action, the check type and the outcome word are all `relay`,
- *     never `sso`. The D9 class stays `fa_gate` and the tile keeps saying "Sign-in required".
+ *     never `sso`. The D9 class stays `fa_gate` and the tile says "Sign-in required" (with the
+ *     relay suffix only when the relay is ready or preparing).
  */
 @Injectable()
 export class RelaySignInService implements SignInRelay {

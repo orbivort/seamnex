@@ -1,7 +1,7 @@
 import { ArrowUpRight, ExternalLink, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useLaunchTarget, useLaunchTicket, useRecordLaunch } from '@seamnex/api-client';
 import type { LauncherTile } from '@seamnex/domain';
-import { GUARANTEE_CLASS_LABELS } from '@seamnex/domain';
+import { authLabelFor, GUARANTEE_CLASS_LABELS } from '@seamnex/domain';
 import { Badge, Button, CopyButton, Dialog, InlineNote, Mono, SkeletonLines } from '@seamnex/ui';
 import { AsyncPanel, QueryError } from '@seamnex/shell';
 import { mocksEnabled } from '../api-mode';
@@ -97,6 +97,7 @@ export function LaunchDialog({
       >
         {(data) => {
           const guarantee = GUARANTEE_CLASS_LABELS[data.authClass];
+          const signInLabel = authLabelFor(data.authClass, data.ssoState, data.relayState);
           return (
             <div className="space-y-4">
               <div className="rounded-sm border border-line bg-panel-soft p-3">
@@ -109,7 +110,7 @@ export function LaunchDialog({
 
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={guarantee.tone}>{guarantee.label}</Badge>
+                  <Badge tone={guarantee.tone}>{signInLabel}</Badge>
                   {data.ssoState === 'sso' ? (
                     <span className="inline-flex items-center gap-1 text-meta text-success">
                       <ShieldCheck className="size-3.5" aria-hidden /> Single sign-on
@@ -118,9 +119,7 @@ export function LaunchDialog({
                     <span className="inline-flex items-center gap-1 text-meta text-warning-strong">
                       <ShieldAlert className="size-3.5" aria-hidden /> Sign-in path unverified
                     </span>
-                  ) : (
-                    <span className="text-meta text-warning-strong">Sign-in required</span>
-                  )}
+                  ) : null}
                 </div>
                 <p className="text-body leading-relaxed text-muted">{guarantee.description}</p>
                 <p className="text-body leading-relaxed text-muted">{data.note}</p>

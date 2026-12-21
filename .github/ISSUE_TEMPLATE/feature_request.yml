@@ -91,9 +91,8 @@ body:
     attributes:
       label: Requirement traceability
       description: |
-        The `FR-*`, `NFR-*` or `AC-*` ids from docs/mvp-platform-requirements.md that this proposal
-        serves, or the documented gap it closes. Write "none" if it is an improvement with no
-        requirement behind it.
+        The `FR-*`, `NFR-*` or `AC-*` ids used in the repository that this proposal serves, or the
+        documented gap it closes. Write "none" if it is an improvement with no requirement behind it.
       placeholder: FR-4.11, AC-27 (break-glass approval queue)
     validations:
       required: true

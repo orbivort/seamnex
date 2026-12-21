@@ -36,7 +36,7 @@ function row(overrides: Record<string, unknown> = {}): Record<string, unknown> {
       resources: { cpu: 1.5, memoryMb: 2_048, diskMb: 4_096 },
       usage: { cpuPercent: 12, memoryMb: 800, diskMb: 1_200 },
       owner: { id: 'u1', name: 'Team CRM' },
-      licenseId: 'AGPL',
+      licenseId: 'GPL-3.0',
       currentVersion: '7.4.1',
       // No `availableVersion`: nothing writes it, and the projection must not read it. The newer
       // release comes from the catalogue pin asserted below.
@@ -252,7 +252,7 @@ describe('the projection', () => {
       currentVersion: '7.4.1',
       availableVersion: '7.4.2',
       imageDigest: 'sha256:abc',
-      licenseId: 'AGPL',
+      licenseId: 'GPL-3.0',
       licenseRestricted: false,
       integrationVerified: false,
       metadataStale: false,

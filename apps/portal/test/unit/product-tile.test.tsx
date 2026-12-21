@@ -105,24 +105,25 @@ describe('ProductTile sign-in and action claims', () => {
     renderTile({
       guaranteeClass: 'fa_gate',
       ssoState: null,
-      authLabel: 'Sign-in required',
+      authLabel: 'Sign-in required · Seamnex auto sign-in',
       relayState: 'ready',
     });
 
     expect(screen.getByText('Platform-managed credential')).toBeDefined();
     expect(screen.queryByText('Credential outside platform')).toBeNull();
-    expect(screen.getByText('Sign-in required')).toBeDefined();
+    expect(screen.getByText('Sign-in required · Seamnex auto sign-in')).toBeDefined();
   });
 
   it('does not promise a credential that is still being created', () => {
     renderTile({
       guaranteeClass: 'fa_gate',
       ssoState: null,
-      authLabel: 'Sign-in required',
+      authLabel: 'Sign-in required · auto sign-in preparing',
       relayState: 'preparing',
     });
 
     expect(screen.getByText('Credential preparing')).toBeDefined();
+    expect(screen.getByText('Sign-in required · auto sign-in preparing')).toBeDefined();
     expect(screen.queryByText('Platform-managed credential')).toBeNull();
   });
 

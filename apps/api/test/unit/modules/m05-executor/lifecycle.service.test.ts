@@ -509,7 +509,7 @@ describe('deploy', () => {
               imageDigest: 'sha256:abc',
               httpPort: 8080,
               guaranteeClass: 'fa_header',
-              licenseId: 'AGPL',
+              licenseId: 'GPL-3.0',
               owner: { id: 'u1', name: 'Team CRM' },
             },
           },
@@ -539,7 +539,7 @@ describe('deploy', () => {
         authMode: 'fa_header',
       },
       owner: { id: 'u1', name: 'Team CRM' },
-      licenseId: 'AGPL',
+      licenseId: 'GPL-3.0',
     });
   });
 

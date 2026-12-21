@@ -1,4 +1,5 @@
 import type { LauncherTile } from '@seamnex/domain';
+import { authLabelFor } from '@seamnex/domain';
 
 /**
  * One completely populated tile, so a test states only the field it is about.
@@ -28,7 +29,7 @@ export const BASE_TILE: LauncherTile = {
     detail: '',
     reason: 'never_checked',
   },
-  authLabel: 'Automated Sign-in',
+  authLabel: authLabelFor('fa_gate', 'sign_in_required', 'ready'),
   productRole: 'User',
   launchable: true,
   degradedReason: null,

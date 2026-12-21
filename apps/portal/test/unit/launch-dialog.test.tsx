@@ -213,7 +213,7 @@ describe('LaunchDialog', () => {
     renderDialog('inst-krayin');
 
     expect(await screen.findByText(/The product signs you in itself/)).toBeDefined();
-    expect(screen.getByText('Sign-in required — proxy gate only')).toBeDefined();
+    expect(screen.getByText('Sign-in required')).toBeDefined();
   });
 
   it('closes without launching when the user cancels', async () => {
@@ -232,6 +232,6 @@ describe('LaunchDialog', () => {
     // ADR-BE-22: some gates are signed in by a relay with a platform-managed account, so the
     // dialog's own sentence may not say the credential is provisioned outside the platform.
     expect(await screen.findByText(/sits behind the platform gate/i)).toBeDefined();
-    expect(screen.getByText('Sign-in required')).toBeDefined();
+    expect(screen.getByText('Sign-in required · Seamnex auto sign-in')).toBeDefined();
   });
 });

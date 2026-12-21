@@ -16,8 +16,8 @@ import {
   authLabelFor,
   can,
   canonicalVersion,
-  guaranteeShort,
   GUARANTEE_CLASS_LABELS,
+  isSignInRequiredLabel,
   plainStatusFor,
   updateAvailable,
 } from '@seamnex/domain';
@@ -239,6 +239,9 @@ function tileFor(role: PlatformRole, instance: Instance, status: PlainStatus): L
   // guarantee class exactly as the API computes it for a fully provisioned instance.
   const gate = guaranteeClass === 'fa_gate';
   const ssoState = gate ? 'sign_in_required' : 'sso';
+  // The opt-in sign-in relay carries every gated deployment, so a gated tile reports ready while a
+  // native deployment needs no relay at all.
+  const relayState = gate ? ('ready' as const) : ('unavailable' as const);
   return {
     instanceId: instance.id,
     entryKey: instance.entryKey,
@@ -265,16 +268,14 @@ function tileFor(role: PlatformRole, instance: Instance, status: PlainStatus): L
       detail: ssoState === 'sso' ? 'stages 1–2 passed (fixture)' : '',
       reason: ssoState === 'sso' ? ('ok' as const) : ('never_checked' as const),
     },
-    authLabel: authLabelFor(guaranteeClass, ssoState),
+    authLabel: authLabelFor(guaranteeClass, ssoState, relayState),
     productRole: PRODUCT_ROLE[role],
     launchable: can(role, 'portal.launch') && instance.state !== 'stopped',
     degradedReason: portalReason(status),
     maintenanceTitle: instance.maintenance?.title ?? null,
     lastVerifiedAt: instance.observedAt,
     badge: BADGE[role],
-    // The opt-in sign-in relay carries every gated deployment, so a gated tile reports ready while a
-    // native deployment needs no relay at all.
-    relayState: gate ? 'ready' : 'unavailable',
+    relayState,
   };
 }
 
@@ -361,8 +362,7 @@ export function entitlementsFor(role: PlatformRole, instances: Instance[]): Enti
       total: entitlements.length,
       domains: new Set(entitlements.map((item) => item.domain)).size,
       pending: entitlements.filter((item) => item.syncState === 'pending').length,
-      signInRequired: entitlements.filter((item) => item.authLabel === guaranteeShort('fa_gate'))
-        .length,
+      signInRequired: entitlements.filter((item) => isSignInRequiredLabel(item.authLabel)).length,
     },
   };
 }
@@ -409,7 +409,7 @@ export const LAUNCH_TARGETS: Record<string, LaunchTarget> = Object.fromEntries(
         authClass: entry?.guaranteeClass ?? 'fa_gate',
         ssoState: gate ? ('sign_in_required' as const) : ('sso' as const),
         note: gate
-          ? `${GUARANTEE_CLASS_LABELS.fa_gate.label}. Your ${instance.product} credential is provisioned outside the platform and is not stored here.`
+          ? `${GUARANTEE_CLASS_LABELS.fa_gate.label}. The product keeps its own login; Seamnex signs you in automatically with a platform-managed account and this is not single sign-on.`
           : 'Opens in a new tab using your existing portal session. No second credential prompt.',
         opensInNewTab: true,
         bootstrapRequired: forwarded,

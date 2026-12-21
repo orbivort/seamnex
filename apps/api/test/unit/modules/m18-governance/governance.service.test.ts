@@ -121,7 +121,7 @@ describe('licenses', () => {
             instance_id: INSTANCE_ID,
             entry_key: 'D02-01',
             product: 'Docs',
-            license_id: 'AGPL-3.0',
+            license_id: 'GPL-3.0',
             obligations: [],
             recorded: false,
             resale_restricted: false,
@@ -139,7 +139,7 @@ describe('licenses', () => {
     const [record] = await service.licenses();
 
     expect(record).toMatchObject({
-      licenseId: 'AGPL-3.0',
+      licenseId: 'GPL-3.0',
       resaleRestricted: false,
       hostedServiceRestricted: false,
       reviewedBy: null,
@@ -150,9 +150,7 @@ describe('licenses', () => {
       status: 'review_required',
       hostedService: false,
     });
-    expect(record?.obligations).toContain(
-      'Offer the complete corresponding source to every user who interacts over a network',
-    );
+    expect(record?.obligations).toContain('Provide the corresponding source on request');
   });
 
   it('states the restriction flags of a fair-code licence before a review exists', async () => {
@@ -233,7 +231,7 @@ function gateRow(overrides: Row = {}): Row {
   return {
     entry_key: 'D01-01',
     product: 'Mail',
-    license_id: 'AGPL-3.0',
+    license_id: 'GPL-3.0',
     obligations: [],
     recorded: false,
     resale_restricted: false,
@@ -256,7 +254,7 @@ const REVIEWED = {
 
 describe('recordReview', () => {
   const REVIEW = {
-    licenseId: 'AGPL-3.0',
+    licenseId: 'GPL-3.0',
     obligations: ['Offer the complete corresponding source'],
     resaleRestricted: false,
     hostedServiceRestricted: false,
@@ -271,7 +269,7 @@ describe('recordReview', () => {
       instance_id: INSTANCE_ID,
       entry_key: 'D01-01',
       product: 'Mail',
-      license_id: 'AGPL-3.0',
+      license_id: 'GPL-3.0',
       obligations: [],
       recorded: false,
       resale_restricted: false,
@@ -333,7 +331,7 @@ describe('recordReview', () => {
         actorId: 'auditor-1',
         targetId: INSTANCE_ID,
         detail: expect.objectContaining({
-          licenseId: 'AGPL-3.0',
+          licenseId: 'GPL-3.0',
           noteLength: REVIEW.note.length,
           acknowledgedUnknownLicence: false,
         }),
@@ -520,7 +518,7 @@ describe('setHostedService', () => {
 
     const insert = paramsFor(db.calls, 'INSERT INTO license_record');
     expect(insert[0]).toBe(INSTANCE_ID);
-    expect(insert[1]).toBe('AGPL-3.0');
+    expect(insert[1]).toBe('GPL-3.0');
     expect(JSON.parse(String(insert[2]))).toEqual(['Keep the NOTICE file']);
     expect(insert.slice(3)).toEqual([false, false, true]);
     expect(audit.append).toHaveBeenCalledWith(
@@ -531,7 +529,7 @@ describe('setHostedService', () => {
         targetType: 'instance',
         targetId: INSTANCE_ID,
         outcome: 'success',
-        detail: { enabled: true, licenseId: 'AGPL-3.0', entryKey: 'D01-01', recorded: true },
+        detail: { enabled: true, licenseId: 'GPL-3.0', entryKey: 'D01-01', recorded: true },
       },
       db.client,
     );
@@ -550,7 +548,7 @@ describe('setHostedService', () => {
     await expect(service.setHostedService(INSTANCE_ID, true, 'admin-1')).rejects.toMatchObject({
       code: 'LICENCE_UNREVIEWED',
       detail:
-        'The AGPL-3.0 licence recorded for Mail has not been reviewed, so hosted-service mode stays off.',
+        'The GPL-3.0 licence recorded for Mail has not been reviewed, so hosted-service mode stays off.',
       remediation: expect.stringContaining('Ask an auditor'),
     });
     expect(audit.append).toHaveBeenCalledWith(

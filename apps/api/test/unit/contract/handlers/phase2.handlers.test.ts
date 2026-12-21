@@ -606,7 +606,7 @@ describe('admin handlers', () => {
 
   it('PUT /licenses/:instanceId/review forwards the review with the session actor', async () => {
     const body = {
-      licenseId: 'AGPL-3.0',
+      licenseId: 'GPL-3.0',
       obligations: ['Offer the source to network users'],
       resaleRestricted: false,
       hostedServiceRestricted: false,

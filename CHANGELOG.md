@@ -50,6 +50,9 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 
 ### Changed
 
+- **Licence register vocabulary** — the built-in licence table no longer carries the retired
+  network-copyleft entry; a catalogue product declaring an identifier outside the documented table
+  remains unknown and requires explicit auditor review (`FR-1.14`, `AC-44`).
 - **The stack entry points name the stack** — `scripts/compose.mjs`, `scripts/kc-admin.mjs` and
   `scripts/bootstrap.mjs` resolve `docker/compose.dev.yml` or `docker/compose.prod.yml` from
   `SEAMNEX_STACK` instead of hard-coding the development file, and `pnpm check:compose` proves the two
@@ -69,8 +72,8 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 - **Observability runs with VictoriaLogs** — the platform log query
   reads VictoriaLogs through LogsQL with the same per-instance selector, masking, retention and
   503 failure behaviour, preserves Docker `stdout`/`stderr` labels from Alloy, and lets the console
-  refresh a log window explicitly; dashboard metadata comes from the profile rather than a running
-  Grafana (`FR-2.6`, `FR-4.6`, `AC-45`, `NFR-6.7`, ADR-BE-48).
+  refresh a log window explicitly; dashboard metadata comes from the profile, with no dashboard
+  service provisioned (`FR-2.6`, `FR-4.6`, `AC-45`, `NFR-6.7`, ADR-BE-48).
 - **Dev-stack images name the manifests their tags now publish** — upstream rebuilt
   `postgres:18.7-alpine`, Keycloak `26.8.2` and `docker-socket-proxy:3.4`, so `docker/images.json`
   and `docker/compose.dev.yml` carry the new digests and the image-pin gate resolves again
@@ -444,8 +447,7 @@ Initial release — platform capabilities at the first tag, grouped rather than 
   maintenance windows and policy exceptions.
 - **Edge and observability** — a Traefik v3 edge with generated per-instance routes and a restore
   gate that leaves product routers unpublished until an administrative login succeeds, plus an
-  opt-in Prometheus, Loki, Grafana, Alertmanager and Alloy profile in the `docker/` development
-  topology.
+  opt-in Prometheus, Alertmanager and Alloy profile in the `docker/` development topology.
 - **Mock platform** — `VITE_API_MODE=mock` runs both apps with no Docker, through the same
   transport, hooks and screens as `live`, backed by MSW.
 - **Developer experience** — shared packages (`domain`, `db`, `api-client`, `shell`, `ui`, `utils`,

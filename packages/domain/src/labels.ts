@@ -90,16 +90,21 @@ export const GUARANTEE_CLASS_LABELS: Record<GuaranteeClass, LabelSpec> = {
       'The route is gated and the product authenticates against the directory. No platform-issued password exists.',
   },
   fa_gate: {
-    label: 'Sign-in required — proxy gate only',
+    label: 'Sign-in required · Seamnex auto sign-in',
     tone: 'caution',
     // Never "single sign-on", and no claim about who holds the credential: ADR-BE-22 lets the
     // platform manage a per-user account for some gates, and the per-entry sentence in
     // `sign-in-copy.ts` is the only place that knows which. The sentence this replaced ("the
     // platform never creates, stores or resets it") was printed for OpenProject and was false.
     description:
-      'The route is protected and the product keeps its own credential. The platform may sign you in with an account it manages for you, or the product may ask for one issued outside the platform. Neither is single sign-on.',
+      'The route is protected and the product keeps its own login. Where the deployment enables the relay, Seamnex signs you in automatically with a platform-managed account; otherwise the product may ask for a credential issued outside the platform. Neither is single sign-on.',
   },
 };
+
+const SIGN_IN_REQUIRED_LABEL = 'Sign-in required';
+
+/** The relay states the portal/API publish for a gated deployment (ADR-BE-22). */
+export type SignInRelayState = 'ready' | 'preparing' | 'unavailable';
 
 export function isSingleSignOn(guaranteeClass: GuaranteeClass): boolean {
   return guaranteeClass !== 'fa_gate';
@@ -114,8 +119,16 @@ export function guaranteeShort(guaranteeClass: GuaranteeClass): string {
     case 'fa_delegated':
       return 'Delegated SSO';
     case 'fa_gate':
-      return 'Sign-in required';
+      return SIGN_IN_REQUIRED_LABEL;
   }
+}
+
+/**
+ * Whether a rendered sign-in label describes a product that keeps its own login, including the
+ * relay-qualified variants. Detection must not compare raw label text in callers.
+ */
+export function isSignInRequiredLabel(label: string): boolean {
+  return label === SIGN_IN_REQUIRED_LABEL || label.startsWith(`${SIGN_IN_REQUIRED_LABEL} · `);
 }
 
 /**
@@ -127,13 +140,23 @@ export function guaranteeShort(guaranteeClass: GuaranteeClass): string {
  * A registered-but-unproven shape gets its own label instead of either extreme: "Native SSO" would
  * promise a redirect that may fail, and "Sign-in required" would describe a product that has no
  * local credential to offer.
+ *
+ * Only a `fa_gate` deployment whose relay is actually ready (or preparing) states the automated
+ * sign-in; a non-gate fallback and an unavailable relay keep the plain label.
  */
-export function authLabelFor(guaranteeClass: GuaranteeClass, ssoState: SsoState | null): string {
+export function authLabelFor(
+  guaranteeClass: GuaranteeClass,
+  ssoState: SsoState | null,
+  relayState: SignInRelayState = 'unavailable',
+): string {
   if (ssoState === 'sso_unverified') return 'SSO unverified';
   const sso = ssoState === null ? isSingleSignOn(guaranteeClass) : ssoState === 'sso';
-  return sso && guaranteeClass !== 'fa_gate'
-    ? guaranteeShort(guaranteeClass)
-    : guaranteeShort('fa_gate');
+  if (sso && guaranteeClass !== 'fa_gate') return guaranteeShort(guaranteeClass);
+  if (guaranteeClass === 'fa_gate') {
+    if (relayState === 'ready') return `${SIGN_IN_REQUIRED_LABEL} · Seamnex auto sign-in`;
+    if (relayState === 'preparing') return `${SIGN_IN_REQUIRED_LABEL} · auto sign-in preparing`;
+  }
+  return SIGN_IN_REQUIRED_LABEL;
 }
 
 /** Whether the label describes a working single sign-on, as opposed to a promise or a local login. */

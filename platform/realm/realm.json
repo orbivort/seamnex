@@ -180,7 +180,7 @@
   "authenticationFlows": [
     {
       "alias": "seamnex-browser",
-      "description": "Browser flow with a second factor for R1 and R2 (AC-46). The second factor is DISABLED in this realm for local development; re-enable per docs/realm-otp-local-development.md.",
+      "description": "Browser flow with a second factor for R1 and R2 (AC-46). The second factor is DISABLED in this realm for local development; set the seamnex-forms OTP executions back to CONDITIONAL to re-enable.",
       "providerId": "basic-flow",
       "topLevel": true,
       "builtIn": false,
@@ -208,7 +208,7 @@
     },
     {
       "alias": "seamnex-forms",
-      "description": "Username and password, followed by the role-conditional second factor (both OTP sub-flows DISABLED for local development; see docs/realm-otp-local-development.md).",
+      "description": "Username and password, followed by the role-conditional second factor (both OTP sub-flows DISABLED for local development).",
       "providerId": "basic-flow",
       "topLevel": false,
       "builtIn": false,
@@ -237,7 +237,7 @@
     },
     {
       "alias": "seamnex-otp-r1",
-      "description": "Second factor for the platform administrator role. Invoked as DISABLED from seamnex-forms for local development; set the seamnex-forms execution back to CONDITIONAL to re-enable (docs/realm-otp-local-development.md).",
+      "description": "Second factor for the platform administrator role. Invoked as DISABLED from seamnex-forms for local development; set the seamnex-forms execution back to CONDITIONAL to re-enable.",
       "providerId": "basic-flow",
       "topLevel": false,
       "builtIn": false,
@@ -259,7 +259,7 @@
     },
     {
       "alias": "seamnex-otp-r2",
-      "description": "Second factor for the auditor role. Invoked as DISABLED from seamnex-forms for local development; set the seamnex-forms execution back to CONDITIONAL to re-enable (docs/realm-otp-local-development.md).",
+      "description": "Second factor for the auditor role. Invoked as DISABLED from seamnex-forms for local development; set the seamnex-forms execution back to CONDITIONAL to re-enable.",
       "providerId": "basic-flow",
       "topLevel": false,
       "builtIn": false,

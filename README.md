@@ -47,20 +47,22 @@ Seamnex ships no apps of its own. The catalogue is not in this repository. It li
 [`orbivort/seamnex-catalog`](https://github.com/orbivort/seamnex-catalog) and arrives as a tag. The
 current catalogue declares eight entries across CRM, marketing, ERP, HR, projects and reporting.
 
-| App         | Used for            | Sign-in guarantee |
-| ----------- | ------------------- | ----------------- |
-| Krayin CRM  | CRM and sales       | Sign-in required  |
-| Atomic CRM  | CRM and sales       | Sign-in required  |
-| Mautic      | Marketing and leads | Sign-in required  |
-| ERPNext     | ERP and operations  | Seamnex SSO       |
-| Dolibarr    | ERP and operations  | Sign-in required  |
-| OrangeHRM   | HR and people       | Sign-in required  |
-| OpenProject | Projects and work   | Sign-in required  |
-| Redash      | Reporting and data  | Sign-in required  |
+| App         | Used for            | Sign-in guarantee                       |
+| ----------- | ------------------- | --------------------------------------- |
+| Krayin CRM  | CRM and sales       | Sign-in required · Seamnex auto sign-in |
+| Atomic CRM  | CRM and sales       | Sign-in required · Seamnex auto sign-in |
+| Mautic      | Marketing and leads | Sign-in required · Seamnex auto sign-in |
+| ERPNext     | ERP and operations  | Seamnex SSO                             |
+| Dolibarr    | ERP and operations  | Sign-in required · Seamnex auto sign-in |
+| OrangeHRM   | HR and people       | Sign-in required · Seamnex auto sign-in |
+| OpenProject | Projects and work   | Sign-in required · Seamnex auto sign-in |
+| Redash      | Reporting and data  | Sign-in required · Seamnex auto sign-in |
 
-Access to every app is guarded at the platform edge. **Sign-in required** means the app keeps its own
-login: where the deployment supports it, Seamnex can relay a per-user sign-in, but it is never labelled
-or sold as single sign-on. Only an entry whose sign-in is actually federated says **Seamnex SSO**.
+Access to every app is guarded at the platform edge. **Sign-in required · Seamnex auto sign-in** means
+the app keeps its own login: where the deployment enables the relay, Seamnex signs the user in
+automatically with a platform-managed account. This is never labelled or sold as single sign-on; only
+an entry whose sign-in is actually federated says **Seamnex SSO**. Where the relay is not enabled, the
+tile says **Sign-in required** and the app's own login is used.
 
 ## Quick start
 

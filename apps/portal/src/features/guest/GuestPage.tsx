@@ -81,7 +81,7 @@ export function GuestPage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-panel-soft px-4 py-3">
-          <Badge tone={auth.tone}>{auth.label}</Badge>
+          <Badge tone={auth.tone}>{tile.authLabel}</Badge>
           <div className="flex items-center gap-2">
             <Button variant="secondary" size="sm" onClick={() => setSignOutOpen(true)}>
               End session
