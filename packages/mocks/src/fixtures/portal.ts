@@ -75,12 +75,7 @@ const IDENTITIES: Record<PlatformRole, Omit<Me, 'roles' | 'primaryRole'>> = {
     mfaMethod: 'TOTP authenticator',
     sessionExpiresAt: SESSION_EXPIRES,
     identitySyncedAt: SYNCED_AT,
-    groups: [
-      'products-crm-admins',
-      'products-atomic-crm-admins',
-      'domain-revenue-owners',
-      'all-staff',
-    ],
+    groups: ['products-crm-admins', 'domain-revenue-owners', 'all-staff'],
   },
   R5: {
     id: 'usr-r5-staff-user',
@@ -148,14 +143,6 @@ const ROLE_SCOPES: Record<PlatformRole, Me['roles']> = {
       source: 'group /products/crm-admins',
       expiresAt: null,
     },
-    {
-      role: 'R5',
-      scopeType: 'instance',
-      scopeId: 'inst-insights',
-      scopeLabel: 'D11-02 Redash',
-      source: 'group /all-staff',
-      expiresAt: null,
-    },
   ],
   R5: [
     {
@@ -189,9 +176,9 @@ export const ME_BY_ROLE: Record<PlatformRole, Me> = Object.fromEntries(
 const ENTITLED: Record<PlatformRole, string[]> = {
   R1: INSTANCES.map((instance) => instance.id),
   R2: INSTANCES.map((instance) => instance.id),
-  R3: ['inst-krayin', 'inst-atomic', 'inst-marketing', 'inst-projects', 'inst-insights'],
-  R4: ['inst-krayin', 'inst-atomic', 'inst-marketing', 'inst-projects', 'inst-insights'],
-  R5: ['inst-krayin', 'inst-projects', 'inst-insights'],
+  R3: ['inst-krayin', 'inst-marketing', 'inst-projects'],
+  R4: ['inst-krayin', 'inst-marketing', 'inst-projects'],
+  R5: ['inst-krayin', 'inst-projects'],
   R6: ['inst-projects'],
 };
 
@@ -375,9 +362,9 @@ export const STATUS_BANNERS: StatusBanner[] = [
   {
     id: 'banner-1',
     severity: 'info',
-    title: 'Planned maintenance: Redash',
+    title: 'Planned maintenance: Mautic',
     message:
-      'Reporting dashboards are read-only while the reporting database is vacuumed. Redash is unavailable for about two hours; no data is at risk.',
+      'Campaigns and segments are read-only while the campaign database is vacuumed. Mautic is unavailable for about two hours; no data is at risk.',
     active: true,
     updatedAt: at(-30),
     windowId: 'mw-441',

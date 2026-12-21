@@ -26,10 +26,10 @@ describe('user inventory', () => {
       screen.getByText(`${users.filter((user) => !user.mfaEnrolled).length} without MFA`),
     ).toBeDefined();
 
-    fireEvent.change(screen.getByLabelText('Search users'), { target: { value: 'analyst' } });
+    fireEvent.change(screen.getByLabelText('Search users'), { target: { value: 'project' } });
 
     await waitFor(() => expect(screen.queryByText('Platform Administrator')).toBeNull());
-    expect(await screen.findByText('BI Analyst')).toBeDefined();
+    expect(await screen.findByText('Project Administrator')).toBeDefined();
   });
 
   it('explains a search that matches nobody', async () => {
@@ -56,8 +56,8 @@ describe('user inventory', () => {
     // The dataset ships every account enabled, so the disabled marker is exercised by disabling
     // one before the listing is read rather than by inventing a second disabled persona.
     const disabled = present(
-      getState().users.find((user) => user.id === 'usr-r5-bi-analyst'),
-      'the BI analyst account',
+      getState().users.find((user) => user.id === 'usr-r4-project-admin'),
+      'the project administrator account',
     );
     disabled.enabled = false;
 
@@ -66,7 +66,7 @@ describe('user inventory', () => {
     await screen.findByRole('heading', { name: 'Users' });
 
     const table = await screen.findByRole('table');
-    await waitFor(() => expect(within(table).getByText('BI Analyst')).toBeDefined());
+    await waitFor(() => expect(within(table).getByText('Project Administrator')).toBeDefined());
     expect(within(table).getAllByText('Disabled').length).toBeGreaterThan(0);
     expect(within(table).getAllByText('not enrolled').length).toBeGreaterThan(0);
   });
@@ -132,14 +132,14 @@ describe('user detail and offboarding', () => {
 
   it('cannot disable an already disabled account', async () => {
     present(
-      getState().users.find((user) => user.id === 'usr-r5-bi-analyst'),
-      'the BI analyst account',
+      getState().users.find((user) => user.id === 'usr-r4-project-admin'),
+      'the project administrator account',
     ).enabled = false;
 
-    openAs('R1', '/admin/users/usr-r5-bi-analyst');
+    openAs('R1', '/admin/users/usr-r4-project-admin');
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: 'BI Analyst' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Project Administrator' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Disable user' }).hasAttribute('disabled')).toBe(
       true,
     );

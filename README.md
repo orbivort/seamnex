@@ -45,18 +45,16 @@ named operator, a Linux host, DNS control and an off-host backup target. See the
 
 Seamnex ships no apps of its own. The catalogue is not in this repository. It lives in
 [`orbivort/seamnex-catalog`](https://github.com/orbivort/seamnex-catalog) and arrives as a tag. The
-current catalogue declares eight entries across CRM, marketing, ERP, HR, projects and reporting.
+current catalogue declares six entries across CRM, marketing, ERP, HR and projects.
 
 | App         | Used for            | Sign-in guarantee                       |
 | ----------- | ------------------- | --------------------------------------- |
 | Krayin CRM  | CRM and sales       | Sign-in required · Seamnex auto sign-in |
-| Atomic CRM  | CRM and sales       | Sign-in required · Seamnex auto sign-in |
 | Mautic      | Marketing and leads | Sign-in required · Seamnex auto sign-in |
 | ERPNext     | ERP and operations  | Seamnex SSO                             |
 | Dolibarr    | ERP and operations  | Sign-in required · Seamnex auto sign-in |
 | OrangeHRM   | HR and people       | Sign-in required · Seamnex auto sign-in |
 | OpenProject | Projects and work   | Sign-in required · Seamnex auto sign-in |
-| Redash      | Reporting and data  | Sign-in required · Seamnex auto sign-in |
 
 Access to every app is guarded at the platform edge. **Sign-in required · Seamnex auto sign-in** means
 the app keeps its own login: where the deployment enables the relay, Seamnex signs the user in

@@ -16,7 +16,6 @@ describe('entitlement page', () => {
     const table = await screen.findByRole('table');
     expect(within(table).getByText('Krayin CRM')).toBeDefined();
     expect(within(table).getByText('OpenProject')).toBeDefined();
-    expect(within(table).getByText('Redash')).toBeDefined();
     // The proxy gate is the one row the platform cannot sync; it says so instead of guessing.
     expect(within(table).getAllByText('Unsupported').length).toBeGreaterThan(0);
     // Every deployment an end user holds is gated, so no group mapping is applied by the platform.
@@ -41,7 +40,7 @@ describe('entitlement page', () => {
     expect(screen.getByText('Directory groups')).toBeDefined();
     expect(screen.getByText('all-staff')).toBeDefined();
     expect(screen.getByText('Entitlement summary')).toBeDefined();
-    expect(screen.getByText('3 grants')).toBeDefined();
+    expect(screen.getByText('2 grants')).toBeDefined();
     expect(screen.getByText(/Roles come from identity-provider groups/)).toBeDefined();
   });
 

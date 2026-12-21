@@ -54,9 +54,9 @@ describe('catalog list filters', () => {
     render(<App />);
     await screen.findByText('Domain catalog');
 
-    // Packaging alone: all eight entries ship a compose file.
+    // Packaging alone: all six entries ship a compose file.
     fireEvent.click(await screen.findByRole('button', { name: 'Compose' }));
-    expect(await screen.findByText('8 shown')).toBeDefined();
+    expect(await screen.findByText('6 shown')).toBeDefined();
 
     // The chip states that it is the active filter, not only the rows that changed.
     expect(screen.getByRole('button', { name: 'Compose' }).getAttribute('aria-pressed')).toBe(
@@ -85,7 +85,7 @@ describe('catalog list filters', () => {
       target: { value: 'all' },
     });
 
-    expect(await screen.findByText('8 shown')).toBeDefined();
+    expect(await screen.findByText('6 shown')).toBeDefined();
     expect(screen.getByRole('button', { name: 'All packaging' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
@@ -115,15 +115,15 @@ describe('catalog list filters', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Compose' }));
     fireEvent.change(screen.getByLabelText('Filter by domain cluster'), {
-      target: { value: 'Enabling Platform' },
+      target: { value: 'Core Operations' },
     });
-    fireEvent.change(screen.getByLabelText('Search catalog'), { target: { value: 'Redash' } });
+    fireEvent.change(screen.getByLabelText('Search catalog'), { target: { value: 'OpenProject' } });
 
     // The search half lands after the debounce, so the address is read once it settles.
-    await waitFor(() => expect(window.location.search).toContain('q=Redash'));
+    await waitFor(() => expect(window.location.search).toContain('q=OpenProject'));
     const params = new URLSearchParams(window.location.search);
     expect(params.get('packaging')).toBe('compose');
-    expect(params.get('cluster')).toBe('Enabling Platform');
+    expect(params.get('cluster')).toBe('Core Operations');
     // `SessionProvider` reads the same query string; the catalog must not strip `role`.
     expect(params.get('role')).toBe('R1');
   });
@@ -144,7 +144,7 @@ describe('catalog list filters', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
 
-    expect(await screen.findByText('8 shown')).toBeDefined();
+    expect(await screen.findByText('6 shown')).toBeDefined();
     expect((screen.getByLabelText('Search catalog') as HTMLInputElement).value).toBe('');
   });
 
@@ -199,8 +199,8 @@ describe('catalog list filters', () => {
     // An entry with no instance still owns a deployment slot of its own; without that fallback the
     // header would report the instance ids behind the remaining entries.
     const header = screen.getByText(/\d+ domain entries, \d+ deployments/);
-    expect(header.textContent).toContain('8 domain entries');
-    expect(header.textContent).toContain('8 deployments');
+    expect(header.textContent).toContain('6 domain entries');
+    expect(header.textContent).toContain('6 deployments');
   });
 });
 

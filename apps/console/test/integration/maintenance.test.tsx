@@ -37,7 +37,7 @@ describe('maintenance windows', () => {
       await screen.findByRole('heading', { name: 'Maintenance and policy exceptions' }),
     ).toBeDefined();
     expect(await screen.findByText(/^\d+ active$/)).toBeDefined();
-    expect(await screen.findByText('Reporting database vacuum and index rebuild')).toBeDefined();
+    expect(await screen.findByText('Campaign database vacuum and index rebuild')).toBeDefined();
     expect(screen.getByText('alerts suppressed')).toBeDefined();
     expect(screen.getByText('Scheduled')).toBeDefined();
   });
@@ -55,8 +55,8 @@ describe('maintenance windows', () => {
     openAs('R1', '/governance/maintenance');
     render(<App />);
     const item = present(
-      (await screen.findByText('Reporting database vacuum and index rebuild')).closest('li'),
-      'the Redash maintenance item',
+      (await screen.findByText('Campaign database vacuum and index rebuild')).closest('li'),
+      'the Mautic maintenance item',
     );
     fireEvent.click(within(item).getByRole('button', { name: 'Cancel' }));
 

@@ -15,7 +15,7 @@ import { INSTANCES } from './instances';
 
 /**
  * One deployment is deliberately left unreviewed so the demo always shows the state the register
- * exists to surface; every other row is cleared, because all eight licences permit internal use.
+ * exists to surface; every other row is cleared, because all six licences permit internal use.
  */
 const REVIEW_PENDING_ENTRY = 'D09-01';
 
@@ -86,14 +86,6 @@ const PATCH_SEEDS: PatchSeed[] = [
     source: 'observed',
   },
   {
-    instanceId: 'inst-atomic',
-    latestVersion: '2.0.0',
-    severity: 'info',
-    oldestUnappliedSecurityDays: null,
-    advisory: null,
-    source: 'observed',
-  },
-  {
     instanceId: 'inst-marketing',
     latestVersion: '7.2.4',
     severity: 'info',
@@ -132,16 +124,6 @@ const PATCH_SEEDS: PatchSeed[] = [
     oldestUnappliedSecurityDays: null,
     advisory: null,
     source: 'observed',
-  },
-  {
-    // The one deployment whose row still comes from the catalogue document: the screen has to be
-    // able to say "never observed" instead of printing two numbers and implying they were checked.
-    instanceId: 'inst-insights',
-    latestVersion: '26.9.0',
-    severity: 'info',
-    oldestUnappliedSecurityDays: null,
-    advisory: null,
-    source: 'catalog',
   },
 ];
 
@@ -303,9 +285,9 @@ export const MAINTENANCE_WINDOWS: MaintenanceWindow[] = [
   {
     id: 'mw-441',
     scope: 'instance',
-    instanceId: 'inst-insights',
-    scopeLabel: 'D11-02 Redash — inst-insights',
-    title: 'Reporting database vacuum and index rebuild',
+    instanceId: 'inst-marketing',
+    scopeLabel: 'D02-01 Mautic — inst-marketing',
+    title: 'Campaign database vacuum and index rebuild',
     startsAt: at(-30),
     endsAt: at(90),
     createdBy: 'Platform Administrator',
@@ -339,24 +321,12 @@ export const DSAR_REQUESTS: DsarRequest[] = [
       'IDP export complete',
       'audit rows: 34',
       'job-log rows: 12',
-      'product scopes queued for D01-03, D06-01, D07-01',
+      'product scopes queued for D06-01, D07-01',
     ],
   },
 ];
 
 export const ACCESS_REQUESTS: AccessRequest[] = [
-  {
-    id: 'ar-3204',
-    requester: { id: 'usr-r5-staff-user', name: 'Staff User' },
-    kind: 'entitlement',
-    target: 'D11-02 Redash — read',
-    justification: 'Read access to the revenue dashboard for the quarterly business review.',
-    state: 'approved',
-    createdAt: at(-90),
-    decidedBy: 'Core Operations Owner',
-    decidedAt: at(-45),
-    domain: 'Data, Reporting & BI',
-  },
   {
     id: 'ar-3203',
     requester: { id: 'usr-r4-marketing-operator', name: 'Marketing Operator' },
@@ -408,14 +378,14 @@ const forwardAuthDeployments = deployed.filter(
 // Unclassified cannot be claimed as SSO; it joins the proxy-gate bucket so the counts partition.
 const signInRequiredDeployments = deployed.length - nativeDeployments - forwardAuthDeployments;
 /**
- * S-2 — the recorded owner decision that lowers the floor for this eight-product catalogue. The
- * default floor is stated for twelve deployments; pretending eight meet it would be a false claim,
+ * S-2 — the recorded owner decision that lowers the floor for this six-product catalogue. The
+ * default floor is stated for twelve deployments; pretending six meet it would be a false claim,
  * so the demo records the decision instead of re-baselining silently.
  */
 const OWNER_FLOOR_DECISION = {
   floor: 1,
   reason:
-    'Eight-product demo catalogue: only ERPNext exposes native OIDC; the other seven run behind the platform gate by design.',
+    'Six-product demo catalogue: only ERPNext exposes native OIDC; the other five run behind the platform gate by design.',
   recordedBy: 'usr-r1-platform-admin',
   recordedAt: daysAgo(7),
 };
@@ -437,8 +407,8 @@ export const POSTURE: PostureSummary = {
     forwardAuth: forwardAuthDeployments,
     signInRequired: signInRequiredDeployments,
     totalEntries: Object.keys(CATALOG_BY_KEY).length,
-    // ADR-BE-22: the relay carries all seven gated deployments; native OIDC needs no credential.
-    platformManagedCredentials: 7,
+    // ADR-BE-22: the relay carries all five gated deployments; native OIDC needs no credential.
+    platformManagedCredentials: 5,
     // S-2 — the target travels with the counts, so a lowered floor renders as met rather than as a
     // shortfall the screen has to explain away.
     nativeFloor: {

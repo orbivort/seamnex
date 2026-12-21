@@ -192,20 +192,20 @@ describe('one deployment', () => {
   it('explains a stopped instance rather than offering an impossible stop', async () => {
     // The dataset ships every deployment running; the stopped state is forced here so the lifecycle
     // controls are exercised against it without inventing a seventh deployment.
-    const instance = getState().instances.find((item) => item.id === 'inst-insights');
-    if (instance === undefined) throw new Error('fixture inst-insights is missing');
+    const instance = getState().instances.find((item) => item.id === 'inst-projects');
+    if (instance === undefined) throw new Error('fixture inst-projects is missing');
     instance.state = 'stopped';
     instance.ready = false;
-    const status = getState().statuses['inst-insights'];
+    const status = getState().statuses['inst-projects'];
     if (status !== undefined) {
       status.state = 'stopped';
       status.ready = false;
       status.plainStatus = 'unavailable';
     }
 
-    openAs('R1', '/instances/inst-insights');
+    openAs('R1', '/instances/inst-projects');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Redash' });
+    await screen.findByRole('heading', { name: 'OpenProject' });
 
     expect(screen.getByRole('button', { name: 'Start' }).hasAttribute('disabled')).toBe(false);
     expect(screen.getByRole('button', { name: 'Stop' }).hasAttribute('disabled')).toBe(true);

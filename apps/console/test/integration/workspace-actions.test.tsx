@@ -96,9 +96,9 @@ describe('workflow workspace actions', () => {
   });
 
   it('exports the definition without surfacing a problem', async () => {
-    openAs('R1', '/workflows/wf-deal-to-project');
+    openAs('R1', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
+    await screen.findByRole('heading', { name: 'Marketing-qualified lead → ERPNext sales order' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
 
@@ -125,9 +125,9 @@ describe('workflow workspace actions', () => {
   it('explains an empty run history', async () => {
     getState().workflowRuns = [];
 
-    openAs('R1', '/workflows/wf-deal-to-project');
+    openAs('R1', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
+    await screen.findByRole('heading', { name: 'Marketing-qualified lead → ERPNext sales order' });
 
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Runs' }));
     const panel = await screen.findByRole('tabpanel');
@@ -156,20 +156,20 @@ describe('deployment lifecycle dialogs', () => {
   });
 
   it('confirms a start on a stopped deployment', async () => {
-    const instance = getState().instances.find((item) => item.id === 'inst-insights');
-    if (instance === undefined) throw new Error('the inst-insights fixture is missing');
+    const instance = getState().instances.find((item) => item.id === 'inst-projects');
+    if (instance === undefined) throw new Error('the inst-projects fixture is missing');
     instance.state = 'stopped';
     instance.ready = false;
-    const status = getState().statuses['inst-insights'];
+    const status = getState().statuses['inst-projects'];
     if (status !== undefined) {
       status.state = 'stopped';
       status.ready = false;
       status.plainStatus = 'unavailable';
     }
 
-    openAs('R1', '/instances/inst-insights');
+    openAs('R1', '/instances/inst-projects');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Redash' });
+    await screen.findByRole('heading', { name: 'OpenProject' });
 
     const start = await openDialog('Start');
     expect(within(start).getByText('Start instance?')).toBeDefined();

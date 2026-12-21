@@ -48,7 +48,7 @@ describe('access request decisions', () => {
             type: 'https://platform.seamnex.local/problems/state-conflict',
             title: 'The request was already decided',
             status: 409,
-            detail: 'ar-3204 is approved; a second decision would rewrite the decider.',
+            detail: 'ar-3198 is approved; a second decision would rewrite the decider.',
             code: 'STATE_CONFLICT',
             fieldErrors: [],
             remediation: 'Reload the queue.',
@@ -111,8 +111,8 @@ describe('access request decisions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Decided' }));
 
     // Only decided rows remain, and the open one leaves.
-    expect(await screen.findByText('Staff User')).toBeDefined();
-    expect(screen.getByText('Marketing Operator')).toBeDefined();
+    expect(await screen.findByText('Marketing Operator')).toBeDefined();
+    expect(screen.queryByText('Staff User')).toBeNull();
     expect(screen.queryByText('External Guest Auditor')).toBeNull();
   });
 

@@ -358,7 +358,7 @@ describe('capacity consumption', () => {
     // than print a zero that reads as idle.
     const snapshot = getState().capacity;
     snapshot.instanceUsage = snapshot.instanceUsage.map((row) =>
-      row.instanceId === 'inst-insights'
+      row.instanceId === 'inst-projects'
         ? {
             ...row,
             cpuConsumedMilli: undefined,
@@ -386,7 +386,7 @@ describe('capacity consumption', () => {
 
     // A deployment without a sample says "not measured", never a zero that reads as idle.
     const quietRow = present(
-      screen.getByRole('link', { name: /Redash/ }),
+      screen.getByRole('link', { name: /OpenProject/ }),
       'the unmeasured instance row',
     ).closest('tr');
     expect(

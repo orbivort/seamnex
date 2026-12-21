@@ -49,17 +49,25 @@ describe('portal launcher', () => {
   });
 
   it('lists applications in catalog-code order, not alphabetical product order', async () => {
-    openAs('R5');
+    openAs('R1');
     render(<App />);
     await screen.findByText('Krayin CRM');
 
     // The code badge is the catalog key, one per card, so its DOM order is the grid order.
     const codes = screen.getAllByText(/^D\d{2}-\d{2}$/).map((node) => node.textContent);
 
-    expect(codes).toEqual(['D01-02', 'D09-01', 'D11-02']);
-    // Product order would have put Redash (D11-02) before OpenProject (D09-01).
+    expect(codes).toEqual(['D01-02', 'D02-01', 'D06-01', 'D06-02', 'D07-01', 'D09-01']);
     const products = screen.getAllByRole('heading', { level: 3 }).map((node) => node.textContent);
-    expect(products.indexOf('OpenProject')).toBeLessThan(products.indexOf('Redash'));
+    expect(products).toEqual([
+      'Krayin CRM',
+      'Mautic',
+      'ERPNext',
+      'Dolibarr',
+      'OrangeHRM',
+      'OpenProject',
+    ]);
+    // Alphabetical product order would have put Dolibarr before Krayin CRM.
+    expect(products.indexOf('Krayin CRM')).toBeLessThan(products.indexOf('Dolibarr'));
   });
 
   it('gives the guest a single scoped surface and no entitlement navigation', async () => {

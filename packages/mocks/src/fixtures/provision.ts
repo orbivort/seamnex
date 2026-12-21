@@ -123,7 +123,7 @@ export function provisionInstance(input: ProvisionInput): {
     },
     eventModes: entry.integration.eventModes,
     licenseId: entry.licenseId,
-    // All eight products permit internal business use, so a fresh deployment starts unrestricted and
+    // All six products permit internal business use, so a fresh deployment starts unrestricted and
     // the licence register is what records a reviewer's finding later.
     licenseRestricted: false,
     integrationVerified: false,

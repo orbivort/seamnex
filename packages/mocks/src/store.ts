@@ -208,7 +208,7 @@ function buildBase(): MockState {
   /*
    * The document declares one window in progress, so the base state projects it. Leaving that to a
    * scenario switch would make the status describe the switch instead of the data, and the launcher
-   * would show Redash as available while its own register says maintenance is running.
+   * would show the deployment as available while its own register says maintenance is running.
    */
   for (const window of state.maintenance) {
     if (window.state === 'active' && window.instanceId) {
@@ -291,14 +291,14 @@ export function applyScenario(state: MockState, scenario: Scenario): MockState {
   }
 
   if (scenario === 'maintenance') {
-    setMaintenance(state, 'inst-insights', 'mw-441');
+    setMaintenance(state, 'inst-marketing', 'mw-441');
     state.banners = [
       {
         id: 'banner-maintenance',
         severity: 'info',
-        title: 'Redash is in a maintenance window',
+        title: 'Mautic is in a maintenance window',
         message:
-          'Dashboards are read-only while the reporting database is vacuumed. Alerts are suppressed for this instance.',
+          'Campaigns and segments are read-only while the campaign database is vacuumed. Alerts are suppressed for this instance.',
         active: true,
         updatedAt: at(-30),
         windowId: 'mw-441',
@@ -498,7 +498,6 @@ const SUBJECT_REFS: Record<string, string> = {
   'usr-r4-erp-admin': 'sub_9e42',
   'usr-r4-hr-admin': 'sub_44c1',
   'usr-r4-project-admin': 'sub_9120',
-  'usr-r5-bi-analyst': 'sub_88a1',
   'usr-r5-staff-user': 'sub_6e77',
   'usr-r6-guest-auditor': 'sub_a1f0',
 };

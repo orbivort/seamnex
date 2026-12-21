@@ -51,10 +51,10 @@ describe('the whole-screen gate', () => {
     // closed case is every other fixture, so only the open window is driven here.
     resetState('maintenance');
 
-    openAs('R1', '/instances/inst-insights', 'maintenance');
+    openAs('R1', '/instances/inst-marketing', 'maintenance');
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: 'Redash' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Mautic' })).toBeDefined();
     expect(screen.getAllByText('maintenance').length).toBeGreaterThan(1);
   });
 
@@ -282,9 +282,9 @@ describe('the deployment inventory', () => {
   it('re-reads the fleet from the Refresh control and marks a deployment with no backup', async () => {
     // The Fleet filter bar owns the only manual refresh the list has, and a deployment that has
     // never been backed up says so in the row rather than leaving the column blank.
-    const instance = getState().instances.find((item) => item.id === 'inst-insights');
+    const instance = getState().instances.find((item) => item.id === 'inst-projects');
     expect(instance).toBeDefined();
-    if (!instance) throw new Error('the inst-insights fixture is missing');
+    if (!instance) throw new Error('the inst-projects fixture is missing');
     instance.backup.lastSuccessAt = null;
 
     let reads = 0;

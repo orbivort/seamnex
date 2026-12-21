@@ -20,32 +20,32 @@ async function openTab(name: string) {
 describe('overview branches', () => {
   it('states that a stopped deployment is unpublished and not reachable', async () => {
     // Every seeded deployment is running; stop one here so the unpublished-route branch is reached.
-    const stopped = getState().instances.find((item) => item.id === 'inst-insights');
-    if (stopped === undefined) throw new Error('fixture inst-insights is missing');
+    const stopped = getState().instances.find((item) => item.id === 'inst-projects');
+    if (stopped === undefined) throw new Error('fixture inst-projects is missing');
     stopped.state = 'stopped';
     stopped.ready = false;
     stopped.route.published = false;
-    const detail = getState().instanceDetails['inst-insights'];
+    const detail = getState().instanceDetails['inst-projects'];
     if (detail !== undefined) detail.route.published = false;
-    const status = getState().statuses['inst-insights'];
+    const status = getState().statuses['inst-projects'];
     if (status !== undefined) {
       status.state = 'stopped';
       status.ready = false;
       status.plainStatus = 'unavailable';
     }
 
-    openAs('R1', '/instances/inst-insights');
+    openAs('R1', '/instances/inst-projects');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Redash' });
+    await screen.findByRole('heading', { name: 'OpenProject' });
 
     expect(await screen.findByText('Published')).toBeDefined();
     expect(screen.getByText(/No — route unpublished/)).toBeDefined();
   });
 
   it('says an entry is up to date when no newer version exists', async () => {
-    openAs('R1', '/instances/inst-atomic');
+    openAs('R1', '/instances/inst-projects');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Atomic CRM' });
+    await screen.findByRole('heading', { name: 'OpenProject' });
 
     expect((await screen.findAllByText('Up to date')).length).toBeGreaterThan(0);
   });
@@ -62,20 +62,20 @@ describe('overview branches', () => {
 
 describe('container tab branches', () => {
   it('reports exited containers with their exit reason', async () => {
-    const instance = getState().instances.find((item) => item.id === 'inst-insights');
-    if (instance === undefined) throw new Error('fixture inst-insights is missing');
+    const instance = getState().instances.find((item) => item.id === 'inst-projects');
+    if (instance === undefined) throw new Error('fixture inst-projects is missing');
     instance.state = 'stopped';
     instance.ready = false;
     instance.route.published = false;
-    const detail = getState().instanceDetails['inst-insights'];
+    const detail = getState().instanceDetails['inst-projects'];
     if (detail !== undefined) detail.route.published = false;
-    const status = getState().statuses['inst-insights'];
+    const status = getState().statuses['inst-projects'];
     if (status !== undefined) {
       status.state = 'stopped';
       status.ready = false;
       status.plainStatus = 'unavailable';
     }
-    getState().containers['inst-insights'] = (getState().containers['inst-insights'] ?? []).map(
+    getState().containers['inst-projects'] = (getState().containers['inst-projects'] ?? []).map(
       (container) => ({
         ...container,
         state: 'exited',
@@ -85,9 +85,9 @@ describe('container tab branches', () => {
       }),
     );
 
-    openAs('R1', '/instances/inst-insights');
+    openAs('R1', '/instances/inst-projects');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Redash' });
+    await screen.findByRole('heading', { name: 'OpenProject' });
 
     const panel = await openTab('Containers');
     expect((await within(panel).findAllByText('Exited')).length).toBeGreaterThan(0);
@@ -302,13 +302,13 @@ describe('other tab branches', () => {
 
   it('says an activity has no write target when the workflow is read-only', async () => {
     // The canvas reports the absence of a write target rather than an empty table.
-    const workflow = getState().workflows.find((item) => item.id === 'wf-contact-to-nurture');
-    if (workflow === undefined) throw new Error('the wf-contact-to-nurture fixture is missing');
+    const workflow = getState().workflows.find((item) => item.id === 'wf-lead-capture');
+    if (workflow === undefined) throw new Error('the wf-lead-capture fixture is missing');
     workflow.writeTargets = [];
 
-    openAs('R1', '/workflows/wf-contact-to-nurture');
+    openAs('R1', '/workflows/wf-lead-capture');
     render(<App />);
-    await screen.findByRole('heading', { name: 'New CRM contact → marketing nurture segment' });
+    await screen.findByRole('heading', { name: 'Marketing-qualified lead → ERPNext sales order' });
 
     expect(await screen.findByText('Workflow canvas')).toBeDefined();
     await waitFor(() =>

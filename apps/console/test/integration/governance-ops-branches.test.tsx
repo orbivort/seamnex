@@ -262,7 +262,7 @@ describe('security posture renewal and metadata backlog', () => {
           posture({
             sso: { native: 2, forwardAuth: 4, signInRequired: 1, totalEntries: 7 },
             unverifiedRestores: [
-              { instanceId: 'inst-metabase', product: 'Redash', lastVerifiedAt: null },
+              { instanceId: 'inst-dolibarr', product: 'Dolibarr', lastVerifiedAt: null },
               {
                 instanceId: 'inst-shop',
                 product: 'WooCommerce',
@@ -289,7 +289,7 @@ describe('security posture renewal and metadata backlog', () => {
                 daysOverdue: 12,
               },
             ],
-            missingHealthChecks: [{ instanceId: 'inst-metabase', product: 'Redash' }],
+            missingHealthChecks: [{ instanceId: 'inst-dolibarr', product: 'Dolibarr' }],
             instancesWithoutHealthCheck: 1,
           }),
         ),

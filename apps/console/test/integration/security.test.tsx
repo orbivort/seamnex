@@ -44,7 +44,7 @@ describe('trusted-registry panel (NFR-4.16)', () => {
     const panel = await panelByTitle('Trusted registry allow-list');
     // The header states the revision in force, broken across text nodes, so the assertion is on the
     // concatenated content of one element.
-    expect(await within(panel).findByText(/Revision 5, 12 entries/)).toBeDefined();
+    expect(await within(panel).findByText(/Revision 5, 8 entries/)).toBeDefined();
     // The entry table, not a comma-separated blob: an operator reads it row by row.
     expect(await within(panel).findByText('docker.io/mautic')).toBeDefined();
     expect(await within(panel).findByText(/History: 5 recorded revisions/)).toBeDefined();
@@ -80,7 +80,7 @@ describe('trusted-registry panel (NFR-4.16)', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Record revision' }));
 
-    expect(await screen.findByText(/rev 6 · 14 entries/)).toBeDefined();
+    expect(await screen.findByText(/rev 6 · 10 entries/)).toBeDefined();
     expect(getState().trustedRegistries.current.entries).toContain('ghcr.io/acme');
     // The revision carries the reason, which is what makes it evidence rather than a diff.
     expect(getState().trustedRegistries.history[0]?.note).toContain('Acme namespaces');
@@ -157,13 +157,13 @@ describe('trusted-registry panel: who may change it, and what a change costs', (
     render(<App />);
 
     const panel = await panelByTitle('Trusted registry allow-list');
-    expect(await within(panel).findByText(/Revision 5, 12 entries/)).toBeDefined();
+    expect(await within(panel).findByText(/Revision 5, 8 entries/)).toBeDefined();
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Refresh the allow-list' }));
 
     // The revision in force, and the entries it carries: a refresh that re-read only one of them
     // would leave the table and its header disagreeing.
-    expect(await within(panel).findByText(/Revision 6, 13 entries/)).toBeDefined();
+    expect(await within(panel).findByText(/Revision 6, 9 entries/)).toBeDefined();
     expect(await within(panel).findByText('ghcr.io/acme')).toBeDefined();
   });
 
@@ -225,7 +225,7 @@ describe('trusted-registry panel: who may change it, and what a change costs', (
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Record revision' }));
 
-    expect(await screen.findByText(/rev 6 · 11 entries/)).toBeDefined();
+    expect(await screen.findByText(/rev 6 · 7 entries/)).toBeDefined();
     expect(getState().trustedRegistries.current.entries).not.toContain('docker.io/mautic');
     // The removal is a revision like any other, and it carries the reason it was made.
     expect(getState().trustedRegistries.history[0]?.note).toContain('private registry');

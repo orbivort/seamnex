@@ -50,11 +50,11 @@ describe('surfaced rollback after a failed upgrade', () => {
   });
 
   it('keeps the control off a job that did not fail', async () => {
-    openAs('R1', '/jobs/job-1055');
+    openAs('R1', '/jobs/job-1050');
     render(<App />);
 
     expect(
-      (await screen.findAllByText(/Verified pre-upgrade backup, then upgrade/i)).length,
+      (await screen.findAllByText(/Rolled back to the previous render set/i)).length,
     ).toBeGreaterThan(0);
     expect(screen.queryByText(/previous version can be restored/i)).toBeNull();
   });
