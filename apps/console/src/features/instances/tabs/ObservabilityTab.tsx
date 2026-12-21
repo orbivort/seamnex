@@ -315,6 +315,11 @@ function LogsPanel({
                     className="whitespace-pre-wrap"
                   >
                     <span className="mr-2 text-ink-text-faint">{line.ts.slice(11, 19)}</span>
+                    {line.container !== null && line.container.length > 0 ? (
+                      <span className="mr-2 rounded-sm border border-line px-1 font-mono text-micro text-faint">
+                        {line.container}
+                      </span>
+                    ) : null}
                     <span className={line.stream === 'stderr' ? 'text-danger' : 'text-ink-text'}>
                       {line.line}
                     </span>

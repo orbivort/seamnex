@@ -125,6 +125,37 @@ describe('parseVictoriaLogsLines', () => {
     expect(lines[0]).toMatchObject({ stream: 'stderr', container: 'a"b\\c' });
   });
 
+  it('reads the parsed msg field when VictoriaLogs reports a missing _msg placeholder', () => {
+    const placeholder =
+      'missing _msg field; see https://docs.victoriametrics.com/victorialogs/keyconcepts/#message-field';
+    const body = [
+      JSON.stringify({
+        _msg: placeholder,
+        _time: '2026-01-01T00:00:01Z',
+        msg: 'request token=secret-token',
+        level: 'info',
+      }),
+      JSON.stringify({
+        _msg: placeholder,
+        _time: '2026-01-01T00:00:02Z',
+        message: 'message field fallback',
+      }),
+      JSON.stringify({
+        _msg: 'explicit message',
+        _time: '2026-01-01T00:00:03Z',
+        msg: 'ignored',
+      }),
+    ].join('\n');
+
+    const lines = parseVictoriaLogsLines(body);
+
+    expect(lines.map((line) => line.line)).toEqual([
+      'request token=********',
+      'message field fallback',
+      'explicit message',
+    ]);
+  });
+
   it('skips malformed lines instead of guessing at them', () => {
     const body = [
       '',

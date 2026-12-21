@@ -923,7 +923,10 @@ services:
       - --path.rootfs=/host
     pid: host
     volumes:
-      - /:/host:ro,rslave
+      # Plain read-only bind, not `rslave`: a daemon whose root filesystem is not a shared/slave
+      # mount refuses `rslave` with "path / is mounted on / but it is not a shared or slave mount",
+      # which aborted the whole `observability` profile and left the log query answering 503.
+      - /:/host:ro
     networks: [seamnex-obs]
     security_opt: [no-new-privileges:true]
     logging: *default-logging

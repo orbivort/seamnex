@@ -36,8 +36,8 @@ Everything binds to `127.0.0.1`; nothing in this install is reachable from anoth
 | 5678       | n8n                            | workflow steps                 |
 | 9000       | S3 gateway (VersityGW)         | backup artefacts               |
 | 8025, 1025 | Mailpit (SMTP and web)         | notifications, password resets |
-| 9090, 9093 | Prometheus, Alertmanager       | observability profile only     |
-| 9428       | VictoriaLogs                   | observability profile only     |
+| 9090, 9093 | Prometheus, Alertmanager       | dev stack (production: opt-in) |
+| 9428       | VictoriaLogs                   | dev stack (production: opt-in) |
 
 Traefik serves products over TLS at `https://<slug>.seamnex.localhost:8443`, using the development
 leaf in `temp/certs` (`DNS:*.seamnex.localhost`). Browsers resolve `.localhost` names themselves; other
@@ -55,7 +55,8 @@ A `.env` written before the edge served TLS still says `SEAMNEX_PRODUCT_URL_SCHE
 prints the values to change (`https`, `8443`, `internal`). The API logs a warning when it builds
 product URLs with `http`.
 
-The observability profile (Prometheus, Alertmanager, VictoriaLogs) is off unless started with
+The development stack starts the observability services (Prometheus, Alertmanager, VictoriaLogs,
+Alloy, node-exporter) by default; the production stack keeps them opt-in with
 `--profile observability`.
 
 ## Procedure

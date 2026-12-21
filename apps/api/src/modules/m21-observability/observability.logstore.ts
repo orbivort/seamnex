@@ -83,7 +83,7 @@ export function parseVictoriaLogsLines(body: string): InstanceLogLine[] {
     const kind = labelString(row, labels, 'stream');
     entries.push({
       ts,
-      line: maskText(typeof row._msg === 'string' ? row._msg : ''),
+      line: maskText(messageOf(row)),
       // The collector writes the Docker stream as a label; guessing from the line's text would
       // mislabel every message that merely mentions "stderr".
       stream: kind === 'stderr' ? 'stderr' : 'stdout',
@@ -91,6 +91,24 @@ export function parseVictoriaLogsLines(body: string): InstanceLogLine[] {
     });
   }
   return entries.sort((left, right) => left.ts.localeCompare(right.ts));
+}
+
+const MISSING_MESSAGE_PLACEHOLDER = 'missing _msg field; see https://docs.victoriametrics.com/';
+
+/**
+ * A JSON log line from a product loses its text to VictoriaLogs' field extraction unless it names
+ * the message `_msg`; the store then substitutes its "missing _msg field" placeholder while keeping
+ * the parsed `msg`/`message` fields. Falling back to those keeps structured product logs readable
+ * instead of showing the placeholder as every line.
+ */
+function messageOf(row: Record<string, unknown>): string {
+  const raw = row._msg;
+  if (typeof raw === 'string' && !raw.startsWith(MISSING_MESSAGE_PLACEHOLDER)) return raw;
+  for (const key of ['msg', 'message']) {
+    const candidate = row[key];
+    if (typeof candidate === 'string' && candidate.length > 0) return candidate;
+  }
+  return typeof raw === 'string' ? raw : '';
 }
 
 function timestampOf(value: unknown): string | null {

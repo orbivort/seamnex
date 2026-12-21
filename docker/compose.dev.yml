@@ -5,7 +5,8 @@
 # production compose file, digest pinning and resource limits.
 #
 #   pnpm dev:stack                                  (scripts/compose.mjs passes --env-file .env)
-#   pnpm dev:stack --profile observability
+#   `pnpm dev:stack` includes the observability services (Prometheus, Alertmanager, VictoriaLogs,
+#   Alloy, node-exporter); production keeps them behind `--profile observability`.
 #
 # Invoking `docker compose` directly means passing `--env-file ../.env` yourself: compose would
 # otherwise look for `docker/.env` and silently ignore every override in the root file.
@@ -152,9 +153,10 @@ x-api-environment: &api-environment
   SEAMNEX_PROMETHEUS_TARGETS_DIR: /var/lib/seamnex/prometheus-targets
   SEAMNEX_PROMETHEUS_SCRAPE_TARGET: ${SEAMNEX_PROMETHEUS_SCRAPE_TARGET:-api:8080}
   SEAMNEX_PROMETHEUS_URL: ${SEAMNEX_PROMETHEUS_URL:-http://prometheus:9090}
-  # FR-4.6. Pointing at the in-network VictoriaLogs is what makes the platform log query real; with
-  # the `observability` profile down the query answers 503 and the console says so, rather than
-  # showing an empty log that reads as "the product is quiet". VictoriaLogs joins `seamnex-control`
+  # FR-4.6. Pointing at the in-network VictoriaLogs is what makes the platform log query real; if
+  # the store is down the query answers 503 and the console says so, rather than showing an empty
+  # log that reads as "the product is quiet". The dev stack starts VictoriaLogs by default;
+  # production keeps it behind `--profile observability`. VictoriaLogs joins `seamnex-control`
   # as well as `seamnex-obs`, which is what makes this address resolvable from the API role.
   SEAMNEX_VICTORIALOGS_URL: ${SEAMNEX_VICTORIALOGS_URL:-http://victoria-logs:9428}
   # NFR-6.7 / AC-45: forwarded so the API's retention figure and query caps match the store, rather
@@ -1063,10 +1065,9 @@ services:
     logging: *default-logging
     restart: unless-stopped
 
-  # --- Observability (opt-in: --profile observability) -----------------------------------
+  # --- Observability (included in the dev stack; production keeps it opt-in) -----------
   prometheus:
     image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
-    profiles: [observability]
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       # 30 days, matching the log retention the platform promises (NFR-6.7 / AC-45). 15 days made
@@ -1094,12 +1095,14 @@ services:
 
   node-exporter:
     image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
-    profiles: [observability]
     command:
       - --path.rootfs=/host
     pid: host
     volumes:
-      - /:/host:ro,rslave
+      # Plain read-only bind, not `rslave`: a daemon whose root filesystem is not a shared/slave
+      # mount refuses `rslave` with "path / is mounted on / but it is not a shared or slave mount",
+      # which aborted the whole `observability` profile and left the log query answering 503.
+      - /:/host:ro
     networks: [seamnex-obs]
     security_opt: [no-new-privileges:true]
     logging: *default-logging
@@ -1107,7 +1110,6 @@ services:
 
   alertmanager:
     image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
-    profiles: [observability]
     command: ['--config.file=/etc/alertmanager/alertmanager.yml']
     ports:
       - '127.0.0.1:9093:9093'
@@ -1128,7 +1130,6 @@ services:
     # Apache-2.0 single-node log store accepting Alloy's Loki push payload (ADR-BE-48). The image is
     # distroless, so there is no shell or HTTP client for an in-container probe.
     image: victoriametrics/victoria-logs:v1.56.0@sha256:66f069eca6c23ac2480e4344df62e70875834d90659d54897ab8ab46380ab673
-    profiles: [observability]
     command:
       - -storageDataPath=/var/lib/victoria-logs
       # Retention honesty (NFR-6.7): the same value the API reports is what enforces the window.
@@ -1147,7 +1148,6 @@ services:
 
   alloy:
     image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
-    profiles: [observability]
     command:
       - run
       - /etc/alloy/config.alloy

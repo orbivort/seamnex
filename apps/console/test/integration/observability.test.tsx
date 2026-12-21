@@ -99,6 +99,7 @@ describe('instance observability', () => {
     const panel = await openTab('Observability');
     expect(await within(panel).findByText(/queue: drained 12 jobs/)).toBeDefined();
     expect(within(panel).getByText(/db pool: waiting for a connection/)).toBeDefined();
+    expect(within(panel).getAllByText('krayin-web').length).toBeGreaterThan(0);
     expect(within(panel).getByText(/Masked lines from the platform log store/)).toBeDefined();
 
     fireEvent.change(within(panel).getByLabelText('Log filter'), {

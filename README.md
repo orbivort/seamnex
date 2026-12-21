@@ -98,9 +98,10 @@ Then pick a mode:
 | `pnpm dev`       | Datastores, migrations, API, portal and console | Yes    |
 | `pnpm dev:stack` | The whole platform in Compose                   | Yes    |
 
-`pnpm dev` and `pnpm dev:stack` both use port 8080, so pick one; add `--profile observability` to
-the stack for metrics and logs. Settings live in the root `.env`, written from `.env.example` on
-first run; that file documents every key.
+`pnpm dev` and `pnpm dev:stack` both use port 8080, so pick one. The development stack includes the
+observability services (Prometheus, Alertmanager, VictoriaLogs, Alloy); the production stack keeps
+them opt-in with `--profile observability`. Settings live in the root `.env`, written from
+`.env.example` on first run; that file documents every key.
 
 For a host real people will use, the documented operator path is:
 
