@@ -77,7 +77,13 @@ type Setup = {
   entryKey?: string;
   /** The operator's allow-list; the shipped default is the composed key. */
   entryKeys?: string;
-  account?: { id: string; login: string; secret_ref: string; state: string } | null;
+  account?: {
+    id: string;
+    login: string;
+    secret_ref: string;
+    state: string;
+    last_error?: string | null;
+  } | null;
   entitled?: boolean;
   sessionMaxMinutes?: number | null;
   lockAvailable?: boolean;
@@ -111,7 +117,13 @@ type Setup = {
 function setup(options: Setup = {}) {
   // Mutable on purpose: a launch may provision and then read the row back, so the mapping has to
   // appear between two reads of the same fake route.
-  let accountRow: { id: string; login: string; secret_ref: string; state: string } | null =
+  let accountRow: {
+    id: string;
+    login: string;
+    secret_ref: string;
+    state: string;
+    last_error?: string | null;
+  } | null =
     options.account === null
       ? null
       : (options.account ?? {
@@ -227,7 +239,13 @@ function setup(options: Setup = {}) {
     metrics,
     docker,
     accounts: options.accounts,
-    setAccount: (row: { id: string; login: string; secret_ref: string; state: string }) => {
+    setAccount: (row: {
+      id: string;
+      login: string;
+      secret_ref: string;
+      state: string;
+      last_error?: string | null;
+    }) => {
       accountRow = row;
     },
   };
@@ -805,6 +823,52 @@ describe('RelaySignInService', () => {
       expect(await service.attempt(input)).toEqual({ kind: 'skipped', reason: 'no_mapping' });
     });
 
+    it('retries a mapping left failed by an unreachable product and signs in once it lands', async () => {
+      const accounts = { provisionInstance: vi.fn(async () => undefined) };
+      const { service, setAccount } = setup({
+        account: {
+          id: 'account-1',
+          login: 'jdoe',
+          secret_ref: 'secret-1',
+          state: 'failed',
+          last_error: 'product_unavailable',
+        },
+        accounts,
+      });
+      accounts.provisionInstance.mockImplementation(async () => {
+        setAccount({
+          id: 'account-1',
+          login: 'jdoe',
+          secret_ref: 'secret-1',
+          state: 'active',
+        });
+      });
+      stubProduct(['login', 'login-post', 'app']);
+
+      const outcome = await service.attempt(input);
+
+      expect(accounts.provisionInstance).toHaveBeenCalledWith('instance-1', 'subject-1');
+      expect(outcome.kind).toBe('relayed');
+    });
+
+    it('does not retry a failure that only an operator can resolve', async () => {
+      const accounts = { provisionInstance: vi.fn(async () => undefined) };
+      const { service, secrets } = setup({
+        account: {
+          id: 'account-1',
+          login: 'jdoe',
+          secret_ref: 'secret-1',
+          state: 'failed',
+          last_error: 'login_collision',
+        },
+        accounts,
+      });
+
+      expect(await service.attempt(input)).toEqual({ kind: 'failed', reason: 'account_failed' });
+      expect(accounts.provisionInstance).not.toHaveBeenCalled();
+      expect(secrets.open).not.toHaveBeenCalled();
+    });
+
     it('does not ask twice for the same pair inside the window', async () => {
       const accounts = { provisionInstance: vi.fn(async () => undefined) };
       const { service } = setup({ account: null, accounts });
@@ -939,9 +1003,29 @@ describe('RelaySignInService', () => {
       await expect(service.accountState(state)).resolves.toBe('preparing');
     });
 
+    it('answers preparing for a mapping that is retried after a transient failure', async () => {
+      const { service } = setup({
+        account: {
+          id: 'account-1',
+          login: 'jdoe',
+          secret_ref: 'secret-1',
+          state: 'failed',
+          last_error: 'product_unavailable',
+        },
+      });
+
+      await expect(service.accountState(state)).resolves.toBe('preparing');
+    });
+
     it('answers unavailable for a mapping the platform will not sign in with', async () => {
       const { service } = setup({
-        account: { id: 'account-1', login: 'jdoe', secret_ref: 'secret-1', state: 'failed' },
+        account: {
+          id: 'account-1',
+          login: 'jdoe',
+          secret_ref: 'secret-1',
+          state: 'failed',
+          last_error: 'login_collision',
+        },
       });
 
       await expect(service.accountState(state)).resolves.toBe('unavailable');

@@ -44,6 +44,23 @@ type RelayTarget = {
   readonly productTtlSeconds: number | null;
 };
 
+type RelayAccount = ProductAccountView & {
+  readonly lastError: string | null;
+};
+
+/**
+ * Provisioning failures that are worth asking for again on a launch.
+ *
+ * A refusal or a collision is a verdict for the sweep/operator; an unreachable product and a
+ * missing administrator credential are conditions that can change between two launches. Asking
+ * now is bounded by the same window and single-flight lock as the first-click provisioning.
+ */
+const RECOVERABLE_ACCOUNT_ERRORS = new Set(['product_unavailable', 'admin_credential_missing']);
+
+function isRecoverableFailure(value: string | null | undefined): boolean {
+  return value !== null && value !== undefined && RECOVERABLE_ACCOUNT_ERRORS.has(value);
+}
+
 /**
  * How many consecutive `credential_rejected` outcomes a mapping may produce before the relay stops
  * trying and the rotation pass re-passwords it.
@@ -161,14 +178,19 @@ export class RelaySignInService implements SignInRelay {
     }
 
     let account = await this.accountOf(input);
-    if (account === null) {
+    if (account === null || isRecoverableFailure(account.lastError)) {
       /*
        * The first click after a deployment. Provisioning is a cadence, not an event, so a person
        * who opened the product before the next sweep had nothing to be signed in as — and the
        * interval, not the product, was what they were waiting for. Ask for this one subject now,
        * bounded, and fall back to the product's form if it does not land in time.
+       *
+       * A mapping left `failed` by a transient product_unavailable is the same situation: the
+       * deployment already succeeded, so this launch is the "now" that should retry it instead of
+       * returning `account_failed` until the sweep's quiet period expires.
        */
-      account = await this.provisionOnMiss(input, target);
+      const provisioned = await this.provisionOnMiss(input, target);
+      if (provisioned !== null) account = provisioned;
     }
     if (account === null) {
       // Allow-listed and gated, but nothing provisioned for this subject: the sweep has not run, the
@@ -353,8 +375,11 @@ export class RelaySignInService implements SignInRelay {
     const target = await this.targetOf(input.instanceId, found.host);
     if (target === null || !this.eligible(target)) return 'unavailable';
 
-    const result = await this.pool.query<{ state: ProductAccountView['state'] }>(
-      `SELECT state FROM product_account WHERE instance_id = $1 AND subject_idp_id = $2`,
+    const result = await this.pool.query<{
+      state: ProductAccountView['state'];
+      last_error: string | null;
+    }>(
+      `SELECT state, last_error FROM product_account WHERE instance_id = $1 AND subject_idp_id = $2`,
       [input.instanceId, input.subjectIdpId],
     );
     const row = result.rows[0];
@@ -369,7 +394,10 @@ export class RelaySignInService implements SignInRelay {
       return found.state === 'ready' || found.state === 'degraded' ? 'preparing' : 'unavailable';
     }
     if (row.state === 'active') return 'ready';
-    return row.state === 'pending' ? 'preparing' : 'unavailable';
+    if (row.state === 'pending') return 'preparing';
+    // A recoverable failure is still on its way back: the launch path and the sweep will retry it.
+    if (row.state === 'failed' && isRecoverableFailure(row.last_error)) return 'preparing';
+    return 'unavailable';
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -438,7 +466,7 @@ export class RelaySignInService implements SignInRelay {
    * was revoked; the cached session must not be used to outrun that, so the absence is treated as
    * "nothing to do" rather than as a credential problem.
    */
-  private async accountOf(input: RelayAttemptInput): Promise<ProductAccountView | null> {
+  private async accountOf(input: RelayAttemptInput): Promise<RelayAccount | null> {
     const entitled = await this.pool.query(
       `SELECT 1 FROM entitlement WHERE subject_idp_id = $1 AND instance_id = $2`,
       [input.subjectIdpId, input.instanceId],
@@ -450,14 +478,21 @@ export class RelaySignInService implements SignInRelay {
       login: string;
       secret_ref: string;
       state: ProductAccountView['state'];
+      last_error: string | null;
     }>(
-      `SELECT id, login, secret_ref, state
+      `SELECT id, login, secret_ref, state, last_error
          FROM product_account WHERE instance_id = $1 AND subject_idp_id = $2`,
       [input.instanceId, input.subjectIdpId],
     );
     const row = result.rows[0];
     if (row === undefined) return null;
-    return { id: row.id, login: row.login, secretRef: row.secret_ref, state: row.state };
+    return {
+      id: row.id,
+      login: row.login,
+      secretRef: row.secret_ref,
+      state: row.state,
+      lastError: row.last_error,
+    };
   }
 
   /**
@@ -471,7 +506,7 @@ export class RelaySignInService implements SignInRelay {
   private async provisionOnMiss(
     input: RelayAttemptInput,
     target: RelayTarget,
-  ): Promise<ProductAccountView | null> {
+  ): Promise<RelayAccount | null> {
     if (this.accounts === undefined) return null;
     if (!this.claimProvisionAttempt(input.instanceId, input.subjectIdpId)) return null;
 

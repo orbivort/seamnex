@@ -45,6 +45,21 @@ const ADMIN_BOOTSTRAP_QUIET_MS = 6 * 60 * 60 * 1_000;
 const RETRY_AFTER_MS = 15 * 60 * 1_000;
 
 /**
+ * How long a mapping whose provisioning failed because the product was unreachable waits.
+ *
+ * `product_unavailable` submitted nothing the product could refuse and is the ordinary start-up
+ * race: a fresh deployment answers HTTP while its first API write is still slow or cold. Fifteen
+ * minutes for that left the first launch after a successful deployment on the product's own login
+ * form, so it shares the bootstrap's short retry period instead.
+ */
+const PROVISION_UNREACHABLE_RETRY_MS = 60 * 1_000;
+
+/** The quiet period a per-subject provisioning failure waits, by reason. */
+function failureHoldMs(reason: string): number {
+  return reason === 'product_unavailable' ? PROVISION_UNREACHABLE_RETRY_MS : RETRY_AFTER_MS;
+}
+
+/**
  * How long a bootstrap that never reached the product defers the next attempt.
  *
  * Not the ordinary retry period, because the caller that most needs this is a person's click: a
@@ -341,7 +356,18 @@ export class PostgresProductAccountService implements ProductAccountService {
           AND ($5::text IS NULL OR e.subject_idp_id = $5)
           AND (
             pa.id IS NULL
-            -- A cause a human can fix, retried after a quiet period.
+            -- A targeted pass (deployment finished, a launch asked, an operator clicked) is an
+            -- explicit "now": retry a recoverable failure without waiting for the sweep's quiet
+            -- period. Otherwise a failed early provisioning attempt made the deployment's own
+            -- event a no-op until the next interval.
+            OR ($4::uuid IS NOT NULL AND pa.state = 'failed' AND pa.last_error = ANY($2))
+            -- A product that could not be reached is not a verdict: retry on the short period.
+            OR (
+              pa.state = 'failed'
+              AND pa.last_error = 'product_unavailable'
+              AND pa.updated_at < $6
+            )
+            -- A cause a human can fix, retried after the quiet period.
             OR (pa.state = 'failed' AND pa.last_error = ANY($2) AND pa.updated_at < $3)
             -- A pass that died mid-provision, recognised by a pending row nobody finished.
             OR (pa.state = 'pending' AND pa.updated_at < $3)
@@ -354,6 +380,7 @@ export class PostgresProductAccountService implements ProductAccountService {
         new Date(Date.now() - RETRY_AFTER_MS),
         scope?.instanceId ?? null,
         scope?.subjectIdpId ?? null,
+        new Date(Date.now() - PROVISION_UNREACHABLE_RETRY_MS),
       ],
     );
 
@@ -639,7 +666,7 @@ export class PostgresProductAccountService implements ProductAccountService {
       candidate.instance_id,
       candidate.subject_idp_id,
       reason,
-      RETRY_AFTER_MS,
+      failureHoldMs(reason),
     ).catch((error: unknown) => {
       /*
        * A window that cannot be written must not silence the evidence: "record it twice" is a
