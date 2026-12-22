@@ -96,7 +96,49 @@ if (!existsSync(licencePath)) {
   }
 }
 
-// 4. The one artefact that conveys object code: the image must declare the licence and carry it.
+// 4. OFL-1.1 requires the copyright notice and licence to accompany the font files. Each family in
+//    the vendored set must therefore carry its own text; the Vite config emits the same files into
+//    both bundles so a release tarball and the web image are not shipped with the fonts alone.
+const fontsDirectory = resolve(root, 'packages', 'ui', 'src', 'assets', 'fonts');
+if (existsSync(fontsDirectory)) {
+  const fontEntries = readdirSync(fontsDirectory);
+  const families = [
+    ...new Set(
+      fontEntries
+        .filter((entry) => entry.endsWith('.woff2'))
+        .map((entry) => entry.replace(/-\d+\.woff2$/, '')),
+    ),
+  ].sort();
+
+  for (const family of families) {
+    const licenceName = `${family}-OFL.txt`;
+    const licencePath = resolve(fontsDirectory, licenceName);
+    if (!existsSync(licencePath)) {
+      problems.push(
+        `packages/ui/src/assets/fonts/${licenceName}: missing; OFL-1.1 requires the licence ` +
+          'text to accompany the font files',
+      );
+      continue;
+    }
+    const text = readFileSync(licencePath, 'utf8');
+    if (!text.includes('SIL OPEN FONT LICENSE Version 1.1')) {
+      problems.push(
+        `packages/ui/src/assets/fonts/${licenceName}: does not carry the SIL OFL 1.1 text`,
+      );
+    }
+    if (!/^Copyright\b/m.test(text)) {
+      problems.push(
+        `packages/ui/src/assets/fonts/${licenceName}: does not carry the copyright notice`,
+      );
+    }
+  }
+} else {
+  problems.push(
+    'packages/ui/src/assets/fonts: missing; the vendored webfonts have no licence text',
+  );
+}
+
+// 5. The one artefact that conveys object code: the image must declare the licence and carry it.
 const dockerfile = readFileSync(resolve(root, 'apps', 'api', 'Dockerfile'), 'utf8');
 if (!dockerfile.includes(`org.opencontainers.image.licenses="${IDENTIFIER}"`)) {
   problems.push(`apps/api/Dockerfile: no org.opencontainers.image.licenses="${IDENTIFIER}" label`);
@@ -105,7 +147,7 @@ if (!/COPY[^\n]*\bLICENSE\b/.test(dockerfile)) {
   problems.push('apps/api/Dockerfile: does not copy LICENSE into the image (GPL-3.0 §4/§6)');
 }
 
-// 5. And the other one: the release tarballs, which are a checkout's `dist/` plus nothing else
+// 6. And the other one: the release tarballs, which are a checkout's `dist/` plus nothing else
 //    unless the packaging step says otherwise. The list is derived, not named: every workflow that
 //    publishes a release is one that has to package the licence, so a workflow added later is read on
 //    the day it is written rather than on the day it drops the file. The manual path once published
@@ -135,7 +177,7 @@ for (const workflow of publishers) {
   }
 }
 
-// 6. No inbound grant exists, because no outside code is accepted (§CONTRIBUTING "Licensing"). That
+// 7. No inbound grant exists, because no outside code is accepted (§CONTRIBUTING "Licensing"). That
 //    policy is prose, and prose is deleted in a one-line diff that no test notices; a tree that
 //    silently starts merging outside patches would carry rights the outbound GPL does not convey.
 //    Both halves are asserted: the policy is stated, and no CLA document is left lying around

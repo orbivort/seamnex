@@ -190,20 +190,20 @@ uses the `postgres` pin from §5.
 Typography is self-hosted so the interface does not contact a third-party font service and works
 without internet access. The subsets live in `packages/ui/src/assets/fonts/`.
 
-| Font                  | Files                                       | Licence                   | Copyright                                         | Used for                                  |
-| --------------------- | ------------------------------------------- | ------------------------- | ------------------------------------------------- | ----------------------------------------- |
-| Barlow Semi Condensed | `barlow-semi-condensed-{500,600,700}.woff2` | SIL Open Font Licence 1.1 | Copyright 2017 The Barlow Project Authors         | Headings (industrial grotesque)           |
-| JetBrains Mono        | `jetbrains-mono-{400,500}.woff2`            | SIL Open Font Licence 1.1 | Copyright 2020 The JetBrains Mono Project Authors | Identifiers, digests and tabular numerals |
-| Source Sans 3         | `source-sans-3-{400,500,600}.woff2`         | SIL Open Font Licence 1.1 | Copyright 2010-2024 Adobe                         | Prose and interface text                  |
+| Font                  | Version | Files                                                                        | Licence                   | Copyright                                         | Used for                                  |
+| --------------------- | ------- | ---------------------------------------------------------------------------- | ------------------------- | ------------------------------------------------- | ----------------------------------------- |
+| Barlow Semi Condensed | 1.408   | `barlow-semi-condensed-{500,600,700}.woff2`, `barlow-semi-condensed-OFL.txt` | SIL Open Font Licence 1.1 | Copyright 2017 The Barlow Project Authors         | Headings (industrial grotesque)           |
+| JetBrains Mono        | 2.211   | `jetbrains-mono-{400,500}.woff2`, `jetbrains-mono-OFL.txt`                   | SIL Open Font Licence 1.1 | Copyright 2020 The JetBrains Mono Project Authors | Identifiers, digests and tabular numerals |
+| Source Sans 3         | 3.052   | `source-sans-3-{400,500,600}.woff2`, `source-sans-3-OFL.txt`                 | SIL Open Font Licence 1.1 | Copyright 2010-2024 Adobe                         | Prose and interface text                  |
 
 - Upstream: [jpt/barlow](https://github.com/jpt/barlow) ·
   [JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono) ·
   [adobe-fonts/source-sans](https://github.com/adobe-fonts/source-sans). The OFL text is at
   [openfontlicense.org](https://openfontlicense.org/).
-- **Outstanding action:** OFL-1.1 requires the copyright notice and licence to accompany the font
-  files, and `packages/ui/src/assets/fonts/` currently holds the `.woff2` files only. Add an
-  `OFL.txt` per family when the subsets are next regenerated and record the upstream release version
-  above.
+- Each family's `*-OFL.txt` carries its copyright notice and the SIL OFL 1.1 text. The shared Vite
+  config emits them to `dist/licenses/` in both SPAs, so the web image and the release tarballs carry
+  them alongside the font files; `pnpm check:license` fails if a family loses its text. The version
+  is the one embedded in the fonts' `name` table and matches the upstream release.
 
 ## 7. Licence policy and obligations
 

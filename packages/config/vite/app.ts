@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { defineConfig, loadEnv, type Plugin, type PluginOption, type UserConfigExport } from 'vite';
 // The package's own name, not a relative path: Vite loads this file with Node's ESM loader (type
@@ -102,6 +102,32 @@ function readProductVersion(repoRoot: string): string {
     );
     return UNKNOWN_VERSION;
   }
+}
+
+/**
+ * Each vendored font family carries its SIL OFL 1.1 text beside the `.woff2` files
+ * (THIRD-PARTY-NOTICES §6). Vite emits only assets it is told about, so without this the
+ * redistributable `dist/` and the release tarballs would carry the fonts without the licence text
+ * the OFL requires to accompany them.
+ */
+function emitFontLicences(fontsDir: string): Plugin {
+  return {
+    name: 'seamnex-font-licences',
+    apply: 'build',
+    generateBundle() {
+      const files = readdirSync(fontsDir)
+        .filter((entry) => entry.endsWith('-OFL.txt'))
+        .sort();
+
+      for (const file of files) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `licenses/${file}`,
+          source: readFileSync(path.join(fontsDir, file), 'utf8'),
+        });
+      }
+    },
+  };
 }
 
 /**
@@ -219,7 +245,11 @@ export function createAppConfig({
         __SEAMNEX_VERSION__: JSON.stringify(readProductVersion(repoRoot)),
       },
       // The guard is last: it is the only plugin that must see the final bundle.
-      plugins: [...plugins, assertNoMocksInProduction()],
+      plugins: [
+        ...plugins,
+        emitFontLicences(path.join(repoRoot, 'packages/ui/src/assets/fonts')),
+        assertNoMocksInProduction(),
+      ],
       resolve: {
         // Deterministic removal, independent of dead-code elimination.
         alias: mocks
