@@ -159,7 +159,11 @@ export function ProductPage() {
           ) : null}
 
           <Panel>
-            <PanelHeader eyebrow="Sign-in path" title={auth.label} description={auth.description} />
+            <PanelHeader
+              eyebrow="Sign-in path"
+              title={gate ? tile.authLabel : auth.label}
+              description={auth.description}
+            />
             <div className="space-y-3 p-4">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={unverified ? 'caution' : auth.tone}>
@@ -278,7 +282,7 @@ export function ProductPage() {
                 <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
               )}
               {gate
-                ? 'Only native, header-injection and delegated sign-in are described as single sign-on. This product is a proxy gate: the tile says "sign-in required" before you open it, not after.'
+                ? 'Only native, header-injection and delegated sign-in are described as single sign-on. This product is a proxy gate: the tile says "sign-in required" before you open it, and where Seamnex can relay the sign-in the same label says so.'
                 : 'The platform issues no product password. Access is revoked within one sync cycle when your group membership changes.'}
             </div>
           </Panel>

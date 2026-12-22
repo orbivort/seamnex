@@ -4,6 +4,7 @@ import {
   authLabelFor,
   forwardsIdentity,
   guaranteeShort,
+  isSignInRequiredLabel,
   plainStatusFor,
   requiresEdgeSession,
   ssoIsProven,
@@ -34,6 +35,30 @@ describe('authLabelFor', () => {
   it('follows the guarantee class when the deployment has not been verified', () => {
     expect(authLabelFor('native', null)).toBe('Native SSO');
     expect(authLabelFor('fa_gate', null)).toBe(guaranteeShort('fa_gate'));
+  });
+
+  it('names the relay only for a gated deployment whose relay is ready or preparing', () => {
+    expect(authLabelFor('fa_gate', 'sign_in_required', 'ready')).toBe(
+      'Sign-in required · Seamnex auto sign-in',
+    );
+    expect(authLabelFor('fa_gate', null, 'preparing')).toBe(
+      'Sign-in required · auto sign-in preparing',
+    );
+    expect(authLabelFor('fa_gate', 'sign_in_required', 'unavailable')).toBe(
+      guaranteeShort('fa_gate'),
+    );
+    expect(authLabelFor('native', 'sign_in_required', 'ready')).toBe(guaranteeShort('fa_gate'));
+    expect(authLabelFor('fa_header', 'sign_in_required', 'ready')).toBe(guaranteeShort('fa_gate'));
+  });
+});
+
+describe('isSignInRequiredLabel', () => {
+  it('recognises the plain and relay-qualified gate labels, not SSO labels', () => {
+    expect(isSignInRequiredLabel('Sign-in required')).toBe(true);
+    expect(isSignInRequiredLabel('Sign-in required · Seamnex auto sign-in')).toBe(true);
+    expect(isSignInRequiredLabel('Sign-in required · auto sign-in preparing')).toBe(true);
+    expect(isSignInRequiredLabel('Native SSO')).toBe(false);
+    expect(isSignInRequiredLabel('SSO unverified')).toBe(false);
   });
 });
 

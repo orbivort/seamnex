@@ -22,7 +22,7 @@ describe('licence terms register', () => {
   });
 
   it('normalises case and padding, because ids arrive from the catalogue repository', () => {
-    expect(licenseTerms('  agpl-3.0 ')?.id).toBe('AGPL-3.0');
+    expect(licenseTerms('  gpl-3.0 ')?.id).toBe('GPL-3.0');
     expect(licenseTerms('MIT')?.id).toBe('MIT');
     expect(licenseTerms('Sustainable Use (fair-code)')?.resaleRestricted).toBe(true);
   });
@@ -36,7 +36,7 @@ describe('licence terms register', () => {
   });
 
   it('flags a licence that restricts resale or hosted-service offering', () => {
-    expect(licenseRestrictsOffering(licenseTerms('AGPL-3.0'))).toBe(false);
+    expect(licenseRestrictsOffering(licenseTerms('GPL-3.0'))).toBe(false);
     expect(licenseRestrictsOffering(licenseTerms('Elastic License 2.0'))).toBe(true);
     expect(licenseRestrictsOffering(licenseTerms('BSL-1.1'))).toBe(true);
     expect(licenseRestrictsOffering(null)).toBe(false);

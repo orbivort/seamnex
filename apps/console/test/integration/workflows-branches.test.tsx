@@ -217,7 +217,7 @@ describe('workflow inventory', () => {
   it('imports a document and opens the draft it created', async () => {
     // FR-5.11: an import lands as a disabled draft, and the operator is taken to it rather than
     // left staring at the list wondering whether anything happened.
-    const source = workflowById('wf-deal-to-project');
+    const source = workflowById('wf-order-to-project');
     const document = {
       apiVersion: 'seamnex.workflow/v1',
       exportedAt: new Date().toISOString(),
@@ -292,7 +292,7 @@ describe('workflow inventory', () => {
   it('says a definition without a description has none', async () => {
     // `null` is "no description was written"; an invented sentence would read as authored copy and
     // an empty line would read as a rendering defect.
-    workflowById('wf-deal-to-project').description = null;
+    workflowById('wf-order-to-project').description = null;
 
     openAs('R1', '/workflows');
     render(<App />);
@@ -343,7 +343,7 @@ describe('workflow inventory', () => {
   });
 
   it('says "1 definition" when the inventory holds a single workflow', async () => {
-    getState().workflows = [workflowById('wf-deal-to-project')];
+    getState().workflows = [workflowById('wf-order-to-project')];
 
     openAs('R1', '/workflows');
     render(<App />);
@@ -372,7 +372,7 @@ describe('workflow inventory', () => {
   it('tones a last run that is neither a success nor a failure as neutral', async () => {
     // A run that is still going is not a failure, and colouring it red would send the operator
     // looking for a problem that has not happened.
-    const workflow = workflowById('wf-contact-to-nurture');
+    const workflow = workflowById('wf-order-to-project');
     workflow.lastRunAt = new Date().toISOString();
     workflow.lastRunState = 'running';
 
@@ -398,18 +398,18 @@ describe('workflow workspace branches', () => {
             status: 404,
           });
         }
-        return HttpResponse.json(workflowById('wf-deal-to-project'));
+        return HttpResponse.json(workflowById('wf-order-to-project'));
       }),
     );
 
-    openAs('R1', '/workflows/wf-deal-to-project');
+    openAs('R1', '/workflows/wf-order-to-project');
     render(<App />);
 
     expect(await screen.findByText('Workflow not found')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
     expect(
-      await screen.findByRole('heading', { name: 'Won deal → project kickoff' }),
+      await screen.findByRole('heading', { name: 'Confirmed sales order → project kickoff' }),
     ).toBeDefined();
   });
 
@@ -489,9 +489,9 @@ describe('workflow workspace branches', () => {
       ),
     );
 
-    openAs('R1', '/workflows/wf-deal-to-project');
+    openAs('R1', '/workflows/wf-order-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
+    await screen.findByRole('heading', { name: 'Confirmed sales order → project kickoff' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
 
@@ -550,12 +550,12 @@ describe('workflow workspace branches', () => {
         return HttpResponse.json(workflow);
       }),
     );
-    const workflow = workflowById('wf-deal-to-project');
+    const workflow = workflowById('wf-order-to-project');
     workflow.description = null;
 
-    openAs('R1', '/workflows/wf-deal-to-project');
+    openAs('R1', '/workflows/wf-order-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
+    await screen.findByRole('heading', { name: 'Confirmed sales order → project kickoff' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
     const dialog = await screen.findByRole('dialog');
@@ -573,12 +573,12 @@ describe('workflow workspace branches', () => {
     await waitFor(() => expect(sent.length).toBe(1));
     expect(sent[0]?.description).toBeNull();
     await waitFor(() =>
-      expect(getState().workflows.find((item) => item.id === 'wf-deal-to-project')?.name).toBe(
+      expect(getState().workflows.find((item) => item.id === 'wf-order-to-project')?.name).toBe(
         'Kickoff automation',
       ),
     );
     expect(
-      getState().workflows.find((item) => item.id === 'wf-deal-to-project')?.description,
+      getState().workflows.find((item) => item.id === 'wf-order-to-project')?.description,
     ).toBeNull();
   });
 
@@ -592,9 +592,9 @@ describe('workflow workspace branches', () => {
       ),
     );
 
-    openAs('R1', '/workflows/wf-deal-to-project');
+    openAs('R1', '/workflows/wf-order-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
+    await screen.findByRole('heading', { name: 'Confirmed sales order → project kickoff' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
     const dialog = await screen.findByRole('dialog');
@@ -604,9 +604,9 @@ describe('workflow workspace branches', () => {
   });
 
   it('cancels the rename dialog without saving', async () => {
-    openAs('R1', '/workflows/wf-deal-to-project');
+    openAs('R1', '/workflows/wf-order-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
+    await screen.findByRole('heading', { name: 'Confirmed sales order → project kickoff' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
     const dialog = await screen.findByRole('dialog');
@@ -614,17 +614,19 @@ describe('workflow workspace branches', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(workflowById('wf-deal-to-project').name).toBe('Won deal → project kickoff');
+    expect(workflowById('wf-order-to-project').name).toBe(
+      'Confirmed sales order → project kickoff',
+    );
   });
 
   it('calls out a workflow that writes nowhere', async () => {
     // A read-only workflow needs no write-target authority (FR-5.9); the governance panel says so
     // rather than showing an empty list.
-    workflowById('wf-deal-to-project').writeTargets = [];
+    workflowById('wf-order-to-project').writeTargets = [];
 
-    openAs('R1', '/workflows/wf-deal-to-project');
+    openAs('R1', '/workflows/wf-order-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
+    await screen.findByRole('heading', { name: 'Confirmed sales order → project kickoff' });
 
     expect(await screen.findByText(/No write target: this workflow is read-only/)).toBeDefined();
   });

@@ -8,13 +8,11 @@ const GB = 1024 ** 3;
 /** The engine each deployment actually runs, so a backup's manifest does not name the wrong dump. */
 const DATABASE_ENGINE: Record<string, string> = {
   'inst-krayin': 'MySQL',
-  'inst-atomic': 'PostgreSQL',
   'inst-marketing': 'MariaDB',
   'inst-erp': 'MariaDB',
   'inst-dolibarr': 'MariaDB',
   'inst-people': 'MariaDB',
   'inst-projects': 'PostgreSQL',
-  'inst-insights': 'PostgreSQL',
 };
 
 function includesFor(instanceId: string, product: string): string[] {
@@ -35,14 +33,12 @@ type BackupSeed = {
 
 const BACKUP_SEEDS: BackupSeed[] = [
   { instanceId: 'inst-krayin', sizeGb: 1.4, startedHoursAgo: 5, verifiedDaysAgo: 21 },
-  { instanceId: 'inst-atomic', sizeGb: 3.2, startedHoursAgo: 4, verifiedDaysAgo: 12 },
   { instanceId: 'inst-marketing', sizeGb: 1.8, startedHoursAgo: 5, verifiedDaysAgo: 19 },
   { instanceId: 'inst-erp', sizeGb: 12.6, startedHoursAgo: 4, verifiedDaysAgo: 14 },
   { instanceId: 'inst-dolibarr', sizeGb: 1.1, startedHoursAgo: 6, verifiedDaysAgo: 8 },
   { instanceId: 'inst-people', sizeGb: 1.2, startedHoursAgo: 6, verifiedDaysAgo: 97 },
   // Failed drill and failed restore run; no verified artefact exists for the deployment.
   { instanceId: 'inst-projects', sizeGb: 4.4, startedHoursAgo: 3, verifiedDaysAgo: null },
-  { instanceId: 'inst-insights', sizeGb: 2.1, startedHoursAgo: 5, verifiedDaysAgo: 25 },
 ];
 
 function backupFor(seed: BackupSeed): Backup[] {
@@ -192,12 +188,6 @@ const DRILL_SEEDS: DrillSeed[] = [
     passed: true,
   },
   {
-    instanceId: 'inst-atomic',
-    daysAgo: 12,
-    smokeTest: 'Admin login and deal count within tolerance',
-    passed: true,
-  },
-  {
     instanceId: 'inst-marketing',
     daysAgo: 17,
     smokeTest: 'Admin login and lead count within tolerance',
@@ -226,12 +216,6 @@ const DRILL_SEEDS: DrillSeed[] = [
     daysAgo: 44,
     smokeTest: 'Work-package count matches the manifest',
     passed: false,
-  },
-  {
-    instanceId: 'inst-insights',
-    daysAgo: 53,
-    smokeTest: 'Admin login and query count within tolerance',
-    passed: true,
   },
 ];
 

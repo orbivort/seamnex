@@ -168,7 +168,7 @@ describe('job history', () => {
     await screen.findByRole('heading', { name: 'Jobs' });
 
     const table = await screen.findByRole('table');
-    await waitFor(() => expect(within(table).getByText('job-1042')).toBeDefined());
+    await waitFor(() => expect(within(table).getByText('job-1049')).toBeDefined());
     expect(within(table).getAllByText('Failed').length).toBeGreaterThan(0);
     expect(within(table).getAllByText('in flight').length).toBeGreaterThan(0);
   });

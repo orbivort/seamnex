@@ -223,10 +223,8 @@ function derivedEnvValue(seed: InstanceSeed, name: string): string | null {
     case 'ADMIN_EMAIL':
       return 'portal-admin@seamnex.local';
     case 'KRAYIN_APP_URL':
-    case 'ATOMIC_CRM_PUBLIC_URL':
     case 'MAUTIC_SITE_URL':
     case 'DOLI_URL_ROOT':
-    case 'REDASH_HOST':
       return `https://${host}`;
     case 'ORANGEHRM_BASE_URL':
       return `https://${host}/web/index.php`;
@@ -272,7 +270,7 @@ function buildEnv(seed: InstanceSeed): EnvValue[] {
 }
 
 /**
- * No deployment drifts in the eight-product set: every observed environment matches what the
+ * No deployment drifts in the six-product set: every observed environment matches what the
  * catalog declares and what the audit trail recorded. The drift screen still has both branches to
  * render — a mismatch would be reported rather than invented — because a healthy deployment with
  * no backing change or audit row should not claim a defect.

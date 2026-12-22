@@ -26,14 +26,14 @@ describe('launcher search, filters and empty states', () => {
     expect(screen.queryByText('Krayin CRM')).toBeNull();
 
     // The deployment address is the only thing distinguishing sibling instances.
-    fireEvent.change(search, { target: { value: 'insights' } });
-    expect(screen.getByText('Redash')).toBeDefined();
-    expect(screen.queryByText('OpenProject')).toBeNull();
+    fireEvent.change(search, { target: { value: 'projects' } });
+    expect(screen.getByText('OpenProject')).toBeDefined();
+    expect(screen.queryByText('Krayin CRM')).toBeNull();
 
     // The catalog key is an exact-match search term.
     fireEvent.change(search, { target: { value: 'D01-02' } });
     expect(screen.getByText('Krayin CRM')).toBeDefined();
-    expect(screen.queryByText('Redash')).toBeNull();
+    expect(screen.queryByText('OpenProject')).toBeNull();
   });
 
   it('filters by availability and shows the count on each control', async () => {

@@ -72,7 +72,7 @@ const PER_ENTRY: Readonly<Record<string, Partial<Record<SignInShape, SignInPath>
    *
    * `clicks` stays 2 — the tile is still a gated route the portal opens in a new tab, and the relay
    * is opt-in per deployment. The second *password prompt* is what disappears, not the navigation,
-   * and the label above the tile remains "Sign-in required".
+   * and the label above the tile stays "Sign-in required" (with the relay suffix when ready).
    */
   /*
    * Mautic — the third relayed product, and the only one whose rotation replaces the account rather

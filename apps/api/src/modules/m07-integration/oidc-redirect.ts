@@ -118,13 +118,15 @@ const OIDC_SECRET_VARIABLES: Readonly<Record<string, string>> = {
 /**
  * The ID-token claim a product is configured to require, when it declares one.
  *
- * EspoCRM asks for `groups` as an *essential* claim and maps it with `oidcGroupClaim`. The platform
- * registers the client, so it owns the other half of that contract: a client with no scope that
- * mints the claim produces a token the product cannot use for group or team mapping, and nothing in
- * the registration previously said so.
+ * EspoCRM asks for `groups` as an *essential* claim and maps it with `oidcGroupClaim`. ERPNext's
+ * shipped `seamnex_erpnext` sign-in hook reads `groups` from the userinfo response to grant the
+ * configured admin role to platform administrators. The platform registers the client, so it owns
+ * the other half of that contract: a client with no scope that mints the claim produces a token the
+ * product cannot use for group or team mapping, and nothing in the registration previously said so.
  */
 const OIDC_GROUP_CLAIMS: Readonly<Record<string, string>> = {
   'D01-01': 'groups',
+  'D06-01': 'groups',
 };
 
 export function oidcGroupClaimFor(entryKey: string): string | null {

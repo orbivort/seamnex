@@ -63,7 +63,7 @@ function document(overrides: Record<string, unknown> = {}) {
     product: 'EspoCRM',
     description: 'CRM',
     repoUrl: 'https://git.example.test/espocrm.git',
-    licenseId: 'AGPL-3.0',
+    licenseId: 'GPL-3.0',
     stack: 'php',
     imageRef: 'espocrm/espocrm:8.0.0',
     imageDigest: 'sha256:0000000000000000000000000000000000000000000000000000000000000000',

@@ -138,7 +138,7 @@ export const portalHandlers = [
       authClass: entry?.guaranteeClass ?? 'fa_gate',
       ssoState: gate ? 'sign_in_required' : 'sso',
       note: gate
-        ? 'Sign-in required. Your product credential is provisioned outside the platform and is not stored here.'
+        ? 'Sign-in required. The product keeps its own login; Seamnex signs you in automatically with a platform-managed account where the relay is enabled, and this is not single sign-on.'
         : 'Opens in a new tab using your existing portal session. No second credential prompt.',
       opensInNewTab: true,
       bootstrapRequired: (entry?.guaranteeClass ?? 'fa_gate') !== 'native',

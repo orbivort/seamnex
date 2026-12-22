@@ -47,7 +47,7 @@ function setup(
   const resolved = {
     SEAMNEX_PROMETHEUS_TARGETS_DIR: '',
     SEAMNEX_PROMETHEUS_SCRAPE_TARGET: 'api:8080',
-    SEAMNEX_LOKI_URL: '',
+    SEAMNEX_VICTORIALOGS_URL: '',
     SEAMNEX_OBSERVABILITY_RETENTION_DAYS: 30,
     SEAMNEX_LOG_QUERY_MAX_MINUTES: 1_440,
     SEAMNEX_LOG_QUERY_MAX_LINES: 500,
@@ -223,26 +223,24 @@ describe('logs', () => {
   });
 
   it('queries the store by instance id, caps the range and masks every line', async () => {
-    const fetchMock = vi.fn(async () =>
-      Response.json({
-        status: 'success',
-        data: {
-          resultType: 'streams',
-          result: [
-            {
-              stream: { instance: INSTANCE_ID, container: 'crm-web', stream: 'stderr' },
-              values: [
-                [`${Date.parse('2026-01-01T00:00:02Z')}000000`, 'boom: db password=hunter2'],
-                [`${Date.parse('2026-01-01T00:00:01Z')}000000`, 'started'],
-              ],
-            },
-          ],
-        },
+    const payload = [
+      JSON.stringify({
+        _msg: 'boom: db password=hunter2',
+        _time: '2026-01-01T00:00:02Z',
+        _stream: `{container="crm-web",instance="${INSTANCE_ID}",stream="stderr"}`,
+        container: 'crm-web',
+        stream: 'stderr',
       }),
-    );
+      JSON.stringify({
+        _msg: 'started',
+        _time: '2026-01-01T00:00:01Z',
+        _stream: '{container="crm-web",stream="stdout"}',
+      }),
+    ].join('\n');
+    const fetchMock = vi.fn(async () => new Response(payload, { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const { service } = setup([['FROM instance i', [INSTANCE_ROW]]], {
-      SEAMNEX_LOKI_URL: 'http://loki.test',
+      SEAMNEX_VICTORIALOGS_URL: 'http://victorialogs.test',
     });
 
     const result = await service.logs(INSTANCE_ID, {
@@ -251,17 +249,23 @@ describe('logs', () => {
       filter: 'boom" |= "anything',
     });
 
-    const [url] = fetchMock.mock.calls[0] as unknown as [string];
-    const query = new URL(url).searchParams;
-    // The caller's filter is a literal line filter: it cannot close the selector.
-    expect(query.get('query')).toBe(`{instance="${INSTANCE_ID}"} |= "boom\\" |= \\"anything"`);
-    expect(query.get('limit')).toBe('500');
-    expect(Number(query.get('end')) - Number(query.get('start'))).toBe(1_440 * 60_000 * 1_000_000);
-    expect(result.source).toBe('loki');
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('http://victorialogs.test/select/logsql/query');
+    expect(init.method).toBe('POST');
+    const query = new URLSearchParams(String(init.body));
+    // The caller's filter is a quoted literal substring: it cannot close the selector or the string.
+    expect(query.get('query')).toBe(
+      `{instance="${INSTANCE_ID}"} *"boom\\" |= \\"anything"* | sort by (_time) desc | limit 500`,
+    );
+    expect(Date.parse(query.get('end') as string) - Date.parse(query.get('start') as string)).toBe(
+      1_440 * 60_000,
+    );
+    expect(result.source).toBe('victorialogs');
     expect(result.lines.map((line) => line.line)).toEqual([
       'started',
       'boom: db password=********',
     ]);
+    expect(result.lines[0]).toMatchObject({ stream: 'stdout', container: 'crm-web' });
     expect(result.lines[1]).toMatchObject({ stream: 'stderr', container: 'crm-web' });
     expect(JSON.stringify(result)).not.toContain('hunter2');
   });
@@ -272,7 +276,7 @@ describe('logs', () => {
       vi.fn(async () => new Response(null, { status: 502 })),
     );
     const { service } = setup([['FROM instance i', [INSTANCE_ROW]]], {
-      SEAMNEX_LOKI_URL: 'http://loki.test',
+      SEAMNEX_VICTORIALOGS_URL: 'http://victorialogs.test',
     });
 
     await expect(service.logs(INSTANCE_ID, { sinceMinutes: 15, limit: 100 })).rejects.toMatchObject(
@@ -439,7 +443,10 @@ describe('report before the first projection', () => {
         ['FROM observability_profile', [PROFILE_ROW]],
         ['FROM instance i', [{ ...INSTANCE_ROW, product: null }]],
       ],
-      { SEAMNEX_PROMETHEUS_TARGETS_DIR: directory, SEAMNEX_LOKI_URL: 'http://loki.test' },
+      {
+        SEAMNEX_PROMETHEUS_TARGETS_DIR: directory,
+        SEAMNEX_VICTORIALOGS_URL: 'http://victorialogs.test',
+      },
     );
 
     const report = await service.report(INSTANCE_ID);
@@ -452,7 +459,11 @@ describe('report before the first projection', () => {
     });
     expect(report.target.detail).toContain('No target file yet');
     // FR-4.6: configured means queryable, and the report states the retention it promises.
-    expect(report.logs).toMatchObject({ available: true, source: 'loki', retentionDays: 30 });
+    expect(report.logs).toMatchObject({
+      available: true,
+      source: 'victorialogs',
+      retentionDays: 30,
+    });
     expect(report.logs.detail).toContain('30 days');
   });
 
@@ -490,52 +501,51 @@ describe('report before the first projection', () => {
 
 describe('logs with a malformed store response', () => {
   it('skips the parts it cannot read instead of guessing at them', async () => {
-    const fetchMock = vi.fn(async () =>
-      Response.json({
-        data: {
-          result: [
-            null,
-            'not-a-stream',
-            { stream: { container: 'crm-web' }, values: 'nope' },
-            {
-              stream: { stream: 'stderr' },
-              values: [
-                'not-an-array',
-                [`${Date.parse('2026-01-01T00:00:03Z')}000000`],
-                ['not-a-number', 'dropped'],
-                [`${Date.parse('2026-01-01T00:00:04Z')}000000`, undefined],
-                [`${Date.parse('2026-01-01T00:00:02Z')}000000`, 'second'],
-              ],
-            },
-            { values: [[`${Date.parse('2026-01-01T00:00:01Z')}000000`, 'first']] },
-          ],
-        },
+    const payload = [
+      '',
+      '{not json',
+      '[1,2,3]',
+      JSON.stringify({ _msg: 'no valid time', _time: 'not-a-date' }),
+      JSON.stringify({
+        _msg: 'second',
+        _time: '2026-01-01T00:00:02Z',
       }),
-    );
+      JSON.stringify({
+        _msg: 'first',
+        _time: '2026-01-01T00:00:01Z',
+        _stream: '{container="crm-web",stream="stderr"}',
+      }),
+      JSON.stringify({ _time: '2026-01-01T00:00:03Z' }),
+    ].join('\n');
+    const fetchMock = vi.fn(async () => new Response(payload, { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const { service } = setup([['FROM instance i', [INSTANCE_ROW]]], {
-      SEAMNEX_LOKI_URL: 'http://loki.test',
+      SEAMNEX_VICTORIALOGS_URL: 'http://victorialogs.test',
     });
 
     const result = await service.logs(INSTANCE_ID, { sinceMinutes: 15, limit: 500 });
 
     // Chronological order, unknown stream labels read as stdout, and no container is invented.
     expect(result.lines.map((line) => line.line)).toEqual(['first', 'second', '']);
-    expect(result.lines.map((line) => line.stream)).toEqual(['stdout', 'stderr', 'stderr']);
-    expect(result.lines.every((line) => line.container === null)).toBe(true);
+    expect(result.lines.map((line) => line.stream)).toEqual(['stderr', 'stdout', 'stdout']);
+    expect(result.lines.map((line) => line.container)).toEqual(['crm-web', null, null]);
     expect(result.truncated).toBe(false);
-    const query = new URL((fetchMock.mock.calls[0] as unknown as [string])[0]).searchParams;
+    const query = new URLSearchParams(
+      String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body),
+    );
     // No filter means no line filter: a caller cannot append to the selector by omission either.
-    expect(query.get('query')).toBe(`{instance="${INSTANCE_ID}"}`);
+    expect(query.get('query')).toBe(
+      `{instance="${INSTANCE_ID}"} | sort by (_time) desc | limit 500`,
+    );
   });
 
   it('reads an unrecognised payload as no lines', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => Response.json({ data: { result: {} } })),
+      vi.fn(async () => new Response('not json at all', { status: 200 })),
     );
     const { service } = setup([['FROM instance i', [INSTANCE_ROW]]], {
-      SEAMNEX_LOKI_URL: 'http://loki.test',
+      SEAMNEX_VICTORIALOGS_URL: 'http://victorialogs.test',
     });
 
     const result = await service.logs(INSTANCE_ID, { sinceMinutes: 15, limit: 100 });
@@ -546,24 +556,14 @@ describe('logs with a malformed store response', () => {
   });
 
   it('clamps an unreadable window and limit and marks a capped result as truncated', async () => {
-    const fetchMock = vi.fn(async () =>
-      Response.json({
-        data: {
-          result: [
-            {
-              stream: {},
-              values: [
-                [`${Date.parse('2026-01-01T00:00:01Z')}000000`, 'older'],
-                [`${Date.parse('2026-01-01T00:00:02Z')}000000`, 'newer'],
-              ],
-            },
-          ],
-        },
-      }),
-    );
+    const payload = [
+      JSON.stringify({ _msg: 'older', _time: '2026-01-01T00:00:01Z' }),
+      JSON.stringify({ _msg: 'newer', _time: '2026-01-01T00:00:02Z' }),
+    ].join('\n');
+    const fetchMock = vi.fn(async () => new Response(payload, { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const { service } = setup([['FROM instance i', [INSTANCE_ROW]]], {
-      SEAMNEX_LOKI_URL: 'http://loki.test',
+      SEAMNEX_VICTORIALOGS_URL: 'http://victorialogs.test',
     });
 
     const result = await service.logs(INSTANCE_ID, {
@@ -571,10 +571,14 @@ describe('logs with a malformed store response', () => {
       limit: Number.NaN,
     });
 
-    const query = new URL((fetchMock.mock.calls[0] as unknown as [string])[0]).searchParams;
+    const query = new URLSearchParams(
+      String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body),
+    );
     // NaN is not a window: the floor is applied rather than a range nobody can reason about.
-    expect(query.get('limit')).toBe('1');
-    expect(Number(query.get('end')) - Number(query.get('start'))).toBe(60_000 * 1_000_000);
+    expect(query.get('query')).toContain('| limit 1');
+    expect(Date.parse(query.get('end') as string) - Date.parse(query.get('start') as string)).toBe(
+      60_000,
+    );
     expect(result.lines.map((line) => line.line)).toEqual(['newer']);
     expect(result.truncated).toBe(true);
   });
@@ -587,7 +591,7 @@ describe('logs with a malformed store response', () => {
       }),
     );
     const { service } = setup([['FROM instance i', [INSTANCE_ROW]]], {
-      SEAMNEX_LOKI_URL: 'http://loki.test',
+      SEAMNEX_VICTORIALOGS_URL: 'http://victorialogs.test',
     });
 
     await expect(service.logs(INSTANCE_ID, { sinceMinutes: 15, limit: 100 })).rejects.toMatchObject(

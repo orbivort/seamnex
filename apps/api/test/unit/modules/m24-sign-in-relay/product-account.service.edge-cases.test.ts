@@ -869,6 +869,52 @@ describe('the failure quiet period', () => {
       }),
     );
   });
+
+  it('retries an unreachable product after a minute instead of fifteen', async () => {
+    const { service, product, db } = build();
+    product.createUser.mockResolvedValueOnce({ ok: false, status: 503, detail: 'still booting' });
+    product.findUserByLogin.mockResolvedValueOnce({ ok: false, status: 503, detail: 'down' });
+
+    await service.sweep();
+
+    const claim = db.calls.find(
+      (call) =>
+        call.sql.includes('INSERT INTO relay_retry_window') &&
+        call.params.includes('product_unavailable'),
+    );
+    expect(claim?.params).toEqual(['instance-1', 'subject-1', 'product_unavailable', 60 * 1_000]);
+
+    // The selection uses the same short cutoff for product_unavailable; the long one stays for a
+    // cause a human has to fix.
+    const selection = db.calls.find((call) => call.sql.includes('FROM entitlement e'));
+    expect(selection?.sql).toContain("pa.last_error = 'product_unavailable'");
+    expect(selection?.sql).toContain('$6');
+    const shortCutoff = selection?.params?.[5];
+    expect(shortCutoff).toBeInstanceOf(Date);
+    expect(Date.now() - (shortCutoff as Date).getTime()).toBeGreaterThanOrEqual(59_000);
+  });
+
+  it('lets a targeted pass retry a recoverable failure without waiting for the sweep', async () => {
+    const { service, db } = build({
+      candidates: [
+        {
+          ...RETRY_CANDIDATE,
+          state: 'failed',
+          last_error: 'product_unavailable',
+        },
+      ],
+    });
+
+    const report = await service.provisionInstance(
+      '11111111-1111-4111-8111-111111111111',
+      'subject-1',
+    );
+
+    const selection = db.calls.find((call) => call.sql.includes('FROM entitlement e'));
+    expect(selection?.sql).toContain("$4::uuid IS NOT NULL AND pa.state = 'failed'");
+    expect(selection?.sql).toContain('pa.last_error = ANY($2)');
+    expect(report).toMatchObject({ considered: 1, provisioned: 1, failed: 0 });
+  });
 });
 
 /**

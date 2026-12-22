@@ -10,7 +10,7 @@ import { licenseTerms } from '../../src/license-terms';
 
 const BASE = {
   product: 'Mail',
-  licenseId: 'AGPL-3.0',
+  licenseId: 'GPL-3.0',
   recorded: true,
   reviewed: true,
   resaleRestricted: false,
@@ -19,7 +19,7 @@ const BASE = {
 
 describe('licenseGateVerdict', () => {
   it('allows a reviewed, unencumbered licence', () => {
-    const verdict = licenseGateVerdict({ ...BASE, terms: licenseTerms('AGPL-3.0') });
+    const verdict = licenseGateVerdict({ ...BASE, terms: licenseTerms('GPL-3.0') });
     expect(verdict).toEqual({ restricted: false, reason: null, code: null, remediation: null });
   });
 
@@ -39,12 +39,12 @@ describe('licenseGateVerdict', () => {
   it('refuses a known licence that nobody has reviewed, even when it is permissive', () => {
     const verdict = licenseGateVerdict({
       ...BASE,
-      terms: licenseTerms('AGPL-3.0'),
+      terms: licenseTerms('GPL-3.0'),
       reviewed: false,
     });
     expect(verdict.code).toBe('LICENCE_UNREVIEWED');
     expect(verdict.reason).toBe(
-      'The AGPL-3.0 licence recorded for Mail has not been reviewed, so hosted-service mode stays off.',
+      'The GPL-3.0 licence recorded for Mail has not been reviewed, so hosted-service mode stays off.',
     );
     expect(verdict.remediation).toContain('Ask an auditor (R2)');
     // The licence itself is not the obstacle; the missing evidence is.

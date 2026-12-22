@@ -72,9 +72,10 @@ describe('product callback addresses (4D.1)', () => {
   });
 
   it('declares the ID-token claim a product requires, and null when it declares none', () => {
-    // EspoCRM asks for `groups` as an essential claim; without a scope that mints it the product
-    // receives a token it cannot use for group mapping.
+    // EspoCRM asks for `groups` as an essential claim; ERPNext's sign-in hook reads it for admin
+    // group mapping. Without a scope that mints it the product receives a token it cannot use.
     expect(oidcGroupClaimFor('D01-01')).toBe('groups');
+    expect(oidcGroupClaimFor('D06-01')).toBe('groups');
     expect(oidcGroupClaimFor('D09-01')).toBeNull();
   });
 

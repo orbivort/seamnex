@@ -19,8 +19,9 @@ import { AsyncPanel, QueryError } from '@seamnex/shell';
 /**
  * FR-2.6 / AC-45 — the per-instance observability screen.
  *
- * Three blocks, each answering a question the review found unanswerable without opening Grafana:
- * *is this instance scraped*, *what does the catalogue say we watch*, and *what did it actually log*.
+ * Three blocks, each answering a question the review found unanswerable without an external
+ * dashboard: *is this instance scraped*, *what does the catalogue say we watch*, and *what did it
+ * actually log*.
  * The target card deliberately says "published", never "scraped": the control plane writes the file
  * Prometheus watches, and it cannot see whether Prometheus picked it up.
  */
@@ -205,7 +206,7 @@ function LogsPanel({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    // Applied on submit: a log query per keystroke would be a Loki round trip per character.
+    // Applied on submit: a log query per keystroke would be a log-store round trip per character.
     setApplied(draft);
   };
 
@@ -214,6 +215,18 @@ function LogsPanel({
       <PanelHeader
         title="Instance logs"
         description="Queried from the platform log store by instance id, masked before it reaches this screen."
+        actions={
+          available ? (
+            <Button
+              size="sm"
+              variant="quiet"
+              onClick={() => void logs.refetch()}
+              disabled={logs.isFetching}
+            >
+              Refresh logs
+            </Button>
+          ) : null
+        }
       />
       {/*
         The controls are part of the console, not of the panel: a range and a filter offered while
@@ -302,6 +315,11 @@ function LogsPanel({
                     className="whitespace-pre-wrap"
                   >
                     <span className="mr-2 text-ink-text-faint">{line.ts.slice(11, 19)}</span>
+                    {line.container !== null && line.container.length > 0 ? (
+                      <span className="mr-2 rounded-sm border border-line px-1 font-mono text-micro text-faint">
+                        {line.container}
+                      </span>
+                    ) : null}
                     <span className={line.stream === 'stderr' ? 'text-danger' : 'text-ink-text'}>
                       {line.line}
                     </span>

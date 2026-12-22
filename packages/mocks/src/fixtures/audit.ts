@@ -35,7 +35,7 @@ type EventSeed = {
   subjectRef: string;
 };
 
-/** Twelve events, ascending. Actors are the role identities from `identity.ts`. */
+/** Ten events, ascending. Actors are the role identities from `identity.ts`. */
 const SEEDS: EventSeed[] = [
   {
     minutesAgo: 26 * 60,
@@ -63,20 +63,6 @@ const SEEDS: EventSeed[] = [
     detail:
       'MAUTIC_SITE_URL updated; recreate required; diff recorded in render set rs-marketing-7.2.4.',
     subjectRef: 'sub_7a1c',
-  },
-  {
-    minutesAgo: 20 * 60,
-    actorType: 'service',
-    actorId: 'credential-broker',
-    actorName: 'Credential broker',
-    action: 'credential.use',
-    targetType: 'workflow',
-    targetId: 'wf-deal-to-project',
-    targetLabel: 'Won deal → project kickoff',
-    outcome: 'success',
-    detail:
-      'Scoped credential cs-301 used for work_packages.write; secret not exposed to the author.',
-    subjectRef: 'sub_svc',
   },
   {
     minutesAgo: 9 * 60,
@@ -170,19 +156,6 @@ const SEEDS: EventSeed[] = [
     detail:
       'Draft v2 saved with one validation error; activation blocked until the credential scope is widened.',
     subjectRef: 'sub_4d18',
-  },
-  {
-    minutesAgo: 30,
-    actorType: 'system',
-    actorId: 'scheduler',
-    actorName: 'Scheduler',
-    action: 'maintenance.started',
-    targetType: 'instance',
-    targetId: 'inst-insights',
-    targetLabel: 'D11-02 Redash',
-    outcome: 'success',
-    detail: 'mw-441 started; alert suppression active until T0+90m.',
-    subjectRef: 'sub_sys',
   },
   {
     minutesAgo: 18,

@@ -16,8 +16,8 @@ import {
   authLabelFor,
   can,
   canonicalVersion,
-  guaranteeShort,
   GUARANTEE_CLASS_LABELS,
+  isSignInRequiredLabel,
   plainStatusFor,
   updateAvailable,
 } from '@seamnex/domain';
@@ -75,12 +75,7 @@ const IDENTITIES: Record<PlatformRole, Omit<Me, 'roles' | 'primaryRole'>> = {
     mfaMethod: 'TOTP authenticator',
     sessionExpiresAt: SESSION_EXPIRES,
     identitySyncedAt: SYNCED_AT,
-    groups: [
-      'products-crm-admins',
-      'products-atomic-crm-admins',
-      'domain-revenue-owners',
-      'all-staff',
-    ],
+    groups: ['products-crm-admins', 'domain-revenue-owners', 'all-staff'],
   },
   R5: {
     id: 'usr-r5-staff-user',
@@ -148,14 +143,6 @@ const ROLE_SCOPES: Record<PlatformRole, Me['roles']> = {
       source: 'group /products/crm-admins',
       expiresAt: null,
     },
-    {
-      role: 'R5',
-      scopeType: 'instance',
-      scopeId: 'inst-insights',
-      scopeLabel: 'D11-02 Redash',
-      source: 'group /all-staff',
-      expiresAt: null,
-    },
   ],
   R5: [
     {
@@ -189,9 +176,9 @@ export const ME_BY_ROLE: Record<PlatformRole, Me> = Object.fromEntries(
 const ENTITLED: Record<PlatformRole, string[]> = {
   R1: INSTANCES.map((instance) => instance.id),
   R2: INSTANCES.map((instance) => instance.id),
-  R3: ['inst-krayin', 'inst-atomic', 'inst-marketing', 'inst-projects', 'inst-insights'],
-  R4: ['inst-krayin', 'inst-atomic', 'inst-marketing', 'inst-projects', 'inst-insights'],
-  R5: ['inst-krayin', 'inst-projects', 'inst-insights'],
+  R3: ['inst-krayin', 'inst-marketing', 'inst-projects'],
+  R4: ['inst-krayin', 'inst-marketing', 'inst-projects'],
+  R5: ['inst-krayin', 'inst-projects'],
   R6: ['inst-projects'],
 };
 
@@ -239,6 +226,9 @@ function tileFor(role: PlatformRole, instance: Instance, status: PlainStatus): L
   // guarantee class exactly as the API computes it for a fully provisioned instance.
   const gate = guaranteeClass === 'fa_gate';
   const ssoState = gate ? 'sign_in_required' : 'sso';
+  // The opt-in sign-in relay carries every gated deployment, so a gated tile reports ready while a
+  // native deployment needs no relay at all.
+  const relayState = gate ? ('ready' as const) : ('unavailable' as const);
   return {
     instanceId: instance.id,
     entryKey: instance.entryKey,
@@ -265,16 +255,14 @@ function tileFor(role: PlatformRole, instance: Instance, status: PlainStatus): L
       detail: ssoState === 'sso' ? 'stages 1–2 passed (fixture)' : '',
       reason: ssoState === 'sso' ? ('ok' as const) : ('never_checked' as const),
     },
-    authLabel: authLabelFor(guaranteeClass, ssoState),
+    authLabel: authLabelFor(guaranteeClass, ssoState, relayState),
     productRole: PRODUCT_ROLE[role],
     launchable: can(role, 'portal.launch') && instance.state !== 'stopped',
     degradedReason: portalReason(status),
     maintenanceTitle: instance.maintenance?.title ?? null,
     lastVerifiedAt: instance.observedAt,
     badge: BADGE[role],
-    // The opt-in sign-in relay carries every gated deployment, so a gated tile reports ready while a
-    // native deployment needs no relay at all.
-    relayState: gate ? 'ready' : 'unavailable',
+    relayState,
   };
 }
 
@@ -361,8 +349,7 @@ export function entitlementsFor(role: PlatformRole, instances: Instance[]): Enti
       total: entitlements.length,
       domains: new Set(entitlements.map((item) => item.domain)).size,
       pending: entitlements.filter((item) => item.syncState === 'pending').length,
-      signInRequired: entitlements.filter((item) => item.authLabel === guaranteeShort('fa_gate'))
-        .length,
+      signInRequired: entitlements.filter((item) => isSignInRequiredLabel(item.authLabel)).length,
     },
   };
 }
@@ -375,9 +362,9 @@ export const STATUS_BANNERS: StatusBanner[] = [
   {
     id: 'banner-1',
     severity: 'info',
-    title: 'Planned maintenance: Redash',
+    title: 'Planned maintenance: Mautic',
     message:
-      'Reporting dashboards are read-only while the reporting database is vacuumed. Redash is unavailable for about two hours; no data is at risk.',
+      'Campaigns and segments are read-only while the campaign database is vacuumed. Mautic is unavailable for about two hours; no data is at risk.',
     active: true,
     updatedAt: at(-30),
     windowId: 'mw-441',
@@ -409,7 +396,7 @@ export const LAUNCH_TARGETS: Record<string, LaunchTarget> = Object.fromEntries(
         authClass: entry?.guaranteeClass ?? 'fa_gate',
         ssoState: gate ? ('sign_in_required' as const) : ('sso' as const),
         note: gate
-          ? `${GUARANTEE_CLASS_LABELS.fa_gate.label}. Your ${instance.product} credential is provisioned outside the platform and is not stored here.`
+          ? `${GUARANTEE_CLASS_LABELS.fa_gate.label}. The product keeps its own login; Seamnex signs you in automatically with a platform-managed account and this is not single sign-on.`
           : 'Opens in a new tab using your existing portal session. No second credential prompt.',
         opensInNewTab: true,
         bootstrapRequired: forwarded,

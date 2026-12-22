@@ -22,7 +22,6 @@
     "@seamnex/shell": "workspace:*",
     "@seamnex/ui": "workspace:*",
     "@seamnex/utils": "workspace:*",
-    "@tanstack/react-query": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",

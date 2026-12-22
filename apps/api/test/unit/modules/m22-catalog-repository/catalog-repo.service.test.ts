@@ -31,7 +31,7 @@ const ENTRY = {
   product: 'EspoCRM',
   description: 'CRM and customer records',
   repoUrl: 'https://example.test/espocrm',
-  licenseId: 'AGPL-3.0',
+  licenseId: 'GPL-3.0',
   stack: 'php',
   imageRef: 'espocrm/espocrm:8.0.0',
   imageDigest: 'sha256:0000000000000000000000000000000000000000000000000000000000000000',

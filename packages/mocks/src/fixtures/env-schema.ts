@@ -256,217 +256,6 @@ const PRODUCT_VARS: Record<string, EnvSchemaVar[]> = {
       },
     },
   ],
-  'D01-03': [
-    {
-      name: 'ATOMIC_CRM_PUBLIC_URL',
-      purpose:
-        'Public origin at which Atomic CRM is reached, with no trailing slash or path. It is written to the SPA runtime config as `supabaseUrl`, to GoTrue as `SITE_URL`, `API_EXTERNAL_URL` and the JWT issuer, to the generated Supabase runtime scripts, and to `CRM_BASE_URL` for Edge Functions. With the platform edge terminating TLS this must be the published HTTPS origin including the edge port (`https://atomic-crm.seamnex.localhost:8443` on the development edge). A plain `http://` value is accepted for local development only. Changing it after first boot invalidates existing user sessions until they sign in again.',
-      type: 'url',
-      required: true,
-      defaultValue: 'https://atomic-crm.seamnex.localhost:8443',
-      constraint:
-        'Absolute http(s) origin with host and optional port, no trailing slash, path, query or fragment',
-      conditional: null,
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-      rule: {
-        pattern: '^https?://[^/?#\\s]+$',
-        patternDescription:
-          'an absolute http(s) URL with a host and no trailing slash, path, query or fragment',
-      },
-    },
-    {
-      name: 'ATOMIC_CRM_DB_PASSWORD',
-      purpose:
-        "Password for the `postgres` superuser of the private Supabase PostgreSQL service, which this render set also assigns to its `authenticator`, `pgbouncer`, `supabase_auth_admin`, `supabase_functions_admin` and `supabase_storage_admin` roles. It is interpolated unescaped into the sidecars' PostgreSQL connection URLs and service SQL, so it must be URL-safe. It is applied when the `atomic-crm-db` data volume is first initialized; changing it afterwards does not rotate the stored roles and breaks every sidecar until the database password is changed to match or the volume is reset. Store it in the platform secret store and keep it with any backup of `atomic-crm-db`; it has no default.",
-      type: 'secret',
-      required: true,
-      defaultValue: null,
-      constraint:
-        '16-128 URL-safe characters: letters, digits, dot, underscore, tilde or hyphen only',
-      conditional: null,
-      secret: true,
-      overrideCeiling: 'none',
-      rule: {
-        minLength: 16,
-        maxLength: 128,
-        pattern: '^[A-Za-z0-9._~-]+$',
-        patternDescription:
-          '16-128 URL-safe characters: letters, digits, dot, underscore, tilde or hyphen',
-      },
-    },
-    {
-      name: 'ATOMIC_CRM_ADMIN_EMAIL',
-      purpose:
-        'Email address and login of the first Atomic CRM administrator. The initializer creates this user once in GoTrue with the email already confirmed, so the first sign-in needs no mail delivery. It is matched as a Supabase Auth user; after provisioning, the in-app account email is authoritative and this value is not applied again. Use a monitored mailbox, because Atomic CRM addresses account and system notices here.',
-      type: 'string',
-      required: true,
-      defaultValue: 'crm.admin@example.com',
-      constraint: 'Valid email address of at most 255 bytes after trimming',
-      conditional: null,
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-      rule: {
-        maxLength: 255,
-        pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$',
-        patternDescription: 'an email address such as crm.admin@example.com',
-      },
-    },
-    {
-      name: 'ATOMIC_CRM_ADMIN_PASSWORD',
-      purpose:
-        'Password for the first Atomic CRM administrator, sent to GoTrue when the initializer provisions the account. It is read only while no administrator exists; after first boot, change the password in Atomic CRM and this value no longer controls the account. Store it in the platform secret store and give it or the login to the operator. It has no default.',
-      type: 'secret',
-      required: true,
-      defaultValue: null,
-      constraint: '12-72 printable non-space ASCII characters',
-      conditional: null,
-      secret: true,
-      overrideCeiling: 'none',
-      rule: {
-        minLength: 12,
-        maxLength: 72,
-        pattern: '^[!-~]+$',
-        patternDescription: '12-72 printable non-space ASCII characters',
-      },
-    },
-    {
-      name: 'ATOMIC_CRM_ADMIN_FIRST_NAME',
-      purpose:
-        "First name stored in the first administrator's Atomic CRM sales profile when the account is provisioned. It is applied only on first boot; the profile stays editable in the application afterwards. Leading and trailing whitespace is stripped.",
-      type: 'string',
-      required: true,
-      defaultValue: 'Platform',
-      constraint: 'At most 255 characters after trimming; must contain a non-whitespace character',
-      conditional: null,
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-      rule: {
-        minLength: 1,
-        maxLength: 255,
-        pattern: '\\S',
-        patternDescription: 'contains at least one non-whitespace character',
-      },
-    },
-    {
-      name: 'ATOMIC_CRM_ADMIN_LAST_NAME',
-      purpose:
-        "Last name stored in the first administrator's Atomic CRM sales profile when the account is provisioned. It is applied only on first boot; the profile stays editable in the application afterwards. Leading and trailing whitespace is stripped.",
-      type: 'string',
-      required: true,
-      defaultValue: 'Administrator',
-      constraint: 'At most 255 characters after trimming; must contain a non-whitespace character',
-      conditional: null,
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-      rule: {
-        minLength: 1,
-        maxLength: 255,
-        pattern: '\\S',
-        patternDescription: 'contains at least one non-whitespace character',
-      },
-    },
-    {
-      name: 'ATOMIC_CRM_SMTP_HOST',
-      purpose:
-        'Hostname or IP address of the SMTP relay GoTrue uses for invitations, email confirmation, email change and password recovery. The default `localhost` points at no relay inside the auth container, so mail is not delivered until this is set to a reachable relay; the application, sign-in and administrator-created accounts do not need SMTP. The platform neither provides nor tests a relay.',
-      type: 'string',
-      required: false,
-      defaultValue: 'localhost',
-      constraint:
-        'Hostname or IPv4 address of at most 253 characters; default `localhost` disables delivery',
-      conditional:
-        'Set together with the other ATOMIC_CRM_SMTP_* values to enable outbound email; leave at localhost to disable it.',
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-      rule: {
-        minLength: 1,
-        maxLength: 253,
-        pattern: '^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$',
-        patternDescription: 'a hostname or IPv4 address made of letters, digits, dots and hyphens',
-      },
-    },
-    {
-      name: 'ATOMIC_CRM_SMTP_PORT',
-      purpose:
-        'TCP port of the SMTP relay GoTrue connects to when ATOMIC_CRM_SMTP_HOST names a real relay. The default is the submission port 587.',
-      type: 'integer',
-      required: false,
-      defaultValue: '587',
-      constraint: 'Integer between 1 and 65535',
-      conditional: 'Consulted only when ATOMIC_CRM_SMTP_HOST names a reachable relay.',
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-      rule: {
-        pattern:
-          '^(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$',
-        patternDescription: 'an integer between 1 and 65535',
-      },
-    },
-    {
-      name: 'ATOMIC_CRM_SMTP_USER',
-      purpose:
-        'SMTP authentication username for the relay, if it requires authentication. Leave unset for unauthenticated relays. It is passed to GoTrue as GOTRUE_SMTP_USER.',
-      type: 'string',
-      required: false,
-      defaultValue: null,
-      constraint: 'At most 255 characters; optional',
-      conditional:
-        'Consulted only when ATOMIC_CRM_SMTP_HOST names a reachable relay that requires authentication.',
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-      rule: { maxLength: 255 },
-    },
-    {
-      name: 'ATOMIC_CRM_SMTP_PASSWORD',
-      purpose:
-        'SMTP authentication password for the relay, if it requires authentication. Leave unset for unauthenticated relays. It is passed to GoTrue as GOTRUE_SMTP_PASS and never written to the runtime web config or exposed to the browser.',
-      type: 'secret',
-      required: false,
-      defaultValue: null,
-      constraint: 'At most 512 characters; optional',
-      conditional:
-        'Consulted only when ATOMIC_CRM_SMTP_HOST names a reachable relay that requires authentication.',
-      secret: true,
-      overrideCeiling: 'none',
-      rule: { maxLength: 512 },
-    },
-    {
-      name: 'ATOMIC_CRM_SMTP_ADMIN_EMAIL',
-      purpose:
-        'Administrator From address GoTrue uses on mail it sends through SMTP. The default `noreply@example.com` is a placeholder for deployments without mail delivery; set it to a sender the relay accepts. It is passed as GOTRUE_SMTP_ADMIN_EMAIL.',
-      type: 'string',
-      required: false,
-      defaultValue: 'noreply@example.com',
-      constraint: 'Valid email address of at most 255 bytes after trimming',
-      conditional: 'Consulted only when ATOMIC_CRM_SMTP_HOST names a reachable relay.',
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-      rule: {
-        maxLength: 255,
-        pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$',
-        patternDescription: 'an email address such as noreply@example.com',
-      },
-    },
-    {
-      name: 'ATOMIC_CRM_SMTP_SENDER_NAME',
-      purpose:
-        'Friendly sender name GoTrue uses on mail it sends through SMTP. It is passed as GOTRUE_SMTP_SENDER_NAME.',
-      type: 'string',
-      required: false,
-      defaultValue: 'Atomic CRM',
-      constraint: '1-255 characters after trimming; must contain a non-whitespace character',
-      conditional: 'Consulted only when ATOMIC_CRM_SMTP_HOST names a reachable relay.',
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-      rule: {
-        minLength: 1,
-        maxLength: 255,
-        pattern: '\\S',
-        patternDescription: 'contains at least one non-whitespace character',
-      },
-    },
-  ],
   'D02-01': [
     {
       name: 'MAUTIC_SITE_URL',
@@ -906,11 +695,38 @@ const PRODUCT_VARS: Record<string, EnvSchemaVar[]> = {
     {
       name: 'ERPNEXT_SSO_DEFAULT_ROLE',
       purpose:
-        "Role granted to a user the sign-in flow creates, written to `Portal Settings.default_role`. This is the only role a social login can confer, and Frappe applies it on *creation* only — an existing user's roles are never touched, so a mapping changed after someone's first sign-in reaches nothing. Frappe needs the role to exist already; an unknown role fails the login instead of being ignored. Empty leaves the site's own default, which is what an installation that manages roles by hand wants.",
+        'Baseline ERPNext role for every Seamnex single-sign-on user, applied on every sign-in by the shipped `seamnex_erpnext` `on_social_login` hook and also written to `Portal Settings.default_role` for the first user creation path. `Desk User` is the least-privilege role that carries `desk_access`, so Frappe promotes the account from `Website User` to `System User` and `/app` (Desk) opens; it grants no business-document permissions by itself. Because the hook reconciles existing users as well as new ones, changing this value reaches accounts on their next sign-in without a database edit. An unknown or disabled role is ignored with a warning in the backend log instead of failing the login; empty disables the baseline grant.',
       type: 'string',
       required: false,
-      defaultValue: '',
-      constraint: 'Name of a Role that already exists on the site; empty leaves it unset',
+      defaultValue: 'Desk User',
+      constraint:
+        'Name of a Role that exists on the site and is enabled; empty disables the baseline role',
+      conditional: null,
+      secret: false,
+      overrideCeiling: 'profile_and_instance',
+    },
+    {
+      name: 'ERPNEXT_SSO_ADMIN_GROUP',
+      purpose:
+        "Keycloak group whose members receive `ERPNEXT_SSO_ADMIN_ROLE` on sign-in. The hook reads the `groups` claim from the userinfo response; the Seamnex platform registers the `groups` default client scope for ERPNext (D06-01) so the claim is minted, and the values carry the realm's full path (for example `/seamnex-admins`). A leading or trailing slash is ignored when matching, so `seamnex-admins` and `/seamnex-admins` are equivalent. This is how a platform administrator gets a usable ERPNext administrator account over SSO without an in-product password; empty disables the group mapping.",
+      type: 'string',
+      required: false,
+      defaultValue: '/seamnex-admins',
+      constraint:
+        'Keycloak group name or path, without or with surrounding slashes; empty disables admin group mapping',
+      conditional: null,
+      secret: false,
+      overrideCeiling: 'profile_and_instance',
+    },
+    {
+      name: 'ERPNEXT_SSO_ADMIN_ROLE',
+      purpose:
+        'ERPNext role granted to members of `ERPNEXT_SSO_ADMIN_GROUP` on every sign-in. `System Manager` is the role that lets a platform administrator open Setup, manage users and roles, and reach all ERPNext modules; it is granted only to the mapped identity-provider group, while every other SSO user gets the baseline `ERPNEXT_SSO_DEFAULT_ROLE`. Both roles are additive: the hook never removes roles assigned in-product, so revoking access requires an explicit role edit in ERPNext or a change of the mapping and per-user cleanup. Empty disables the admin group mapping.',
+      type: 'string',
+      required: false,
+      defaultValue: 'System Manager',
+      constraint:
+        'Name of a Role that exists on the site and is enabled; empty disables admin group mapping',
       conditional: null,
       secret: false,
       overrideCeiling: 'profile_and_instance',
@@ -930,17 +746,18 @@ const PRODUCT_VARS: Record<string, EnvSchemaVar[]> = {
     {
       name: 'ERPNEXT_SESSION_EXPIRY',
       purpose:
-        "Session lifetime as `HH:MM:SS`, written to `System Settings.session_expiry` — Frappe's only session-length setting, and the number the platform's residual-session statement (`integration.sessionMaxMinutes`, 480) claims to know. Frappe measures it as idle time and expires a session after it, so declaring it here is what makes the 480-minute claim true rather than assumed. The product default is 240 hours (`240:00:00`), four weeks of idle time on an ERP; eight hours is the working day the entry declares.",
+        "Session lifetime as `HH:MM`, written to `System Settings.session_expiry` — Frappe's only session-length setting, and the number the platform's residual-session statement (`integration.sessionMaxMinutes`, 480) claims to know. Frappe measures it as idle time and expires a session after it, so declaring it here is what makes the 480-minute claim true rather than assumed. Frappe v16 validates the field as `hh:mm` (hours:minutes) and appends `:00` seconds itself; legacy `HH:MM:SS` values are accepted and normalized to `HH:MM` at bootstrap. The product default is 240 hours (`240:00`), four weeks of idle time on an ERP; eight hours (`08:00`) is the working day the entry declares.",
       type: 'string',
       required: false,
-      defaultValue: '08:00:00',
-      constraint: 'HH:MM:SS, hours:minutes:seconds; must agree with integration.sessionMaxMinutes',
+      defaultValue: '08:00',
+      constraint:
+        'HH:MM, hours:minutes (legacy HH:MM:SS accepted and normalized); must agree with integration.sessionMaxMinutes',
       conditional: null,
       secret: false,
       overrideCeiling: 'profile_and_instance',
       rule: {
-        pattern: '^[0-9]{2,3}:[0-5][0-9]:[0-5][0-9]$',
-        patternDescription: 'HH:MM:SS, e.g. 08:00:00',
+        pattern: '^[0-9]{2,3}:[0-5][0-9](:[0-5][0-9])?$',
+        patternDescription: 'HH:MM, e.g. 08:00; legacy HH:MM:SS is normalized',
       },
     },
   ],
@@ -1490,344 +1307,6 @@ const PRODUCT_VARS: Record<string, EnvSchemaVar[]> = {
       conditional: 'first boot only — ignored by later reconfigures',
       secret: true,
       overrideCeiling: 'none',
-    },
-  ],
-  'D11-02': [
-    {
-      name: 'REDASH_HOST',
-      purpose:
-        "Public base URL at which Redash is reached, with no trailing slash. Redash uses it to build absolute links in invitations, password resets, scheduled-query and alert notifications; behind an edge that forwards only a short host name or an internal address, leaving this at the image default produces links the browser cannot reach. Set it to the published route including the edge port (`https://redash.seamnex.localhost:8443` on the development edge). The platform derives it from the instance's own route at deploy time, so an instance under another slug or domain gets its own value without an override.",
-      type: 'url',
-      required: true,
-      defaultValue: 'https://redash.seamnex.localhost:8443',
-      constraint:
-        'Absolute http(s) URL with a host and optional port, no trailing slash, path, query or fragment',
-      conditional: null,
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-      rule: {
-        pattern: '^https?://[^/?#\\s]+$',
-        patternDescription:
-          'an absolute http(s) URL with a host and no trailing slash, path, query or fragment',
-      },
-    },
-    {
-      name: 'REDASH_COOKIE_SECRET',
-      purpose:
-        "Flask secret key used to sign Redash session and remember-me cookies. Redash refuses to start when it is unset (`You must set the REDASH_COOKIE_SECRET environment variable`), and a shared or guessed value lets one deployment forge another's sessions. Store it in the platform secret store; rotating it signs every existing user out. Generate it with `openssl rand -hex 32`.",
-      type: 'secret',
-      required: true,
-      defaultValue: null,
-      constraint:
-        '32–128 characters from letters, digits and . _ ~ + / = -; must contain at least one letter',
-      conditional: null,
-      secret: true,
-      overrideCeiling: 'none',
-      rule: {
-        minLength: 32,
-        maxLength: 128,
-        pattern: '^(?=.*[A-Za-z])[A-Za-z0-9._~+/=-]+$',
-        patternDescription:
-          '32–128 characters from letters, digits and . _ ~ + / = -, with at least one letter',
-      },
-    },
-    {
-      name: 'REDASH_SECRET_KEY',
-      purpose:
-        'Key Redash uses to encrypt stored data-source credentials and notification-destination secrets (it falls back to `REDASH_COOKIE_SECRET` when unset). Declaring it separately keeps session signing and credential encryption independent. It must stay stable across redeploys and backups: changing it leaves previously encrypted credentials unreadable until they are re-encrypted or re-entered. Generate it independently of `REDASH_COOKIE_SECRET`, for example with `openssl rand -hex 32`.',
-      type: 'secret',
-      required: true,
-      defaultValue: null,
-      constraint:
-        '32–128 characters from letters, digits and . _ ~ + / = -; must contain at least one letter and differ from REDASH_COOKIE_SECRET',
-      conditional: null,
-      secret: true,
-      overrideCeiling: 'none',
-      rule: {
-        minLength: 32,
-        maxLength: 128,
-        pattern: '^(?=.*[A-Za-z])[A-Za-z0-9._~+/=-]+$',
-        patternDescription:
-          '32–128 characters from letters, digits and . _ ~ + / = -, with at least one letter',
-      },
-    },
-    {
-      name: 'REDASH_DB_HOST',
-      purpose:
-        "Host of the PostgreSQL server holding Redash's metadata, saved queries and query results. The render set ships that server as the `redash-db` service, so the default is the service name; override it only to point at a database the platform does not manage, in which case the sidecar is bypassed.",
-      type: 'string',
-      required: true,
-      defaultValue: 'redash-db',
-      constraint:
-        'Hostname or IPv4 address reachable from the application containers, without a scheme, port or path',
-      conditional: null,
-      secret: false,
-      overrideCeiling: 'none',
-      rule: {
-        pattern: '^[A-Za-z0-9_][A-Za-z0-9_.-]*$',
-        patternDescription: 'a host name or IPv4 address, without a scheme, port or path',
-      },
-    },
-    {
-      name: 'REDASH_DB_PORT',
-      purpose:
-        'TCP port of that PostgreSQL server. `5432` is what the bundled `postgres:17.12-alpine` container listens on.',
-      type: 'integer',
-      required: false,
-      defaultValue: '5432',
-      constraint: '1–65535',
-      conditional: null,
-      secret: false,
-      overrideCeiling: 'none',
-      rule: { pattern: '^[0-9]{1,5}$', patternDescription: 'a whole TCP port number, 1–65535' },
-    },
-    {
-      name: 'REDASH_DB_NAME',
-      purpose:
-        'Name of the PostgreSQL database Redash creates its schema in. The sidecar creates it on first boot from `POSTGRES_DB`, which the render set derives from this same value, so the two cannot drift. Fixed at deployment creation: changing it after the database volume is initialised leaves the sidecar with the old database while the application looks for a new one.',
-      type: 'string',
-      required: true,
-      defaultValue: 'redash',
-      constraint: 'Letters, digits and underscores only, at most 63 characters',
-      conditional: null,
-      secret: false,
-      overrideCeiling: 'none',
-      rule: {
-        pattern: '^[A-Za-z0-9_]+$',
-        patternDescription: 'letters, digits and underscores only',
-        maxLength: 63,
-      },
-    },
-    {
-      name: 'REDASH_DB_USER',
-      purpose:
-        'PostgreSQL account Redash connects as and that the sidecar creates as its superuser. This first-boot step runs only while the `redash-db` volume is empty; changing the value afterwards leaves the application unable to authenticate. Postgres caps role names at 63 characters.',
-      type: 'string',
-      required: true,
-      defaultValue: 'redash',
-      constraint: 'Letters, digits and underscores only, at most 63 characters',
-      conditional: 'first boot only — ignored by later reconfigures',
-      secret: false,
-      overrideCeiling: 'profile_only',
-      rule: {
-        pattern: '^[A-Za-z0-9_]+$',
-        patternDescription: 'letters, digits and underscores only',
-        maxLength: 63,
-      },
-    },
-    {
-      name: 'REDASH_DB_PASSWORD',
-      purpose:
-        'Password of that PostgreSQL account, passed to the sidecar as `POSTGRES_PASSWORD` and embedded in `REDASH_DATABASE_URL`. Because the URL is assembled in the Compose file without percent-encoding, the allowed alphabet is restricted to URL-safe characters. The database sidecar sets the password only when the `redash-db` volume is first initialised; changing this value later does not rotate the PostgreSQL account. Stored in the platform secret store; no default.',
-      type: 'secret',
-      required: true,
-      defaultValue: null,
-      constraint:
-        '16–128 characters, letters, digits and . _ ~ - only, with at least one letter and one digit; must not be `redash` or `postgres`',
-      conditional: null,
-      secret: true,
-      overrideCeiling: 'none',
-      rule: {
-        minLength: 16,
-        maxLength: 128,
-        pattern: '^(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9._~-]+$',
-        patternDescription:
-          '16–128 characters using letters, digits and . _ ~ -, with at least one letter and one digit',
-        disallow: ['redash', 'postgres'],
-      },
-    },
-    {
-      name: 'REDASH_REDIS_HOST',
-      purpose:
-        'Host of the Redis server Redash uses for its RQ job queues, cache and rate-limit counters. The render set ships that server as the `redash-redis` service, so the default is the service name.',
-      type: 'string',
-      required: true,
-      defaultValue: 'redash-redis',
-      constraint:
-        'Hostname or IPv4 address reachable from the application containers, without a scheme, port or path',
-      conditional: null,
-      secret: false,
-      overrideCeiling: 'none',
-      rule: {
-        pattern: '^[A-Za-z0-9_][A-Za-z0-9_.-]*$',
-        patternDescription: 'a host name or IPv4 address, without a scheme, port or path',
-      },
-    },
-    {
-      name: 'REDASH_REDIS_PORT',
-      purpose:
-        'TCP port of that Redis server. `6379` is what the bundled `redis:7.4.12-alpine` container listens on.',
-      type: 'integer',
-      required: false,
-      defaultValue: '6379',
-      constraint: '1–65535',
-      conditional: null,
-      secret: false,
-      overrideCeiling: 'none',
-      rule: { pattern: '^[0-9]{1,5}$', patternDescription: 'a whole TCP port number, 1–65535' },
-    },
-    {
-      name: 'REDASH_LOG_LEVEL',
-      purpose:
-        'Python logging level for the server, scheduler and worker processes. `INFO` is the upstream default and is enough to see startup migrations, query failures and mail errors without logging request bodies.',
-      type: 'enum',
-      required: false,
-      defaultValue: 'INFO',
-      constraint: null,
-      conditional: null,
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-      options: ['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'],
-    },
-    {
-      name: 'REDASH_WEB_WORKERS',
-      purpose:
-        "Number of gunicorn worker processes the `redash` web service starts. Four is the upstream production template default; raise it only on a larger CPU shape, because each worker has its own Python memory footprint inside the instance's memory limit.",
-      type: 'integer',
-      required: false,
-      defaultValue: '4',
-      constraint: '1–16',
-      conditional: null,
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-      rule: { pattern: '^([1-9]|1[0-6])$', patternDescription: 'a whole number between 1 and 16' },
-    },
-    {
-      name: 'REDASH_GUNICORN_TIMEOUT',
-      purpose:
-        'Seconds a gunicorn worker may take on one HTTP request before it is killed. The upstream production template sets 60. Query execution itself is queued to the worker roles, so this mostly bounds slow API and dashboard-render requests; raise it for slow identity providers or very large dashboards.',
-      type: 'integer',
-      required: false,
-      defaultValue: '60',
-      constraint: '30–900',
-      conditional: null,
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-      rule: {
-        pattern: '^([3-9][0-9]|[1-8][0-9]{2}|900)$',
-        patternDescription: 'a whole number between 30 and 900',
-      },
-    },
-    {
-      name: 'REDASH_ENFORCE_HTTPS',
-      purpose:
-        "Whether Redash redirects plain-HTTP requests to HTTPS and marks its cookies `Secure`. It must remain `false` behind the platform edge: TLS ends at the edge and the internal hop is plain HTTP, and Redash's Flask ProxyFix wrapper trusts `X-Forwarded-For` and `Host` but not `X-Forwarded-Proto`, so enabling this would consider every edge-forwarded request insecure and redirect it to an HTTPS address the product container does not serve.",
-      type: 'boolean',
-      required: false,
-      defaultValue: 'false',
-      constraint: 'true | false',
-      conditional:
-        'must remain false while the platform edge terminates TLS; true only when Redash itself is the TLS endpoint',
-      secret: false,
-      overrideCeiling: 'none',
-    },
-    {
-      name: 'REDASH_MAIL_SERVER',
-      purpose:
-        'Hostname or IP address of the SMTP relay Redash uses for invitations, password resets and alert e-mail. The default `localhost` points at no relay inside the container, so those messages are not delivered until this is set to a reachable server; dashboards, queries and API access do not depend on mail. The platform neither provides nor tests a relay.',
-      type: 'string',
-      required: false,
-      defaultValue: 'localhost',
-      constraint:
-        'Hostname or IPv4 address of at most 253 characters; default `localhost` disables delivery',
-      conditional:
-        'Set to a reachable SMTP relay to enable invitations, password resets and alert e-mail; leave at localhost to disable delivery.',
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-      rule: {
-        minLength: 1,
-        maxLength: 253,
-        pattern: '^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$',
-        patternDescription: 'a hostname or IPv4 address made of letters, digits, dots and hyphens',
-      },
-    },
-    {
-      name: 'REDASH_MAIL_PORT',
-      purpose:
-        'TCP port of the SMTP relay. The default `25` is the traditional relay port; use 587 with STARTTLS or 465 with implicit TLS when the relay requires them.',
-      type: 'integer',
-      required: false,
-      defaultValue: '25',
-      constraint: '1–65535',
-      conditional: 'Consulted only when REDASH_MAIL_SERVER names a reachable relay.',
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-      rule: {
-        pattern:
-          '^(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$',
-        patternDescription: 'an integer between 1 and 65535',
-      },
-    },
-    {
-      name: 'REDASH_MAIL_USE_TLS',
-      purpose:
-        'Whether the SMTP connection upgrades with STARTTLS. Leave `false` for a relay on port 25 that does not offer it, and use `true` for a submission relay on port 587. Mutually exclusive with `REDASH_MAIL_USE_SSL`.',
-      type: 'boolean',
-      required: false,
-      defaultValue: 'false',
-      constraint: 'true | false',
-      conditional:
-        'Consulted only when REDASH_MAIL_SERVER names a reachable relay; not set together with REDASH_MAIL_USE_SSL.',
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-    },
-    {
-      name: 'REDASH_MAIL_USE_SSL',
-      purpose:
-        'Whether the SMTP connection uses implicit TLS from the start, as on port 465. Mutually exclusive with `REDASH_MAIL_USE_TLS`.',
-      type: 'boolean',
-      required: false,
-      defaultValue: 'false',
-      constraint: 'true | false',
-      conditional:
-        'Consulted only when REDASH_MAIL_SERVER names a reachable relay; not set together with REDASH_MAIL_USE_TLS.',
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-    },
-    {
-      name: 'REDASH_MAIL_USERNAME',
-      purpose:
-        'SMTP authentication username when the relay requires authentication. Leave unset for an unauthenticated internal relay.',
-      type: 'string',
-      required: false,
-      defaultValue: null,
-      constraint: 'At most 255 characters; optional',
-      conditional: 'Consulted only when the relay requires authentication.',
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-      rule: { maxLength: 255 },
-    },
-    {
-      name: 'REDASH_MAIL_PASSWORD',
-      purpose:
-        'SMTP authentication password when the relay requires authentication. Stored in the platform secret store and injected at apply time; leave unset for an unauthenticated relay.',
-      type: 'secret',
-      required: false,
-      defaultValue: null,
-      constraint: 'At most 512 characters; optional',
-      conditional:
-        'Consulted only when the relay requires authentication and REDASH_MAIL_USERNAME is set.',
-      secret: true,
-      overrideCeiling: 'none',
-      rule: { maxLength: 512 },
-    },
-    {
-      name: 'REDASH_MAIL_DEFAULT_SENDER',
-      purpose:
-        'From address on invitations, password resets and alert notifications. The default `redash@example.com` is a placeholder for deployments without mail delivery; set it to a sender the relay accepts. Redash treats a configured sender as the marker that outgoing mail is enabled, so placeholder settings only surface as mail errors when a message is actually sent.',
-      type: 'string',
-      required: false,
-      defaultValue: 'redash@example.com',
-      constraint: 'Valid e-mail address of at most 255 characters',
-      conditional:
-        'Used only when a message is sent; set it to a sender the configured relay accepts.',
-      secret: false,
-      overrideCeiling: 'profile_and_instance',
-      rule: {
-        maxLength: 255,
-        pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$',
-        patternDescription: 'an e-mail address such as redash@example.com',
-      },
     },
   ],
 };

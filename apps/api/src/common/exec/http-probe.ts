@@ -8,14 +8,17 @@ import { BUSYBOX_IMAGE } from '../docker/images.generated';
  * forbids it), and the API process is not attached to any instance's bridge network, so an
  * in-process `fetch` cannot reach the product.
  *
- * Why `wget -S` piped into a header parser and not `nc`: busybox `nc` exits as soon as its stdin
- * reaches EOF, which for a piped request is before the response headers are read, so every probe
- * against a slow-ish frontend reported "no HTTP answer". `wget -S --spider` writes the response
- * headers to stderr and never downloads the body; the parser prints the status line and the
- * `Location` header (when present) and exits, closing the pipe. That also avoids the old `wget`
- * timeout: `wget` follows redirects, and a *relative* `Location` cannot be resolved without a base
- * URL, so EspoCRM's `install/` and OrangeHRM's `./web/index.php/auth/login` made it exit non-zero
- * after retrying. The parser reads the first response instead of letting `wget` follow it.
+ * Why a raw HTTP/1.0 request over `nc` and not `wget -S`: `wget` follows redirects, and a *relative*
+ * `Location` cannot be resolved without a base URL. EspoCRM answers `302 Found` with
+ * `Location: install/`, OrangeHRM with `Location: ./web/index.php/auth/login` or
+ * `./installer/index.php`, so wget exits non-zero with "bad address '…'" after retrying for ~8 s.
+ * The sampler's probe budget is 2 s, so that retry loop turned every reachable product into a
+ * `timed out` probe before its real status line could be read.
+ *
+ * Busybox `nc` normally exits as soon as its stdin reaches EOF, which for a piped request is before a
+ * slow frontend answers. The script therefore keeps the request pipe open through a FIFO, waits for
+ * the response headers (or `nc` exiting), and terminates `nc` before reading the body. It never
+ * follows the redirect and returns as soon as the headers arrive.
  *
  * The probe only needs the status line and `Location`, never the body. Any HTTP status below 500
  * proves what the probe is for: the product listens on its port and speaks HTTP. A 5xx is still a
@@ -28,13 +31,33 @@ import { BUSYBOX_IMAGE } from '../docker/images.generated';
 const PROBE_IMAGE = BUSYBOX_IMAGE;
 
 const PROBE_SCRIPT = [
-  'out=$(wget -S --spider -T 5 "http://$1:$2/" 2>&1 |',
-  '  awk \'$1 ~ /^HTTP\\// { print "HTTP " $2; next }',
-  '       tolower($1) == "location:" { sub(/^[^:]*:[[:space:]]*/, ""); print "LOCATION " $0; exit }' +
-    "')",
+  'fifo=/tmp/seamnex-probe.$$.in',
+  'body=/tmp/seamnex-probe.$$.out',
+  'mkfifo "$fifo" || { echo "no HTTP answer"; exit 1; }',
+  // Keep the FIFO open for writing so nc does not treat the request as complete and exit early.
+  'exec 3<>"$fifo"',
+  'printf \'GET / HTTP/1.0\\r\\nHost: %s:%s\\r\\nConnection: close\\r\\n\\r\\n\' "$1" "$2" >&3',
+  ': > "$body"',
+  'nc -w 4 "$1" "$2" <"$fifo" >"$body" 2>/dev/null &',
+  'ncpid=$!',
+  // busybox nc only leaves once its stdin closes or its read timeout fires; stop it at end of headers.
+  'while kill -0 "$ncpid" 2>/dev/null; do',
+  "  tr -d '\\r' <\"$body\" 2>/dev/null | grep -q '^$' && break",
+  '  sleep 0.05',
+  'done',
+  'kill "$ncpid" 2>/dev/null',
+  'wait "$ncpid" 2>/dev/null',
+  'exec 3<&-',
+  'rm -f "$fifo"',
+  'out=$(tr -d \'\\r\' <"$body" 2>/dev/null |',
+  '  awk \'NR == 1 { if ($1 !~ /^HTTP\\//) exit 1; print "HTTP " $2; next }',
+  '       tolower($1) == "location:" { sub(/^[^:]*:[[:space:]]*/, ""); print "LOCATION " $0; exit }',
+  '       $0 == "" { exit }\')',
+  'rc=$?',
+  'rm -f "$body"',
   "code=$(printf '%s\\n' \"$out\" | sed -n 's/^HTTP //p' | head -n 1)",
-  'case "$code" in',
-  '  2*|3*|4*) printf \'%s\\n\' "$out"; exit 0;;',
+  'case "$rc:$code" in',
+  '  0:2*|0:3*|0:4*) printf \'%s\\n\' "$out"; exit 0;;',
   'esac',
   '[ -n "$code" ] && printf \'%s\\n\' "$out" || echo "no HTTP answer"',
   'exit 1',
@@ -121,7 +144,7 @@ export async function probeProductHttp(input: HttpProbeInput): Promise<HttpProbe
       .map((line) => line.trim())
       .filter((line) => line.length > 0);
     // The script prints the status line first and the redirect target second; the failure path prints
-    // only the line wget managed to produce, which may itself be `no HTTP answer`.
+    // only the line the probe managed to produce, which may itself be `no HTTP answer`.
     const statusLine = lines.find((line) => !line.startsWith('LOCATION ')) ?? '';
     const location = lines.find((line) => line.startsWith('LOCATION '))?.slice(9) ?? '';
     return { ok: result.code === 0, statusLine, installer: installerTarget(location) };

@@ -3,8 +3,8 @@ import { at, daysAgo } from './context';
 
 /**
  * NFR-4.13. Requests are addressed by the pseudonymous `subject_ref`; platform-tier scopes are
- * mandatory because a subject's data is not only inside products. The eight-product demo reaches
- * Atomic CRM, ERPNext and OrangeHRM for product scopes and never names a real person.
+ * mandatory because a subject's data is not only inside products. The six-product demo reaches
+ * ERPNext and OrangeHRM for product scopes and never names a real person.
  */
 export const PRIVACY_REQUESTS: PrivacyRequest[] = [
   {
@@ -47,17 +47,10 @@ export const PRIVACY_REQUESTS: PrivacyRequest[] = [
       },
       {
         scopeType: 'product',
-        scopeId: 'inst-atomic',
-        label: 'D01-03 Atomic CRM — contacts and deals',
-        state: 'running',
-        detail: 'Product export running through the brokered credential.',
-      },
-      {
-        scopeType: 'product',
         scopeId: 'inst-erp',
         label: 'D06-01 ERPNext — customers and invoices',
-        state: 'pending',
-        detail: 'Queued behind the CRM export.',
+        state: 'running',
+        detail: 'Product export running through the brokered credential.',
       },
       {
         scopeType: 'product',
@@ -71,7 +64,7 @@ export const PRIVACY_REQUESTS: PrivacyRequest[] = [
       'idp_user export complete',
       'audit_event rows: 12',
       'job_log rows: 12',
-      'product scopes queued (D01-03, D06-01, D07-01)',
+      'product scopes queued (D06-01, D07-01)',
     ],
   },
   {

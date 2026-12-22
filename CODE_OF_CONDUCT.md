@@ -1,7 +1,7 @@
 # Code of conduct
 
 **Applies to:** every project space — issues, pull requests, reviews, discussions, commit messages and
-documentation · **Owner:** platform maintainers · **Last reviewed:** 2026-11-06 · **Version:** 1.0
+documentation · **Owner:** platform maintainers · **Last reviewed:** 2026-12-21 · **Version:** 1.1
 
 Seamnex should be a safe and productive place to contribute for everyone, regardless of age, body
 size, visible or invisible disability, ethnicity, sex characteristics, gender identity and expression,
@@ -15,9 +15,8 @@ what happens when it is broken.
   clearly don't understand the job model" is not.
 - **Assume competence and good faith.** Ask what constraint produced an odd-looking decision before
   assuming there was none — the reason is usually in an ADR or a comment.
-- **Give reasons, not verdicts.** Name the requirement, the failure or the measurement behind a
-  requested change. "I don't like it" is a preference; "this breaks the 409 on a concurrent start" is
-  a review.
+- **Give reasons, not verdicts.** Name the requirement, failure or measurement behind a requested
+  change. "I don't like it" is a preference; "this breaks the 409 on a concurrent start" is a review.
 - **Be precise about evidence.** Do not claim a test, benchmark or verification you did not run.
   "Untested — I could not start the stack" is useful; "works" without a check is not.
 - **Own your mistakes.** Say so early, revert or fix, and explain what happened.
@@ -36,10 +35,9 @@ Not tolerated in any project space:
 
 - **Harassment and intimidation** — sustained disruption, deliberate provocation, following someone
   across threads, or contact after a request to stop.
-- **Personal attacks** — insults, belittling, mockery of ability or identity, or comments designed to
-  make someone feel unwelcome.
-- **Discrimination** — anything demeaning a person or group on the characteristics listed above,
-  including "jokes" that rely on them.
+- **Personal attacks or discrimination** — insults, belittling, mockery of ability or identity,
+  comments designed to make someone feel unwelcome, or anything demeaning a person or group on the
+  characteristics listed above, including "jokes" that rely on them.
 - **Sexualised content or attention** of any kind.
 - **Threats and incitement** — threats of violence, encouragement of self-harm, organising harm.
 - **Doxxing** — publishing or threatening to publish private information without consent.
@@ -83,15 +81,15 @@ channel feels comfortable — all three are equally valid.
    report concerns the advisory route itself.
 3. **Ask for a private route in public.** Open an issue that says only that you need to raise a
    concern privately — no names, no details, no context. A maintainer replies with a private channel
-   and locks the issue. Use this when the other channels are not available to you, for example
-   because the report concerns every maintainer you can reach.
+   and locks the issue. Use this when the other channels are not available, for example because the
+   report concerns every maintainer you can reach.
 
 If a channel above is unavailable, the others still work. If the report concerns a maintainer, say so:
 that person is excluded from handling it and it goes to another maintainer.
 
 **Security vulnerabilities are not conduct concerns.** Follow [`SECURITY.md`](SECURITY.md) instead,
-which covers private vulnerability reporting, the response targets and disclosure; a vulnerability
-report needs reproduction steps, the affected version or commit, and the impact you demonstrated.
+which covers private vulnerability reporting, response targets and disclosure; a vulnerability report
+needs reproduction steps, the affected version or commit, and the impact you demonstrated.
 
 ### What to include
 
@@ -124,16 +122,16 @@ None of this is mandatory, and a missing point is never a reason to close a repo
    conclude this code was not broken, we say so, and why.
 4. **Appeal.** Within **14 days**, on the same private channel — see [Appeals](#appeals).
 
-**Confidential by default.** A report is shared only with the maintainers who need it to assess and
-act. The reported person is not told who reported, except where acting on the report requires it — and
-we tell you before that happens. Your handle and the content of the report are never published.
-Records are kept only as long as needed to handle the matter and recognise a pattern.
+**Confidential by default.** A report is shared only with maintainers who need it to assess and act.
+The reported person is not told who reported unless acting on the report requires it — and we tell you
+before that happens. Your handle and the report's content are never published. Records are kept only as
+long as needed to handle the matter and recognise a pattern.
 
-**Anonymous reports** are accepted and assessed; they are simply harder to act on, because we cannot
-ask follow-up questions.
+**Anonymous reports** are accepted and assessed; they are harder to act on because we cannot ask
+follow-up questions.
 
 **Good faith is protected.** Reporting carries no consequence, even if we find no violation.
-Retaliation against a reporter or a witness is itself a violation, and a knowingly false report made to
+Retaliation against a reporter or witness is itself a violation, and a knowingly false report made to
 harm someone is one too.
 
 Do not post the details of a conduct concern in an issue, pull request or discussion, and do not raise
@@ -149,17 +147,16 @@ this code in good faith face consequences decided by the other maintainers.
 The response follows the impact on the community and the pattern of behaviour, not how upset anyone
 sounds. A single severe incident may skip a tier.
 
-| Tier             | Applies to                                                                                          | Consequence                                                                                                                                                                                                                                                             |
-| ---------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Correction    | A single minor incident — a sharp comment, an assumption stated as fact, an acknowledged lapse      | A private written note explaining what was inappropriate and why; a public clarification may be requested. Not a ban, and not held against the person indefinitely.                                                                                                     |
-| 2. Warning       | A violation, or incidents after a correction, or with clear impact                                  | A formal written warning naming the behaviour, the expectation and the consequence of repetition. May include limited interaction — no unsolicited contact with a specific person, or comments only through a maintainer. Continued behaviour leads to a temporary ban. |
-| 3. Temporary ban | A serious violation, or a pattern that persisted after a warning                                    | A ban from all project spaces for a stated period, typically 30–180 days, covering contact with those involved unless explicitly permitted. The conditions for return are stated in writing; violating the ban leads to a permanent ban.                                |
-| 4. Permanent ban | Repeated violations, a severe incident (harassment, a threat, doxxing), or a violated temporary ban | A permanent ban from all project spaces. Merged contributions stay unless they themselves violate this code or the licence; the decision and its reason are recorded.                                                                                                   |
+| Tier             | Applies to                                                                                          | Consequence                                                                                                                                                                                                                             |
+| ---------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Correction    | A single minor incident — a sharp comment, an assumption stated as fact, an acknowledged lapse      | A private written note explaining what was inappropriate and why; a public clarification may be requested. Not a ban, and not held against the person indefinitely.                                                                     |
+| 2. Warning       | A violation, or incidents after a correction, or with clear impact                                  | A formal written warning naming the behaviour, expectation and consequence of repetition. May include limited interaction — no unsolicited contact or comments only through a maintainer. Continued behaviour leads to a temporary ban. |
+| 3. Temporary ban | A serious violation, or a pattern that persisted after a warning                                    | A ban from all project spaces for a stated period, typically 30–180 days, covering contact with those involved unless explicitly permitted. Conditions for return are stated in writing; violating the ban leads to a permanent ban.    |
+| 4. Permanent ban | Repeated violations, a severe incident (harassment, a threat, doxxing), or a violated temporary ban | A permanent ban from all project spaces. Merged contributions stay unless they violate this code or the licence; the decision and reason are recorded.                                                                                  |
 
 **Not enforcement.** Closing a stale pull request, declining a proposal on technical grounds,
 requesting changes in review or refusing an unreviewed merge are ordinary project decisions. If you
-believe one was made for a reason covered by this code rather than a technical one, that is what a
-report is for.
+believe one was made for a reason covered by this code rather than a technical one, report it.
 
 ## Appeals
 

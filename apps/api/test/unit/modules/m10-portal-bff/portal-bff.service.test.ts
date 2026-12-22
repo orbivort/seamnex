@@ -492,6 +492,12 @@ describe('launcher', () => {
       'unavailable',
       'unavailable',
     ]);
+    expect(tiles.map((tile) => tile.authLabel)).toEqual([
+      'Sign-in required · Seamnex auto sign-in',
+      'Sign-in required · auto sign-in preparing',
+      'Sign-in required',
+      'Sign-in required',
+    ]);
     expect(relay?.accountState).toHaveBeenCalledTimes(3);
   });
 

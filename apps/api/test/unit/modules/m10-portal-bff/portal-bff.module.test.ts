@@ -159,8 +159,9 @@ describe('launcher tile sign-in claim', () => {
     /*
      * The dialog's second paragraph is the per-entry note, not the generic "edge forwards your
      * session" sentence. ADR-BE-22 changed what the note says — the platform now signs the user in
-     * to the product with an account it holds — but not what the tile claims: the route is still
-     * gated, so the launch still needs a ticket, and the label is still "Sign-in required".
+     * to the product with an account it holds — but not what the tile claims when the relay is not
+     * mounted: the route is still gated, the launch still needs a ticket, and the label is still
+     * "Sign-in required".
      */
     expect(target.note).toContain('does not ask for a second password');
     expect(target.note).toContain('rotated monthly');

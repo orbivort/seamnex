@@ -202,7 +202,7 @@ export function useInstanceObservability(id: string) {
 /**
  * FR-4.6 — the platform log query for one instance.
  *
- * Keyed on the applied filter, not on every keystroke: a log query is a Loki round trip and a typed
+ * Keyed on the applied filter, not on every keystroke: a log query is a log-store round trip and a typed
  * search term is not a reason to make one per character. `enabled` keeps a role that may read logs
  * but a deployment without a log store from firing a query whose answer cannot change.
  */

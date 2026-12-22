@@ -36,11 +36,9 @@ two disagree, `CONTRIBUTING.md` wins.
 - Respect `packages/config/module-boundaries.json`; import packages through public entry points.
 - Comments explain _why_ only; no commented-out code. Mock fixtures are deterministic: no
   `Math.random()` or `Date.now()` inside fixtures; contract changes update mock handlers.
-- Docs are code: short sections, sentence-case headings, tables over prose walls. ADRs live in
-  `docs/dev-reference/requirement-design/adr/` (`adr/README.md` is the index); requirements live in
-  `docs/dev-reference/requirement-design/mvp-platform-requirements.md`. Cite `FR-*`, `NFR-*` or
-  `AC-*` when behaviour changes and add a `CHANGELOG.md` entry under `## [Unreleased]`. Never bump
-  versions, move the release heading or tag commits — `release-prepare.yml` and
+- Docs are code: short sections, sentence-case headings, tables over prose walls. Cite `FR-*`,
+  `NFR-*` or `AC-*` when behaviour changes and add a `CHANGELOG.md` entry under `## [Unreleased]`.
+  Never bump versions, move the release heading or tag commits — `release-prepare.yml` and
   `scripts/bump-version.mjs` own release identity.
 
 ## Local development
@@ -56,8 +54,7 @@ two disagree, `CONTRIBUTING.md` wins.
 
 ## Workflow
 
-1. **Locate** — search the repo and docs (including the matching ADR under
-   `docs/dev-reference/requirement-design/adr/`) before proposing.
+1. **Locate** — search the repo and docs before proposing.
 2. **Plan** — state the plan and files before editing anything beyond a typo or one-liner.
 3. **Edit** — targeted edits; re-read before replacing large regions.
 4. **Verify** — run the narrowest relevant check, then widen.

@@ -208,8 +208,8 @@ describe('mapping workbench aids', () => {
 
   it('says a node has no captured sample instead of showing an empty list', async () => {
     const drawer = await openDrawer(
-      '/workflows/wf-deal-to-project',
-      'Won deal → project kickoff',
+      '/workflows/wf-order-to-project',
+      'Confirmed sales order → project kickoff',
       /Create work package/,
     );
 
@@ -301,8 +301,8 @@ describe('mapping workbench aids', () => {
 
   it('warns that saving disables an active workflow', async () => {
     const drawer = await openDrawer(
-      '/workflows/wf-deal-to-project',
-      'Won deal → project kickoff',
+      '/workflows/wf-order-to-project',
+      'Confirmed sales order → project kickoff',
       /Create work package/,
     );
 
@@ -461,10 +461,10 @@ describe('suggestions and corrections', () => {
 
 describe('read-only mapping without rows', () => {
   it('shows an empty ledger and an empty body to a reviewer', async () => {
-    openAs('R2', '/workflows/wf-deal-to-project');
+    openAs('R2', '/workflows/wf-order-to-project');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Won deal → project kickoff' });
-    fireEvent.click(await screen.findByRole('button', { name: /Deal value/ }));
+    await screen.findByRole('heading', { name: 'Confirmed sales order → project kickoff' });
+    fireEvent.click(await screen.findByRole('button', { name: /Order value/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'View mapping' }));
 
     const drawer = await screen.findByRole('dialog');

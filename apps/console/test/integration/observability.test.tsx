@@ -51,7 +51,7 @@ function reportBody(
     },
     logs: {
       available: true,
-      source: 'loki',
+      source: 'victorialogs',
       retentionDays: 30,
       detail: 'Queryable per instance through the platform for 30 days.',
     },
@@ -62,7 +62,7 @@ function reportBody(
 function logsBody(instanceId: string, lines: InstanceLogs['lines']): InstanceLogs {
   return {
     instanceId,
-    source: 'loki',
+    source: 'victorialogs',
     lines,
     retentionDays: 30,
     truncated: false,
@@ -99,6 +99,7 @@ describe('instance observability', () => {
     const panel = await openTab('Observability');
     expect(await within(panel).findByText(/queue: drained 12 jobs/)).toBeDefined();
     expect(within(panel).getByText(/db pool: waiting for a connection/)).toBeDefined();
+    expect(within(panel).getAllByText('krayin-web').length).toBeGreaterThan(0);
     expect(within(panel).getByText(/Masked lines from the platform log store/)).toBeDefined();
 
     fireEvent.change(within(panel).getByLabelText('Log filter'), {
@@ -141,7 +142,8 @@ describe('instance observability', () => {
             available: false,
             source: 'none',
             retentionDays: 30,
-            detail: 'Log queries need SEAMNEX_LOKI_URL; only container streams are available.',
+            detail:
+              'Log queries need SEAMNEX_VICTORIALOGS_URL; only container streams are available.',
           },
           generatedAt: instance.observedAt,
         }),
@@ -226,6 +228,37 @@ describe('instance observability controls', () => {
         'The catalogue entry declares no dashboards for this product.',
       ),
     ).toBeDefined();
+  });
+
+  it('re-reads the log window when the operator refreshes logs', async () => {
+    const instance = crmInstance();
+    let reads = 0;
+    server.use(
+      http.get('/api/v1/instances/inst-krayin/logs', () => {
+        reads += 1;
+        return HttpResponse.json(
+          logsBody(instance.id, [
+            {
+              ts: '2026-11-16T09:59:30.000Z',
+              stream: 'stderr',
+              line: 'refreshed diagnostic line',
+              container: 'crm-web',
+            },
+          ]),
+        );
+      }),
+    );
+
+    openAs('R1', '/instances/inst-krayin');
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Krayin CRM' });
+
+    const panel = await openTab('Observability');
+    expect(await within(panel).findByText(/refreshed diagnostic line/)).toBeDefined();
+
+    const before = reads;
+    fireEvent.click(within(panel).getByRole('button', { name: 'Refresh logs' }));
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
   });
 
   it('reports a failed log query without hiding the profile above it', async () => {
@@ -326,7 +359,7 @@ describe('capacity consumption', () => {
     // than print a zero that reads as idle.
     const snapshot = getState().capacity;
     snapshot.instanceUsage = snapshot.instanceUsage.map((row) =>
-      row.instanceId === 'inst-insights'
+      row.instanceId === 'inst-projects'
         ? {
             ...row,
             cpuConsumedMilli: undefined,
@@ -354,7 +387,7 @@ describe('capacity consumption', () => {
 
     // A deployment without a sample says "not measured", never a zero that reads as idle.
     const quietRow = present(
-      screen.getByRole('link', { name: /Redash/ }),
+      screen.getByRole('link', { name: /OpenProject/ }),
       'the unmeasured instance row',
     ).closest('tr');
     expect(

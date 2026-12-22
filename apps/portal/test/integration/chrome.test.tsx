@@ -19,12 +19,12 @@ describe('portal chrome', () => {
     openAs('R5');
     render(<App />);
 
-    expect(await screen.findByText('Planned maintenance: Redash')).toBeDefined();
-    expect(screen.getByText(/Redash is unavailable for about two hours/)).toBeDefined();
+    expect(await screen.findByText('Planned maintenance: Mautic')).toBeDefined();
+    expect(screen.getByText(/Mautic is unavailable for about two hours/)).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss platform notice' }));
 
-    expect(screen.queryByText('Planned maintenance: Redash')).toBeNull();
+    expect(screen.queryByText('Planned maintenance: Mautic')).toBeNull();
   });
 
   it('renders a healthy platform without a notice banner', async () => {

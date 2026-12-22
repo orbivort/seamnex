@@ -198,7 +198,7 @@ describe('ReviewLicenseDialog', () => {
     fireEvent.change(licenseInput, { target: { value: 'Proprietary-EULA' } });
     expect(screen.queryByRole('checkbox', { name: /not in the platform table/ })).not.toBeNull();
 
-    fireEvent.change(licenseInput, { target: { value: 'AGPL-3.0' } });
+    fireEvent.change(licenseInput, { target: { value: 'GPL-3.0' } });
     expect(screen.queryByRole('checkbox', { name: /not in the platform table/ })).toBeNull();
   });
 

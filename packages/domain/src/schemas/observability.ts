@@ -7,10 +7,10 @@ import { IdSchema, TimestampSchema } from './common';
  * A profile is what the catalogue entry declares about observing the product: which dashboards
  * exist and which alert rules apply. It is derived once and persisted, because a screen that
  * recomputes a "profile" on every read is describing a guess, not an artefact an operator can
- * compare against the Prometheus/Grafana configuration that is actually loaded.
+ * compare against the Prometheus rules that are actually loaded.
  */
 export const ObservabilityDashboardSchema = z.object({
-  /** Stable identifier, also the Grafana dashboard uid when the entry ships one. */
+  /** Stable identifier for the declared dashboard definition. */
   uid: z.string().min(1),
   title: z.string().min(1),
   /** Panel titles in render order — enough to say what the dashboard answers without embedding it. */
@@ -55,7 +55,7 @@ export const ObservabilityTargetSchema = z.object({
 
 export const ObservabilityLogAccessSchema = z.object({
   available: z.boolean(),
-  source: z.enum(['loki', 'none']),
+  source: z.enum(['victorialogs', 'none']),
   retentionDays: z.number().int().positive(),
   detail: z.string().min(1),
 });
@@ -81,7 +81,7 @@ export const InstanceLogLineSchema = z.object({
 
 export const InstanceLogsSchema = z.object({
   instanceId: IdSchema,
-  source: z.enum(['loki', 'none']),
+  source: z.enum(['victorialogs', 'none']),
   lines: z.array(InstanceLogLineSchema),
   retentionDays: z.number().int().positive(),
   truncated: z.boolean(),

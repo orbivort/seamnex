@@ -26,7 +26,7 @@ describe('license register', () => {
     ).toBeDefined();
 
     const table = screen.getByRole('table');
-    // Every product in the suite ships an OSI licence (GPL/AGPL), so no row carries the resale
+    // Every product in the suite ships an OSI licence (GPL-3.0), so no row carries the resale
     // restriction; a restricted one would be counted here rather than the column going unasserted.
     const restricted = rows.filter((row) => row.resaleRestricted).length;
     expect(within(table).queryAllByText('no resale')).toHaveLength(restricted);

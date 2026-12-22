@@ -11470,7 +11470,7 @@
                         "source": {
                           "type": "string",
                           "enum": [
-                            "loki",
+                            "victorialogs",
                             "none"
                           ]
                         },
@@ -11636,7 +11636,7 @@
                     "source": {
                       "type": "string",
                       "enum": [
-                        "loki",
+                        "victorialogs",
                         "none"
                       ]
                     },

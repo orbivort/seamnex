@@ -21,105 +21,116 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 
 ## [Unreleased]
 
+### Summary
+
+This release adds a production deployment package with published multi-architecture container images,
+expands workflow writing and mapping, moves platform log queries to VictoriaLogs, and fixes sign-in,
+capacity, readiness and workflow interface issues.
+
 ### Added
 
-- **A production deployment package** — `docker/compose.prod.yml` runs the platform on a public host:
-  one origin for the console (`/`), the portal (`/portal/`) and the API (`/api/v1`), a web image that
-  serves both bundles from nginx, Let's Encrypt certificates for `app.<domain>` and `auth.<domain>`,
-  products on `<slug>.<domain>`, loopback-only admin ports, a limit and a probe per service, and the
-  `backup-runner` and `trigger-ingress` roles the development stack omits. `pnpm bootstrap:production`
-  prepares `/var/lib/seamnex`, renders the realm and the edge routers from the tracked sources, refuses
-  an `.env` that still holds a placeholder, and verifies the public URL (`NFR-6.2`, `NFR-5.2`, `AC-19`,
-  `S-9`, ADR-BE-46).
-- **Released container images** — a release builds both production images, scans the digest it pushed,
-  and publishes them to GitHub Container Registry as `ghcr.io/orbivort/seamnex/seamnex-api` and
-  `…/seamnex-web`, tagged with the version plus the minor line and `latest` on a stable release, for
-  `linux/amd64` and `linux/arm64`, with provenance and an SBOM. A host can pull a version instead of
-  building it, and the release page names both images. The published web image and the console tarball
-  carry the one portal URL the release was built with, and a `README.md` is published beside the
-  archives to say what each asset is (`NFR-6.2`, `S-9`, ADR-BE-47).
-- **Bounded writes for account-wide products** — a workflow may create records in products once
-  the domain owner grants that declared operation. The broker validates the body against
-  the catalogue's writable fields, returns the existing record on a natural-key match,
-  and charges an hourly budget; the instance screen gains a _Write grants_ tab.
-- **Every installed product is a workflow source** — the broker now authenticates to the products
-  over HTTP Basic and minting a session, so a read node binds to any shipped entry;
-  a product without an egress registration is refused at validation.
-- **Subpath deployments** — `VITE_BASE_PATH` mounts a built SPA under a prefix, with assets, router
-  basename and mock URLs following it.
+- **A production deployment package** (`NFR-6.2`, `NFR-5.2`, `AC-19`, `S-9`, ADR-BE-46) —
+  `docker/compose.prod.yml` runs the platform on a public host with one origin for the console (`/`),
+  the portal (`/portal/`) and the API (`/api/v1`), Let's Encrypt certificates for `app.<domain>` and
+  `auth.<domain>`, products on `<slug>.<domain>`, loopback-only admin ports, a resource limit and
+  health probe per service, and the `backup-runner` and `trigger-ingress` roles the development stack
+  omits. `pnpm bootstrap:production` prepares `/var/lib/seamnex`, renders the realm and edge routers,
+  rejects an `.env` that still contains placeholders, and verifies the public URL.
+- **Released container images** (`NFR-6.2`, `S-9`, ADR-BE-47) — each release builds, scans and
+  publishes `ghcr.io/orbivort/seamnex/seamnex-api` and `…/seamnex-web` for `linux/amd64` and
+  `linux/arm64`, with version, minor-line and `latest` tags on stable releases, plus provenance and an
+  SBOM. A host can pull a version instead of building it; the release page names both images,
+  publishes a README explaining each asset, and the web image and console tarball carry the portal URL
+  the release was built with.
+- **Subpath deployments** — `VITE_BASE_PATH` mounts a built web app under a prefix, with assets,
+  router basename and mock URLs following it.
+- **Bounded writes for account-wide products** — a workflow may create records in a product once the
+  domain owner grants that declared operation. The broker validates the body against the catalogue's
+  writable fields, returns the existing record on a natural-key match, and enforces an hourly budget;
+  the instance screen gains a _Write grants_ tab.
+- **Every installed product is a workflow source** — the broker now authenticates to products using
+  HTTP Basic and session minting, so a read node can bind to any shipped entry; a product without an
+  egress registration is refused during validation.
 
 ### Changed
 
-- **The stack entry points name the stack** — `scripts/compose.mjs`, `scripts/kc-admin.mjs` and
-  `scripts/bootstrap.mjs` resolve `docker/compose.dev.yml` or `docker/compose.prod.yml` from
-  `SEAMNEX_STACK` instead of hard-coding the development file, and `pnpm check:compose` proves the two
-  files pin a shared image to the same reference (`NFR-6.1`).
-- **Product mark** — the "SN" monogram is replaced by the seam mark across the portal header, the
-  console rail, the boot splash and the tab icon; `BrandMark` owns the drawing and the brand-icon
-  gate compares every surface against its path data.
-- **Workflow canvas** — the operation list is searchable, covers every discovered operation and
-  prints descriptions; steps are labelled `Reads`/`Writes`, node cards name the product, one sentence
-  above the diagram states the definition in run order, and each issue offers `Show step`.
-- **The mapper lists the fields before a run has ever happened** — the source rail offers the read
-  operation's published fields without a sample, and the target pane names a bounded write's declared
-  fields, required marks and coverage when discovery is `unsupported`.
-- **The mapping drawer guides the first pass and explains every refusal** — the workbench shows the
-  five decisions in order and marks the current one, fills an empty ledger from the sample against
-  accepted names, narrows the rail to declared fields.
-- **Dev-stack images name the manifests their tags now publish** — upstream rebuilt
-  `postgres:18.7-alpine`, Keycloak `26.8.2` and `docker-socket-proxy:3.4`, so `docker/images.json`
-  and `docker/compose.dev.yml` carry the new digests and the image-pin gate resolves again
-  (`NFR-4.15`).
+- **The stack entry points name the stack** (`NFR-6.1`) — the compose, Keycloak admin and bootstrap
+  scripts now choose `docker/compose.dev.yml` or `docker/compose.prod.yml` from `SEAMNEX_STACK`
+  instead of hard-coding the development file, and `pnpm check:compose` verifies both files pin shared
+  images to the same reference.
+- **Development stack image pins refreshed** (`NFR-4.15`) — upstream rebuilt `postgres:18.7-alpine`,
+  Keycloak `26.8.2` and `docker-socket-proxy:3.4`, so `docker/images.json` and
+  `docker/compose.dev.yml` now carry the matching digests and the image-pin check resolves again.
+- **Workflow canvas** — the operation list is searchable, covers every discovered operation and shows
+  descriptions; steps are labelled `Reads` or `Writes`, node cards name the product, a sentence above
+  the diagram states the definition in run order, and each issue offers `Show step`.
+- **Workflow mapping before the first run** — the source rail lists the read operation's published
+  fields without a sample, and the target pane names a bounded write's declared fields, required marks
+  and coverage when discovery is `unsupported`; the mapping drawer walks through the five decisions in
+  order, marks the current one, fills an empty ledger from the sample, narrows the rail to declared
+  fields, and explains every refusal.
+- **Observability runs with VictoriaLogs** (`FR-2.6`, `FR-4.6`, `AC-45`, `NFR-6.7`, ADR-BE-48) —
+  platform log queries read VictoriaLogs with the same per-instance selector, masking, retention and
+  `503` failure behaviour, preserve Docker `stdout`/`stderr` labels from Alloy, and can be refreshed
+  explicitly in the console; dashboard metadata comes from the profile, with no dashboard service
+  provisioned.
+- **Product mark** — the "SN" monogram is replaced by the seam mark across the portal header, console
+  rail, boot splash and tab icon; the brand-icon check verifies every surface against the mark.
+- **Licence register vocabulary** (`FR-1.14`, `AC-44`) — the built-in licence table no longer carries
+  the retired network-copyleft entry; a catalogue product declaring an identifier outside the
+  documented table remains unknown and requires explicit auditor review.
 
 ### Fixed
 
-- **A readiness probe no longer follows a redirect out of its budget** (`FR-1.8`, `FR-1.32`) —
-  busybox `wget` followed a relative `Location` by retrying for about 8 s. The probe now sends one
-  `HTTP/1.0` request over `nc`, stops at the status and `Location` headers, never follows the
-  redirect, and still fails a 5xx or a port that answers nothing.
-- **Cancelling a job during readiness verification settles the instance** (`FR-1.6`, `FR-1.8`) —
-  the verify loop ignored the cancellation until its deadline expired, leaving the instance in
-  `verifying` while the job row was already `cancelled` and every lifecycle action was disabled. The
-  loop now returns when cancelled, so the worker marks the step skipped and moves the instance to
-  `failed` like a cancel between stages.
-- **The capacity board stops quoting a WSL virtual disk as host storage** — WSL exposes its ext4 root
-  as a sparse VHDX, so `statfs` reported the disk's 1 TB ceiling and every unallocated byte as free:
-  the board showed 935.9 GB free on a volume with 330.1 GB left, and admission would have allowed
-  906 GB of instance data into it. The host probe now caps the disk pool at what the volume behind the
-  virtual disk can still hold when that volume is visible (`FR-4.5`).
-- **A live product no longer reads as idle** — per-instance CPU below one percent renders
-  `<0.01 vCPU used · <1 %` instead of `0.00 vCPU` and `0 %`, while a genuine zero still reads as zero
-  (`FR-4.5`, `AC-39`).
-- **The capacity outlook says what it is** — the 14-day panel no longer claims "known upcoming
+- **The sign-in relay recovers from a slow first provisioning call** (`FR-2.6`, ADR-BE-22) — a
+  deployment that reported `ready` while its product was still cold could time out the first per-user
+  account create, leaving the mapping failed and the portal on "Sign-in required" for fifteen minutes.
+  An unreachable product is now retried after a minute, deployment completion, launch and operator
+  actions retry recoverable failures immediately, and a launch retries a mapping left failed by a
+  transient cause.
+- **A readiness probe no longer follows a redirect out of its budget** (`FR-1.8`, `FR-1.32`) — the
+  probe followed a relative `Location` header for about eight seconds. It now sends one request
+  without following redirects and still fails on a 5xx response or a port that answers nothing.
+- **Cancelling a job during readiness verification settles the instance** (`FR-1.6`, `FR-1.8`) — the
+  verify loop ignored cancellation until its deadline, leaving the instance in `verifying` while the
+  job was already `cancelled` and every lifecycle action was disabled. It now returns when cancelled,
+  so the worker marks the step skipped and moves the instance to `failed` like a cancel between
+  stages.
+- **A long build no longer looks stalled on the job screen** (`FR-1.10`, `AC-32`) — build output
+  streams line by line, the progress label names the running step and its elapsed time, and a log
+  quiet for more than 30 seconds explains that the step is still running.
+- **The capacity board stops quoting a WSL virtual disk as host storage** (`FR-4.5`) — under WSL the
+  root disk is a sparse virtual disk, so the board reported its full ceiling as free and admission
+  would have overcommitted the volume. The host probe now caps the disk pool at what the backing
+  volume can still hold when that volume is visible.
+- **A live product no longer reads as idle** (`FR-4.5`, `AC-39`) — per-instance CPU below one percent
+  renders `<0.01 vCPU used · <1 %` instead of `0.00 vCPU` and `0 %`, while a genuine zero still reads
+  as zero.
+- **The capacity outlook describes its forecast** — the 14-day panel no longer claims "known upcoming
   deployments"; it names the flat daily allowance it extrapolates and states that nothing scheduled
   feeds the line.
 - **Every filesystem setting resolves from the repository root** — the root-key, Keycloak
-  admin-secret, SSO-probe password and stub-directory settings join the paths that
-  `apps/api/src/config/config.ts` already normalised, so the documented `./temp/…` values in
-  `.env.example` name the checkout under `pnpm dev` instead of `apps/api/temp/…`. The production
-  template states the absolute `/var/lib/seamnex` spelling for a Linux host and keeps
-  `SEAMNEX_DOCKER_PATH_MAP` empty, with the development-only `./temp/…` and container paths called
-  out as such.
-- **The source step's read operation is a control, not a caption** — the trigger inspector
-  now offers the product's read operations filtered to the step's mode and rewrites the step's label
-  and summary, so the card and the drawer cannot disagree about what the run reads.
-- **An R1 is told the elevation rule before drafting** the new-workflow
-  dialog offers only write targets the caller's live grants cover, naming the withheld products with
-  a link to the elevation register.
+  admin-secret, SSO-probe password and stub-directory settings now resolve like the paths already
+  normalised by the API, so the documented `./temp/…` values in `.env.example` name the checkout under
+  `pnpm dev` instead of `apps/api/temp/…`. The production template uses absolute `/var/lib/seamnex`
+  paths and leaves `SEAMNEX_DOCKER_PATH_MAP` empty, with development-only paths called out as such.
+- **Navigation under a subpath** — shell sign-in redirects now include `VITE_BASE_PATH`, so a build
+  served from `/seamnex/` returns to `/seamnex/sign-in` and `/seamnex/` instead of a host 404.
+- **A workflow's source step can change its read operation** — the trigger inspector offers the
+  product's read operations filtered to the step's mode and updates the step's label and summary, so
+  the card and the drawer always agree about what the run reads.
+- **A workflow author sees the elevation rule before drafting** — the new-workflow dialog offers only
+  write targets the caller's live grants cover and names withheld products with a link to the
+  elevation register.
 - **A blocked workflow reads as blocked** — the issue list and node inspector now print errors before
   warnings.
-- **An operation the deployment cannot call says so** — the discovery list and operation picker mark
-  an operation published without `path`/`method`, and the picker names the reason it is shut.
-- **Requirement ids stay out of the interface** — the image security panel header shows the title
-  alone, and `NFR-4.6` stays in the source comment.
-- **Navigation under a subpath** — the shell's sign-in redirects now carry `VITE_BASE_PATH`, so the
-  GitHub Pages build returns to `/seamnex/sign-in` and `/seamnex/` instead of a host 404.
+- **An operation the deployment cannot call says so** — the discovery list and operation picker flag
+  an operation published without a path or method, and the picker names the reason it is shut.
+- **Requirement ids no longer appear in the interface** — the image security panel header shows only
+  its title.
 - **The image security list keeps concurrent images apart** — `current` now means a digest a service
   is running, `previous` only a retained rollback artefact, and `available` a scanned candidate that
   never started.
-- **A long build no longer looks stalled on the job screen** (`FR-1.10`, `AC-32`) — Build output
-  now streams line by line, the progress label names the running step and its elapsed time,
-  and a log quiet for more than 30 seconds explains that the step is still running.
 
 ## [0.2.0] - 2026-11-27
 
@@ -439,8 +450,7 @@ Initial release — platform capabilities at the first tag, grouped rather than 
   maintenance windows and policy exceptions.
 - **Edge and observability** — a Traefik v3 edge with generated per-instance routes and a restore
   gate that leaves product routers unpublished until an administrative login succeeds, plus an
-  opt-in Prometheus, Loki, Grafana, Alertmanager and Alloy profile in the `docker/` development
-  topology.
+  opt-in Prometheus, Alertmanager and Alloy profile in the `docker/` development topology.
 - **Mock platform** — `VITE_API_MODE=mock` runs both apps with no Docker, through the same
   transport, hooks and screens as `live`, backed by MSW.
 - **Developer experience** — shared packages (`domain`, `db`, `api-client`, `shell`, `ui`, `utils`,

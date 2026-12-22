@@ -8,8 +8,8 @@
  *      the platform does today: plant `seamnex_session` and redirect. Nothing here may throw a
  *      launch away.
  *   2. A `relayed` outcome is not single sign-on. The D9 entry stays `fa_gate`, the tile keeps
- *      saying "Sign-in required", and the audit records the relay under its own actions so a report
- *      cannot add the two together.
+ *      saying "Sign-in required" (with the relay suffix only when the relay is ready or preparing),
+ *      and the audit records the relay under its own actions so a report cannot add the two together.
  */
 
 export const SIGN_IN_RELAY = Symbol('seamnex.m24.sign-in-relay');

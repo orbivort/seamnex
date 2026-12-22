@@ -18,18 +18,14 @@ export const TRUSTED_REGISTRIES: TrustedRegistryState = {
     entries: [
       'docker.io/dolibarr',
       'docker.io/frappe',
-      'docker.io/kong',
       'docker.io/library',
       'docker.io/mautic',
       'docker.io/openproject',
       'docker.io/orangehrm',
-      'docker.io/postgrest',
-      'docker.io/redash',
-      'docker.io/supabase',
       'docker.io/webkul',
       'ghcr.io/seamnex',
     ],
-    note: 'Added docker.io/kong for the D01-03 Supabase self-host render set.',
+    note: 'Removed the namespaces no remaining catalogue entry pulls from.',
     createdBy: 'usr-r1-platform-admin',
     createdAt: hoursAgo(26),
   },
@@ -38,14 +34,14 @@ export const TRUSTED_REGISTRIES: TrustedRegistryState = {
       version: 5,
       createdAt: hoursAgo(26),
       createdBy: 'usr-r1-platform-admin',
-      note: 'Added docker.io/kong for the D01-03 Supabase self-host render set.',
-      entryCount: 12,
+      note: 'Removed the namespaces no remaining catalogue entry pulls from.',
+      entryCount: 8,
     },
     {
       version: 4,
       createdAt: daysAgo(12),
       createdBy: 'usr-r1-platform-admin',
-      note: 'Added docker.io/redash, docker.io/supabase and docker.io/postgrest for the D11-02, D01-03 and D06-01 catalogue entries.',
+      note: 'Added namespaces for self-hosted supporting services.',
       entryCount: 11,
     },
     {
@@ -76,7 +72,7 @@ export const TRUSTED_REGISTRIES: TrustedRegistryState = {
  * NFR-4.6 / S-10 — the retained scans, one per instance and digest.
  *
  * Three states are represented on purpose, because the screen's job is to tell them apart:
- * `passed` (six deployments), `blocked` with a finding (Krayin CRM), and `error` — the scanner could
+ * `passed` (four deployments), `blocked` with a finding (Krayin CRM), and `error` — the scanner could
  * not finish, which is *not* a pass. Every digest below is the one `instances-base.ts` deploys, so
  * a scan is evidence about the running image rather than about a version that was replaced.
  */
@@ -107,19 +103,6 @@ export const IMAGE_SCANS: ImageScanReport[] = [
       },
     ],
     reportKey: 'scans/inst-krayin/sha256-c14153c3.json',
-  },
-  {
-    instanceId: 'inst-atomic',
-    imageRef: 'seamnex/atomic-crm:2.0.0',
-    imageDigest: 'sha256:c14153c3effa084ea5c9143e4768da71959786c59d67a0f765fc19af71ed620b',
-    verdict: 'passed',
-    scanner: 'trivy',
-    scannerVersion: '0.57.1',
-    scannedAt: hoursAgo(9),
-    severityCounts: { critical: 0, high: 1, medium: 7, low: 21, unknown: 0 },
-    blockingSeverities: ['critical'],
-    findings: [],
-    reportKey: 'scans/inst-atomic/sha256-c14153c3.json',
   },
   {
     instanceId: 'inst-marketing',
@@ -185,18 +168,5 @@ export const IMAGE_SCANS: ImageScanReport[] = [
     blockingSeverities: ['critical'],
     findings: [],
     reportKey: 'scans/inst-projects/sha256-c1413b23.json',
-  },
-  {
-    instanceId: 'inst-insights',
-    imageRef: 'redash/redash:26.9.0',
-    imageDigest: 'sha256:c128529e4118ef1be9df54518847456b88e1711c91ccabe066ad74f706ee1fa8',
-    verdict: 'passed',
-    scanner: 'trivy',
-    scannerVersion: '0.57.1',
-    scannedAt: daysAgo(2),
-    severityCounts: { critical: 0, high: 0, medium: 4, low: 18, unknown: 0 },
-    blockingSeverities: ['critical'],
-    findings: [],
-    reportKey: 'scans/inst-insights/sha256-c128529e.json',
   },
 ];

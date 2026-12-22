@@ -82,21 +82,12 @@
     "outdated": "pnpm outdated"
   },
   "devDependencies": {
-    "@eslint/js": "catalog:",
     "@seamnex/config": "workspace:*",
-    "@vitest/coverage-v8": "catalog:",
     "eslint": "catalog:",
-    "eslint-plugin-jsx-a11y": "catalog:",
-    "eslint-plugin-n": "catalog:",
-    "eslint-plugin-react-hooks": "catalog:",
-    "eslint-plugin-security": "catalog:",
-    "globals": "catalog:",
     "prettier": "catalog:",
     "stylelint": "catalog:",
     "stylelint-config-standard": "catalog:",
     "turbo": "catalog:",
-    "typescript": "catalog:",
-    "typescript-eslint": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
   }

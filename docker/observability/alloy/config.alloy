@@ -1,9 +1,14 @@
-// Single log collector (FR-2.6): Alloy reads Docker's log stream and forwards to Loki. No
-// per-product agent, which is what keeps the operator effort bounded.
+// Single log collector (FR-2.6): Alloy reads Docker's log stream and forwards to VictoriaLogs over
+// its Loki-compatible push endpoint. No per-product agent, which is what keeps the operator effort
+// bounded.
 //
 // `instance` is the label the platform queries by (FR-4.6). Every container the platform creates
 // carries `seamnex.instance` — the sampler already relies on it — but the collector used to drop it,
-// so per-instance logs were only reachable by guessing container names in Grafana.
+// so per-instance logs were only reachable by guessing container names in external dashboards.
+// VictoriaLogs treats every Loki stream label as a stream field by default, so `{instance="..."}`
+// selects the instance's stream on the query side. The Docker stream (`stdout`/`stderr`) is a
+// discovery meta-label, not an automatic Loki label; without this rule every line would look like
+// stdout and the console could never highlight stderr.
 
 discovery.docker "containers" {
   host             = "unix:///var/run/docker.sock"
@@ -23,6 +28,12 @@ discovery.relabel "seamnex_containers" {
     source_labels = ["__meta_docker_container_label_seamnex_instance"]
     regex         = "(.+)"
     target_label  = "instance"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_log_stream"]
+    regex         = "(.+)"
+    target_label  = "stream"
   }
 
   rule {
@@ -47,6 +58,6 @@ loki.source.docker "seamnex_logs" {
 
 loki.write "default" {
   endpoint {
-    url = "http://loki:3100/loki/api/v1/push"
+    url = "http://victoria-logs:9428/insert/loki/api/v1/push"
   }
 }

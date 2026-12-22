@@ -2,7 +2,7 @@
  * FR-1.14 / AC-44: the licence terms the register can state for a deployed instance.
  *
  * The obligations and the resale / hosted-service restrictions are properties of the *licence*,
- * not of the deployment: a second review of the same AGPL product must not be able to invent a
+ * not of the deployment: a second review of the same product must not be able to invent a
  * different answer. `license_record` stores what an auditor signed off on; this table is the
  * starting point when no review exists yet, so the register (and the gate in front of
  * hosted-service mode) has a term to quote instead of an empty cell.
@@ -22,16 +22,6 @@ export type LicenseTerms = {
 };
 
 export const LICENSE_TERMS: readonly LicenseTerms[] = [
-  {
-    id: 'AGPL-3.0',
-    obligations: [
-      'Offer the complete corresponding source to every user who interacts over a network',
-      'Preserve copyright and licence notices',
-      'State modifications when redistributing',
-    ],
-    resaleRestricted: false,
-    hostedServiceRestricted: false,
-  },
   {
     id: 'GPL-3.0',
     obligations: [

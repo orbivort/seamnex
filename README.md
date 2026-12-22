@@ -45,22 +45,22 @@ named operator, a Linux host, DNS control and an off-host backup target. See the
 
 Seamnex ships no apps of its own. The catalogue is not in this repository. It lives in
 [`orbivort/seamnex-catalog`](https://github.com/orbivort/seamnex-catalog) and arrives as a tag. The
-current catalogue declares eight entries across CRM, marketing, ERP, HR, projects and reporting.
+current catalogue declares six entries across CRM, marketing, ERP, HR and projects.
 
-| App         | Used for            | Sign-in guarantee |
-| ----------- | ------------------- | ----------------- |
-| Krayin CRM  | CRM and sales       | Sign-in required  |
-| Atomic CRM  | CRM and sales       | Sign-in required  |
-| Mautic      | Marketing and leads | Sign-in required  |
-| ERPNext     | ERP and operations  | Seamnex SSO       |
-| Dolibarr    | ERP and operations  | Sign-in required  |
-| OrangeHRM   | HR and people       | Sign-in required  |
-| OpenProject | Projects and work   | Sign-in required  |
-| Redash      | Reporting and data  | Sign-in required  |
+| App         | Used for            | Sign-in guarantee                       |
+| ----------- | ------------------- | --------------------------------------- |
+| Krayin CRM  | CRM and sales       | Sign-in required · Seamnex auto sign-in |
+| Mautic      | Marketing and leads | Sign-in required · Seamnex auto sign-in |
+| ERPNext     | ERP and operations  | Seamnex SSO                             |
+| Dolibarr    | ERP and operations  | Sign-in required · Seamnex auto sign-in |
+| OrangeHRM   | HR and people       | Sign-in required · Seamnex auto sign-in |
+| OpenProject | Projects and work   | Sign-in required · Seamnex auto sign-in |
 
-Access to every app is guarded at the platform edge. **Sign-in required** means the app keeps its own
-login: where the deployment supports it, Seamnex can relay a per-user sign-in, but it is never labelled
-or sold as single sign-on. Only an entry whose sign-in is actually federated says **Seamnex SSO**.
+Access to every app is guarded at the platform edge. **Sign-in required · Seamnex auto sign-in** means
+the app keeps its own login: where the deployment enables the relay, Seamnex signs the user in
+automatically with a platform-managed account. This is never labelled or sold as single sign-on; only
+an entry whose sign-in is actually federated says **Seamnex SSO**. Where the relay is not enabled, the
+tile says **Sign-in required** and the app's own login is used.
 
 ## Quick start
 
@@ -98,9 +98,10 @@ Then pick a mode:
 | `pnpm dev`       | Datastores, migrations, API, portal and console | Yes    |
 | `pnpm dev:stack` | The whole platform in Compose                   | Yes    |
 
-`pnpm dev` and `pnpm dev:stack` both use port 8080, so pick one; add `--profile observability` to
-the stack for metrics and logs. Settings live in the root `.env`, written from `.env.example` on
-first run; that file documents every key.
+`pnpm dev` and `pnpm dev:stack` both use port 8080, so pick one. The development stack includes the
+observability services (Prometheus, Alertmanager, VictoriaLogs, Alloy); the production stack keeps
+them opt-in with `--profile observability`. Settings live in the root `.env`, written from
+`.env.example` on first run; that file documents every key.
 
 For a host real people will use, the documented operator path is:
 
