@@ -37,11 +37,13 @@ permissions:
 jobs:
   release:
     name: tag and publish
-    # The called workflow writes a tag and a release, so the caller has to grant both; each job inside
-    # it narrows that back down to what it uses.
+    # The called workflow writes a tag, a release and GHCR packages, so the caller has to grant all
+    # three; each job inside it narrows that back down to what it uses. A caller's ceiling caps every
+    # nested job, so omitting `packages: write` rejects the workflow's `images` job at validation time.
     permissions:
       contents: write
       actions: read
+      packages: write
     uses: ./.github/workflows/release.yml
     with:
       version: ${{ inputs.version }}

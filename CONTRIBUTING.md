@@ -344,10 +344,12 @@ section is missing. `scripts/bump-version.mjs X.Y.Z` is the only writer of that 
 - **Merge** — one approval and green gates. Either the release app credential lets the pull request
   start its own `ci.yml`, or `ci.yml` is dispatched on the branch, because a pull request opened with
   `GITHUB_TOKEN` starts neither.
-- **Release** — automatic. Merging the preparation pull request triggers `release-auto.yml`, which
-  reads the version with `scripts/check-version.mjs --print`, reuses the green `ci.yml` run for that
-  commit (running the gates itself when none exists), packages artefacts, builds and pushes both
-  container images to GHCR, tags the commit and publishes the release from the `CHANGELOG.md` section.
+- **Release** — automatic, only for the preparation pull request. Merging it triggers
+  `release-auto.yml` only because its branch is `release/vX.Y.Z`; a normal code merge into `main`,
+  even one that touched `package.json`, is bypassed. The workflow reads the version with
+  `scripts/check-version.mjs --print`, reuses the green `ci.yml` run for that commit (running the
+  gates itself when none exists), packages artefacts, builds and pushes both container images to
+  GHCR, tags the commit and publishes the release from the `CHANGELOG.md` section.
 - **Retry or rehearse** — `release-dispatch.yml` runs the same `release.yml` pipeline: give it a
   version or leave it blank for the tree's version, and set `dry_run` to build without tagging.
   Pushing a `vX.Y.Z` tag runs that pipeline too. Nothing tags by hand.

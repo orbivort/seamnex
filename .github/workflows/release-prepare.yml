@@ -5,8 +5,9 @@ name: release-prepare
 # (and so in the committed `docs/openapi.json`) and in `CHANGELOG.md`.
 #
 # It never tags and never publishes. `release.yml` still cuts the release from a commit, and
-# `release-auto.yml` runs it when the `main` push this pull request becomes changes the version; this
-# workflow only removes the hand edit that used to happen before them, and puts it behind review.
+# `release-auto.yml` runs it when the `main` push this pull request becomes is the merge of a
+# `release/vX.Y.Z` pull request; this workflow only removes the hand edit that used to happen before
+# them, and puts it behind review. Any other merge into `main` is bypassed by `release-auto.yml`.
 # A version that is already tagged is refused, so this cannot rewrite a past release — and the branch
 # it pushes is a pull-request branch, not a protected one.
 #

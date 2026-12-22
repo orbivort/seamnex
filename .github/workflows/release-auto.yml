@@ -10,16 +10,18 @@ name: release-auto
 # different artefacts or different notes.
 #
 # Every condition that says "not now" turns the release *off* rather than failing the run: a merge
-# that did not change the version, a version whose tag already exists, and the `0.0.0` placeholder
-# are all ordinary rather than errors. Only a tree the version gate rejects fails, because that tree
-# could not be released correctly by anyone.
+# that is not a `release/vX.Y.Z` preparation pull request, a merge that did not change the version, a
+# version whose tag already exists, and the `0.0.0` placeholder are all ordinary rather than errors.
+# Only a tree the version gate rejects fails, because that tree could not be released correctly by
+# anyone.
 on:
   push:
     branches: [main]
     # The bump always rewrites the root manifest, so no other merge starts this workflow at all; the
-    # version comparison below then filters the changes to that file which are not a bump (a
-    # dependency, a script, a description). A path list is a filter, not a decision: the decision is
-    # the version, which is why nothing here reads the paths.
+    # merged pull request's branch below then decides whether this is a release, so a dependency or
+    # script change to `package.json` on an ordinary branch is bypassed. A path list is a filter, not
+    # a decision: the decision is the release pull request, which is why nothing here trusts the
+    # paths.
     paths: ['package.json']
 
 # One automatic release at a time. `cancel-in-progress: false` because a half-uploaded release is
@@ -42,9 +44,12 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      # `gh api` reads the merged pull request associated with the pushed commit.
+      pull-requests: read
     outputs:
       release: ${{ steps.detect.outputs.release }}
       version: ${{ steps.detect.outputs.version }}
+      pr-branch: ${{ steps.detect.outputs.pr-branch }}
     steps:
       - name: checkout
         uses: actions/checkout@v7
@@ -57,6 +62,9 @@ jobs:
           node-version-file: .nvmrc
       - name: read the version this merge states
         id: detect
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           release=false
@@ -64,6 +72,13 @@ jobs:
           # constant, OpenAPI document and changelog disagree exits non-zero here, before a release
           # could be built from it.
           version=$(node scripts/check-version.mjs --print)
+          # A release starts only from the merge of a release preparation pull request.
+          # `release-prepare.yml` names its branch `release/vX.Y.Z`, and GitHub associates the merged
+          # pull request with the commit that landed on `main` for merge, squash and rebase merges
+          # alike. Ordinary code merges carry another branch name and are bypassed here, including a
+          # merge that touched `package.json` for a dependency or script change.
+          pr_branch=$(gh api "repos/${GH_REPO}/commits/${GITHUB_SHA}/pulls" \
+            --jq '[.[] | select(.merged_at != null and (.head.ref | startswith("release/v")))] | first | .head.ref // ""')
           # `HEAD^` is the `main` tip before this merge, which is a squash commit under
           # `CONTRIBUTING.md` § Review and merge and a merge commit otherwise: either way, the parent
           # that carries the previous version.
@@ -77,17 +92,23 @@ jobs:
             "$previous_manifest")
           if [[ "$version" == '0.0.0' ]]; then
             echo "This merge carries the placeholder, so nothing was bumped and there is nothing to release."
+          elif [[ "$pr_branch" != "release/v$version" ]]; then
+            echo "This merge is not the release pull request for v$version (head branch: ${pr_branch:-none}); bypassing the release."
+            if [[ "$previous" != "$version" ]]; then
+              echo "::warning::the version changed from $previous to $version outside a release pull request; prepare the release with release-prepare."
+            fi
           elif [[ "$previous" == "$version" ]]; then
             echo "The version was already $version before this merge; the merge that changed it owns the release."
           elif git ls-remote --tags origin "refs/tags/v$version" | grep -q .; then
             echo "v$version is already tagged, so a release of it already exists."
           else
             release=true
-            echo "This merge states $version and no tag carries it: releasing."
+            echo "Release pull request for v$version merged and no tag carries it: releasing."
           fi
           {
             echo "release=$release"
             echo "version=$version"
+            echo "pr-branch=$pr_branch"
           } >> "$GITHUB_OUTPUT"
       - name: summarise the decision
         run: |
@@ -98,6 +119,7 @@ jobs:
             echo "| Field | Value |"
             echo "| --- | --- |"
             echo "| Version in the tree | \`${{ steps.detect.outputs.version }}\` |"
+            echo "| Merged pull request branch | \`${{ steps.detect.outputs.pr-branch }}\` |"
             echo "| Release | \`${{ steps.detect.outputs.release }}\` |"
             echo "| Commit | \`${GITHUB_SHA:0:7}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -106,11 +128,13 @@ jobs:
     name: tag and publish
     needs: resolve
     if: needs.resolve.outputs.release == 'true'
-    # The called workflow writes a tag and a release, so the caller has to grant both; each job inside
-    # it narrows that back down to what it uses.
+    # The called workflow writes a tag, a release and GHCR packages, so the caller has to grant all
+    # three; each job inside it narrows that back down to what it uses. A caller's ceiling caps every
+    # nested job, so omitting `packages: write` rejects the workflow's `images` job at validation time.
     permissions:
       contents: write
       actions: read
+      packages: write
     uses: ./.github/workflows/release.yml
     # `dry_run` is left to its default (`false`): a merge either releases or does not, and a
     # rehearsal is what `release-dispatch.yml` is for.
