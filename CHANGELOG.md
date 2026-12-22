@@ -21,6 +21,8 @@ symbol that implements it, and cites the requirement and decision ids (`FR-*`, `
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
 ### Summary
 
 This release adds a production deployment package with published multi-architecture container images,
@@ -459,6 +461,7 @@ Initial release — platform capabilities at the first tag, grouped rather than 
 - **API contract** — `packages/domain/src/contract.ts` as the single source, with
   [`docs/openapi.json`](docs/openapi.json) generated and committed alongside it.
 
-[Unreleased]: https://github.com/orbivort/seamnex/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/orbivort/seamnex/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/orbivort/seamnex/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/orbivort/seamnex/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/orbivort/seamnex/releases/tag/v0.1.0
