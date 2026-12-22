@@ -282,7 +282,9 @@ docker tag  ghcr.io/orbivort/seamnex/seamnex-api:<version> seamnex-api
 `pull_policy: never` and the local `image:` name are unchanged, so the re-tag is what makes compose run
 the pulled image; `GET /api/v1/healthz` reports its version. Deploy by digest
 (`seamnex-api@sha256:…`) when the version is not enough. `seamnex-web` embeds `VITE_PORTAL_URL`, so a
-host answering at another name builds its own web image; the API image is the portable one.
+host answering at another name builds its own web image; the API image is the portable one. Until the
+repository variable `SEAMNEX_PORTAL_URL` is set, a release builds the web image and console tarball
+with the reserved placeholder `https://app.example.com/portal/`.
 
 The edge stores certificates in the `acmedata` volume and renews before expiry; losing that volume
 forces a re-issue, so it is in the platform backup set. Test ACME with a staging directory via

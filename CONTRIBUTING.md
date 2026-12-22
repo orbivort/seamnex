@@ -359,8 +359,10 @@ the version, plus the minor line and `latest` on stable releases, for `linux/amd
 (ADR-BE-47). The release page names them and publishes a `README.md` beside the archives. The release
 reads `SEAMNEX_PORTAL_URL` from a repository variable
 (`gh variable set SEAMNEX_PORTAL_URL --body 'https://app.<domain>/portal/'`) because
-`VITE_PORTAL_URL` is compiled into the console bundle; without it the release stops before building. A
-deployment whose portal answers at another name builds its own web image; the API image is portable.
+`VITE_PORTAL_URL` is compiled into the console bundle. When the variable is unset, the release warns
+and uses the reserved placeholder `https://app.example.com/portal/`, so set the variable before
+publishing an image a real host will run. A deployment whose portal answers at another name builds
+its own web image; the API image is portable.
 
 "Breaking" is a property of a self-hosted deployment:
 

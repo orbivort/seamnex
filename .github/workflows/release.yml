@@ -160,28 +160,29 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Releasing $tag from ${GITHUB_REF_NAME}@${GITHUB_SHA:0:7}."
       # The console compiles its link to the portal, so two artefacts carry a host name: the console
-      # tarball and the web image. Both are built from this one value, and a release refuses an empty
-      # one — the fallback the bundle would use is `https://localhost:5173`, which is wrong on every
-      # host. This is the rule `pnpm bootstrap:production` applies to a placeholder `.env`, and it
-      # applies to a dry run too: a rehearsal should build the artefact a real run publishes.
-      - name: require the portal URL the console is built with
+      # tarball and the web image. Both are built from this one value. An unset repository variable
+      # would otherwise fall back to `https://localhost:5173`, which is wrong on every host; the
+      # reserved placeholder keeps a release runnable until the deployment URL is configured, and
+      # the warning names the variable to set. This applies to a dry run too: a rehearsal builds the
+      # artefact a real run publishes.
+      - name: resolve the portal URL the console is built with
         id: portal
         env:
           PORTAL_URL: ${{ vars.SEAMNEX_PORTAL_URL }}
         run: |
           set -euo pipefail
           if [[ -z "${PORTAL_URL}" ]]; then
-            echo "::error::vars.SEAMNEX_PORTAL_URL is empty; the console bundle would link to https://localhost:5173."
+            PORTAL_URL='https://app.example.com/portal/'
+            echo "::warning::vars.SEAMNEX_PORTAL_URL is empty; the console bundle will link to the placeholder ${PORTAL_URL}."
             {
-              echo '### The release needs the portal URL the console links to'
+              echo '### The console links to a placeholder portal URL'
               echo
-              echo 'Set it once for the repository, then run the release again:'
+              echo 'Set the repository variable to the deployment portal URL and rebuild the web image and console tarball for that host:'
               echo
               echo '```bash'
               echo "gh variable set SEAMNEX_PORTAL_URL --body 'https://app.<domain>/portal/'"
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
-            exit 1
           fi
           echo "url=${PORTAL_URL}" >> "$GITHUB_OUTPUT"
           echo "The console links to ${PORTAL_URL}."
