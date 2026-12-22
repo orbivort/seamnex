@@ -50,6 +50,17 @@ describe('probeProductHttp', () => {
     expect(timeout).toBe(30_000);
   });
 
+  it('reads the headers over a raw HTTP/1.0 request instead of letting wget follow a redirect', async () => {
+    const runCli = runner({ code: 0, stdout: 'HTTP 302\n' });
+    await probeProductHttp({ ...INPUT, runCli });
+
+    const [, args] = runCli.mock.calls[0] as [string, string[], number];
+    const script = args[args.indexOf('-c') + 1] ?? '';
+    expect(script).toContain('GET / HTTP/1.0');
+    expect(script).toContain('nc -w 4');
+    expect(script).not.toMatch(/\bwget\b/);
+  });
+
   it('takes the first status line when the tool prints more', async () => {
     const runCli = runner({ code: 0, stdout: 'HTTP 204\nHTTP 204\n' });
     expect((await probeProductHttp({ ...INPUT, runCli })).statusLine).toBe('HTTP 204');

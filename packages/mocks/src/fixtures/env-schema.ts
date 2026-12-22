@@ -695,11 +695,38 @@ const PRODUCT_VARS: Record<string, EnvSchemaVar[]> = {
     {
       name: 'ERPNEXT_SSO_DEFAULT_ROLE',
       purpose:
-        "Role granted to a user the sign-in flow creates, written to `Portal Settings.default_role`. This is the only role a social login can confer, and Frappe applies it on *creation* only — an existing user's roles are never touched, so a mapping changed after someone's first sign-in reaches nothing. Frappe needs the role to exist already; an unknown role fails the login instead of being ignored. Empty leaves the site's own default, which is what an installation that manages roles by hand wants.",
+        'Baseline ERPNext role for every Seamnex single-sign-on user, applied on every sign-in by the shipped `seamnex_erpnext` `on_social_login` hook and also written to `Portal Settings.default_role` for the first user creation path. `Desk User` is the least-privilege role that carries `desk_access`, so Frappe promotes the account from `Website User` to `System User` and `/app` (Desk) opens; it grants no business-document permissions by itself. Because the hook reconciles existing users as well as new ones, changing this value reaches accounts on their next sign-in without a database edit. An unknown or disabled role is ignored with a warning in the backend log instead of failing the login; empty disables the baseline grant.',
       type: 'string',
       required: false,
-      defaultValue: '',
-      constraint: 'Name of a Role that already exists on the site; empty leaves it unset',
+      defaultValue: 'Desk User',
+      constraint:
+        'Name of a Role that exists on the site and is enabled; empty disables the baseline role',
+      conditional: null,
+      secret: false,
+      overrideCeiling: 'profile_and_instance',
+    },
+    {
+      name: 'ERPNEXT_SSO_ADMIN_GROUP',
+      purpose:
+        "Keycloak group whose members receive `ERPNEXT_SSO_ADMIN_ROLE` on sign-in. The hook reads the `groups` claim from the userinfo response; the Seamnex platform registers the `groups` default client scope for ERPNext (D06-01) so the claim is minted, and the values carry the realm's full path (for example `/seamnex-admins`). A leading or trailing slash is ignored when matching, so `seamnex-admins` and `/seamnex-admins` are equivalent. This is how a platform administrator gets a usable ERPNext administrator account over SSO without an in-product password; empty disables the group mapping.",
+      type: 'string',
+      required: false,
+      defaultValue: '/seamnex-admins',
+      constraint:
+        'Keycloak group name or path, without or with surrounding slashes; empty disables admin group mapping',
+      conditional: null,
+      secret: false,
+      overrideCeiling: 'profile_and_instance',
+    },
+    {
+      name: 'ERPNEXT_SSO_ADMIN_ROLE',
+      purpose:
+        'ERPNext role granted to members of `ERPNEXT_SSO_ADMIN_GROUP` on every sign-in. `System Manager` is the role that lets a platform administrator open Setup, manage users and roles, and reach all ERPNext modules; it is granted only to the mapped identity-provider group, while every other SSO user gets the baseline `ERPNEXT_SSO_DEFAULT_ROLE`. Both roles are additive: the hook never removes roles assigned in-product, so revoking access requires an explicit role edit in ERPNext or a change of the mapping and per-user cleanup. Empty disables the admin group mapping.',
+      type: 'string',
+      required: false,
+      defaultValue: 'System Manager',
+      constraint:
+        'Name of a Role that exists on the site and is enabled; empty disables admin group mapping',
       conditional: null,
       secret: false,
       overrideCeiling: 'profile_and_instance',
@@ -719,17 +746,18 @@ const PRODUCT_VARS: Record<string, EnvSchemaVar[]> = {
     {
       name: 'ERPNEXT_SESSION_EXPIRY',
       purpose:
-        "Session lifetime as `HH:MM:SS`, written to `System Settings.session_expiry` — Frappe's only session-length setting, and the number the platform's residual-session statement (`integration.sessionMaxMinutes`, 480) claims to know. Frappe measures it as idle time and expires a session after it, so declaring it here is what makes the 480-minute claim true rather than assumed. The product default is 240 hours (`240:00:00`), four weeks of idle time on an ERP; eight hours is the working day the entry declares.",
+        "Session lifetime as `HH:MM`, written to `System Settings.session_expiry` — Frappe's only session-length setting, and the number the platform's residual-session statement (`integration.sessionMaxMinutes`, 480) claims to know. Frappe measures it as idle time and expires a session after it, so declaring it here is what makes the 480-minute claim true rather than assumed. Frappe v16 validates the field as `hh:mm` (hours:minutes) and appends `:00` seconds itself; legacy `HH:MM:SS` values are accepted and normalized to `HH:MM` at bootstrap. The product default is 240 hours (`240:00`), four weeks of idle time on an ERP; eight hours (`08:00`) is the working day the entry declares.",
       type: 'string',
       required: false,
-      defaultValue: '08:00:00',
-      constraint: 'HH:MM:SS, hours:minutes:seconds; must agree with integration.sessionMaxMinutes',
+      defaultValue: '08:00',
+      constraint:
+        'HH:MM, hours:minutes (legacy HH:MM:SS accepted and normalized); must agree with integration.sessionMaxMinutes',
       conditional: null,
       secret: false,
       overrideCeiling: 'profile_and_instance',
       rule: {
-        pattern: '^[0-9]{2,3}:[0-5][0-9]:[0-5][0-9]$',
-        patternDescription: 'HH:MM:SS, e.g. 08:00:00',
+        pattern: '^[0-9]{2,3}:[0-5][0-9](:[0-5][0-9])?$',
+        patternDescription: 'HH:MM, e.g. 08:00; legacy HH:MM:SS is normalized',
       },
     },
   ],

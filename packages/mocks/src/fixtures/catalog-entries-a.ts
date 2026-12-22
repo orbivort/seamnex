@@ -212,6 +212,223 @@ export const ENTRY_SEEDS_A: EntrySeed[] = [
         },
       },
       {
+        id: 'task.write',
+        label: 'Create a task',
+        mode: 'write',
+        description: 'Create a task with a subject, priority, status and optional project.',
+        path: '/api/resource/Task',
+        method: 'POST',
+        write: {
+          fields: [
+            { name: 'subject', type: 'string', required: true, maxLength: 140 },
+            { name: 'description', type: 'string', required: false, maxLength: 2000 },
+            { name: 'project', type: 'string', required: false, maxLength: 140 },
+            {
+              name: 'priority',
+              type: 'string',
+              required: false,
+              maxLength: 140,
+              pattern: '^(Low|Medium|High|Urgent)$',
+            },
+            {
+              name: 'status',
+              type: 'string',
+              required: false,
+              maxLength: 140,
+              pattern: '^(Open|Working|Pending Review|Overdue|Template|Completed|Cancelled)$',
+            },
+            {
+              name: 'exp_end_date',
+              type: 'string',
+              required: false,
+              pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2}:[0-9]{2})?$',
+            },
+          ],
+          naturalKey: {
+            lookupPath: '/api/resource/Task',
+            lookupQuery:
+              'filters=[["subject","=","{subject}"]]&fields=["name"]&limit_page_length=1',
+            foundPath: 'data.0.name',
+            field: 'subject',
+          },
+          maxPerHour: 60,
+        },
+      },
+      {
+        id: 'item.write',
+        label: 'Create an item',
+        mode: 'write',
+        description: 'Create an inventory item with a code, item group and stock unit.',
+        path: '/api/resource/Item',
+        method: 'POST',
+        write: {
+          fields: [
+            { name: 'item_code', type: 'string', required: true, maxLength: 140 },
+            { name: 'item_name', type: 'string', required: false, maxLength: 140 },
+            { name: 'item_group', type: 'string', required: true, maxLength: 140 },
+            { name: 'stock_uom', type: 'string', required: true, maxLength: 140 },
+            { name: 'description', type: 'string', required: false, maxLength: 2000 },
+          ],
+          naturalKey: {
+            lookupPath: '/api/resource/Item',
+            lookupQuery:
+              'filters=[["item_code","=","{item_code}"]]&fields=["name"]&limit_page_length=1',
+            foundPath: 'data.0.name',
+            field: 'item_code',
+          },
+          maxPerHour: 60,
+        },
+      },
+      {
+        id: 'customer.write',
+        label: 'Create a customer',
+        mode: 'write',
+        description: 'Create a customer record with a name and type.',
+        path: '/api/resource/Customer',
+        method: 'POST',
+        write: {
+          fields: [
+            { name: 'customer_name', type: 'string', required: true, maxLength: 140 },
+            {
+              name: 'customer_type',
+              type: 'string',
+              required: true,
+              maxLength: 140,
+              pattern: '^(Company|Individual|Partnership)$',
+            },
+            { name: 'customer_group', type: 'string', required: false, maxLength: 140 },
+            { name: 'territory', type: 'string', required: false, maxLength: 140 },
+          ],
+          naturalKey: {
+            lookupPath: '/api/resource/Customer',
+            lookupQuery:
+              'filters=[["customer_name","=","{customer_name}"],["customer_type","=","{customer_type}"]]&fields=["name"]&limit_page_length=1',
+            foundPath: 'data.0.name',
+            field: 'customer_name',
+          },
+          maxPerHour: 60,
+        },
+      },
+      {
+        id: 'supplier.write',
+        label: 'Create a supplier',
+        mode: 'write',
+        description: 'Create a supplier record with a name and type.',
+        path: '/api/resource/Supplier',
+        method: 'POST',
+        write: {
+          fields: [
+            { name: 'supplier_name', type: 'string', required: true, maxLength: 140 },
+            {
+              name: 'supplier_type',
+              type: 'string',
+              required: true,
+              maxLength: 140,
+              pattern: '^(Company|Individual|Partnership)$',
+            },
+            { name: 'supplier_group', type: 'string', required: false, maxLength: 140 },
+          ],
+          naturalKey: {
+            lookupPath: '/api/resource/Supplier',
+            lookupQuery:
+              'filters=[["supplier_name","=","{supplier_name}"],["supplier_type","=","{supplier_type}"]]&fields=["name"]&limit_page_length=1',
+            foundPath: 'data.0.name',
+            field: 'supplier_name',
+          },
+          maxPerHour: 60,
+        },
+      },
+      {
+        id: 'project.write',
+        label: 'Create a project',
+        mode: 'write',
+        description: 'Create a project for a company.',
+        path: '/api/resource/Project',
+        method: 'POST',
+        write: {
+          fields: [
+            { name: 'project_name', type: 'string', required: true, maxLength: 140 },
+            { name: 'company', type: 'string', required: true, maxLength: 140 },
+            {
+              name: 'status',
+              type: 'string',
+              required: false,
+              maxLength: 140,
+              pattern: '^(Open|On hold|Completed|Cancelled)$',
+            },
+          ],
+          naturalKey: {
+            lookupPath: '/api/resource/Project',
+            lookupQuery:
+              'filters=[["project_name","=","{project_name}"],["company","=","{company}"]]&fields=["name"]&limit_page_length=1',
+            foundPath: 'data.0.name',
+            field: 'project_name',
+          },
+          maxPerHour: 60,
+        },
+      },
+      {
+        id: 'lead.write',
+        label: 'Create a lead',
+        mode: 'write',
+        description: 'Create a CRM lead with a status and contact email.',
+        path: '/api/resource/Lead',
+        method: 'POST',
+        write: {
+          fields: [
+            {
+              name: 'status',
+              type: 'string',
+              required: true,
+              maxLength: 140,
+              pattern:
+                '^(Lead|Open|Replied|Opportunity|Quotation|Lost Quotation|Interested|Converted|Do Not Contact)$',
+            },
+            {
+              name: 'email_id',
+              type: 'string',
+              required: true,
+              maxLength: 140,
+              pattern: '^[^@ ]+@[^@ ]+[.][^@ ]+$',
+            },
+            { name: 'first_name', type: 'string', required: false, maxLength: 140 },
+            { name: 'last_name', type: 'string', required: false, maxLength: 140 },
+            { name: 'company_name', type: 'string', required: false, maxLength: 140 },
+          ],
+          naturalKey: {
+            lookupPath: '/api/resource/Lead',
+            lookupQuery:
+              'filters=[["email_id","=","{email_id}"]]&fields=["name"]&limit_page_length=1',
+            foundPath: 'data.0.name',
+            field: 'email_id',
+          },
+          maxPerHour: 60,
+        },
+      },
+      {
+        id: 'contact.write',
+        label: 'Create a contact',
+        mode: 'write',
+        description: 'Create a contact with a name and company.',
+        path: '/api/resource/Contact',
+        method: 'POST',
+        write: {
+          fields: [
+            { name: 'first_name', type: 'string', required: true, maxLength: 140 },
+            { name: 'last_name', type: 'string', required: true, maxLength: 140 },
+            { name: 'company_name', type: 'string', required: false, maxLength: 140 },
+          ],
+          naturalKey: {
+            lookupPath: '/api/resource/Contact',
+            lookupQuery:
+              'filters=[["first_name","=","{first_name}"],["last_name","=","{last_name}"]]&fields=["name"]&limit_page_length=1',
+            foundPath: 'data.0.name',
+            field: 'first_name',
+          },
+          maxPerHour: 60,
+        },
+      },
+      {
         id: 'sales-order.read',
         label: 'Read sales orders',
         mode: 'read',
@@ -238,9 +455,9 @@ export const ENTRY_SEEDS_A: EntrySeed[] = [
     sloSupported: false,
     owner: { name: 'ERP Administrator', team: 'Business Operations' },
     notes:
-      "D05-01 (ERPNext Accounts) runs on this same deployment: one instance serves both domain entries, which is why S-2 counts deployments rather than entries. The first boot creates the site and installs the erpnext app, so a cold start can exceed the default verify window. Payroll is out of scope. The disk reservation is 80 GiB because the two volumes this deployment needs — `sites` (the bench site tree: uploaded files, and the backups `bench backup` writes beside them) and `db-data` (the ledger itself) — declare 60 GiB between them, and FR-1.9 refuses a deployment whose declared quotas exceed the reservation: the 40 GiB this entry carried could not have deployed at all. The site's `host_name` is derived from the instance's own route and re-applied on every start (`ERPNEXT_SITE_ORIGIN`), so moving an instance to another host does not leave every link it prints pointing at the previous one. Sign-in is wired by the first boot rather than left to an operator: Frappe keeps identity configuration in a `Social Login Key` row, which no environment variable can create, so the bootstrap writes that row from the `ERPNEXT_SSO_*` declaration on every start and re-applies `redirect_url` as the route moves. With `ERPNEXT_SSO_ENABLED=false`, or before a client secret exists, it writes nothing and password sign-in stays in place — the declared fallback.",
+      "D05-01 (ERPNext Accounts) runs on this same deployment: one instance serves both domain entries, which is why S-2 counts deployments rather than entries. The first boot creates the site and installs the erpnext app, so a cold start can exceed the default verify window. Payroll is out of scope. The disk reservation is 80 GiB because the two volumes this deployment needs — `sites` (the bench site tree: uploaded files, and the backups `bench backup` writes beside them) and `db-data` (the ledger itself) — declare 60 GiB between them, and FR-1.9 refuses a deployment whose declared quotas exceed the reservation: the 40 GiB this entry carried could not have deployed at all. The site's `host_name` is derived from the instance's own route and re-applied on every start (`ERPNEXT_SITE_ORIGIN`), so moving an instance to another host does not leave every link it prints pointing at the previous one. Sign-in is wired by the first boot rather than left to an operator: Frappe keeps identity configuration in a `Social Login Key` row, which no environment variable can create, so the bootstrap writes that row from the `ERPNEXT_SSO_*` declaration on every start and re-applies `redirect_url` as the route moves. With `ERPNEXT_SSO_ENABLED=false`, or before a client secret exists, it writes nothing and password sign-in stays in place — the declared fallback. The same bootstrap installs the `seamnex_erpnext` role-mapping app into the shared site tree, so SSO accounts receive at least a desk role on sign-in and the platform admin group receives `System Manager`.",
     deviation:
-      "The sign-in path is wired, and four limits of it are worth stating where the entry shows them. (1) Protocol: Frappe v16 has no SAML support — the `Social Login Key` doctype has no SAML fields and `oauth2_logins.py` exposes only OAuth 2.0 entry points — so the class is backed by OpenID Connect against the realm's `Keycloak` provider, and the earlier `SAML 2.0` label was wrong. (2) PKCE: `frappe/utils/oauth.py` sends no `code_challenge` and stores no verifier; the flow is protected by a single-use, 600-second `state` instead, and the platform's client registration does not require PKCE, so the two agree — but a downgrade to a public client would not. (3) Roles: Frappe maps nothing from the token to a role. `Portal Settings.default_role` is the whole of the native mapping, applied on creation only, and it also leaves the user as a `Website User`, who cannot open `/app` (Desk) until someone sets `System User` and its roles by hand. Per-group mapping is possible only through the `on_social_login` hook, which is an app, not a configuration value — there is no declarative per-group claim or team mapping here. (4) Single logout: Frappe implements neither back-channel logout nor RP-initiated logout, so `sloSupported` stays `false` and a sign-out at the platform leaves the ERPNext session alive until `session_expiry` expires it.",
+      "The sign-in path is wired, and four limits of it are worth stating where the entry shows them. (1) Protocol: Frappe v16 has no SAML support — the `Social Login Key` doctype has no SAML fields and `oauth2_logins.py` exposes only OAuth 2.0 entry points — so the class is backed by OpenID Connect against the realm's `Keycloak` provider, and the earlier `SAML 2.0` label was wrong. (2) PKCE: `frappe/utils/oauth.py` sends no `code_challenge` and stores no verifier; the flow is protected by a single-use, 600-second `state` instead, and the platform's client registration does not require PKCE, so the two agree — but a downgrade to a public client would not. (3) Roles: Frappe maps no token claim to a role by itself, so the vendored definition ships a tiny `seamnex_erpnext` app (`on_social_login` hook) written to the shared `sites` volume and registered in `installed_apps`. On every sign-in the hook gives the account the configured baseline `ERPNEXT_SSO_DEFAULT_ROLE` (default `Desk User`, whose `desk_access=1` promotes the account from `Website User` to `System User` so `/app` opens) and grants `ERPNEXT_SSO_ADMIN_ROLE` (`System Manager`) when the Keycloak `groups` claim contains `ERPNEXT_SSO_ADMIN_GROUP` (`/seamnex-admins`). The grant is additive and runs for existing users on their next sign-in as well as newly created users, but removing a person from the group does not revoke roles already assigned in ERPNext. The platform registers the `groups` scope on the ERPNext client so the claim reaches userinfo; an unknown role is ignored with a warning rather than failing the login. (4) Single logout: Frappe implements neither back-channel logout nor RP-initiated logout, so `sloSupported` stays `false` and a sign-out at the platform leaves the ERPNext session alive until `session_expiry` expires it.",
     verifiedDaysAgo: 49,
     reviewDaysFromNow: 42,
   },

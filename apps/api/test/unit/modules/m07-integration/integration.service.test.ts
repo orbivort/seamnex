@@ -712,6 +712,22 @@ describe('registering the identity client', () => {
     expect(secrets.put).toHaveBeenCalled();
   });
 
+  it('requests the groups claim for ERPNext so its sign-in hook can map the admin group', async () => {
+    const { keycloak, service } = build({
+      routes: [
+        ['LEFT JOIN instance_route r', [instanceRow({ entry_key: 'D06-01' })]],
+        ['INSERT INTO idp_client', []],
+      ],
+    });
+
+    await service.registerIdentity(CRM, ACTOR);
+
+    expect(keycloak.upsertClient.mock.calls[0]?.[0]).toMatchObject({
+      clientId: 'seamnex-crm',
+      groupClaim: 'groups',
+    });
+  });
+
   it('registers a SAML client on the assertion consumer endpoint', async () => {
     const { keycloak, service } = build({
       routes: [

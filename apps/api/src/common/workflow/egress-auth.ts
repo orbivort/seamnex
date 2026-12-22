@@ -37,10 +37,11 @@ export const EGRESS_AUTH: Readonly<Record<string, EgressAuth>> = {
     passwordSecret: 'MAUTIC_ADMIN_PASSWORD',
   },
   /*
-   * Frappe's REST layer accepts HTTP Basic for a site user, and the site's `Administrator` is the
-   * account the first boot creates from `ERPNEXT_ADMIN_PASSWORD`. The token form
-   * (`Authorization: token key:secret`) would need a key/secret pair no deployment declares, so the
-   * password the entry already provisions is the credential the broker holds.
+   * Frappe's REST layer decodes `Authorization: Basic` as base64(`api_key:api_secret`), not as the
+   * site user's login pair (`frappe.auth.validate_auth_via_api_keys`). The D06-01 bootstrap
+   * therefore gives `Administrator` the API key `Administrator` and its encrypted API secret equal
+   * to `ERPNEXT_ADMIN_PASSWORD` on every start; the fixed `username` below is that API key and
+   * `passwordSecret` is the API secret. A site without that pair answers every Basic call `401`.
    */
   'D06-01': { kind: 'basic', username: 'Administrator', passwordSecret: 'ERPNEXT_ADMIN_PASSWORD' },
   // OrangeHRM's API takes the same session cookie the UI does. There is no token to hold, so the
