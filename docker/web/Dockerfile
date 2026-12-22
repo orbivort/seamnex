@@ -100,7 +100,7 @@ RUN VITE_BASE_PATH=/portal/ \
     pnpm --config.verify-deps-before-run=false --filter @seamnex/portal build
 
 # ---------------------------------------------------------------------------------------------------
-FROM nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de AS runtime
+FROM nginx:1.31-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8 AS runtime
 
 ARG GIT_SHA=unknown
 ARG SEAMNEX_BUILD_VERSION=0.0.0
@@ -110,8 +110,8 @@ LABEL org.opencontainers.image.title="Seamnex web tier" \
       org.opencontainers.image.source="https://github.com/orbivort/seamnex" \
       org.opencontainers.image.revision="${GIT_SHA}" \
       org.opencontainers.image.version="${SEAMNEX_BUILD_VERSION}" \
-      org.opencontainers.image.base.name="nginx:1.29-alpine" \
-      org.opencontainers.image.base.digest="sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de"
+      org.opencontainers.image.base.name="nginx:1.31-alpine" \
+      org.opencontainers.image.base.digest="sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8"
 
 # The complete main configuration replaces the image's own: it listens on an unprivileged port,
 # writes its pid and temp files under `/tmp`, and logs to the container's stdout/stderr. That is what
